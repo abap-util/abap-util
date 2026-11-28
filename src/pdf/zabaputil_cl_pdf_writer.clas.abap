@@ -58,6 +58,22 @@ CLASS zabaputil_cl_pdf_writer DEFINITION
         content  TYPE xstring
         compress TYPE abap_bool DEFAULT abap_true.
 
+    "! Encrypt every object written from now on - its strings and its
+    "! stream - but the one of the encryption dictionary
+    "! @parameter crypt | the key of the file
+    "! @parameter id    | the object of the encryption dictionary
+    METHODS set_crypt
+      IMPORTING
+        crypt TYPE REF TO zabaputil_cl_pdf_crypt
+        id    TYPE i.
+
+    "! Write the body of a reserved object as it is: bytes in hex, a
+    "! dictionary with its stream, copied from another file
+    METHODS set_raw
+      IMPORTING
+        id  TYPE i
+        hex TYPE string.
+
     "! A new stream object, numbered here
     "! @parameter dict     | the entries of the stream dictionary, without the brackets
     "! @parameter content  | the bytes of the stream
@@ -79,6 +95,9 @@ CLASS zabaputil_cl_pdf_writer DEFINITION
       IMPORTING
         root          TYPE i
         info          TYPE i DEFAULT 0
+        version       TYPE clike DEFAULT `1.4`
+        id            TYPE clike OPTIONAL
+        encrypt       TYPE i DEFAULT 0
       RETURNING
         VALUE(result) TYPE xstring.
 
@@ -124,6 +143,8 @@ CLASS zabaputil_cl_pdf_writer DEFINITION
     " the row index is the object number
     DATA mt_object   TYPE STANDARD TABLE OF ty_s_object WITH EMPTY KEY.
     DATA mv_compress TYPE abap_bool.
+    DATA mo_crypt    TYPE REF TO zabaputil_cl_pdf_crypt.
+    DATA mv_crypt_id TYPE i.
 
     METHODS object_put
       IMPORTING
@@ -150,8 +171,20 @@ CLASS zabaputil_cl_pdf_writer IMPLEMENTATION.
 
   METHOD set_object.
 
+    DATA(lv_val) = CONV string( val ).
+    IF mo_crypt IS BOUND AND id <> mv_crypt_id.
+      lv_val = mo_crypt->encrypt_strings( num = id
+                                          val = lv_val ).
+    ENDIF.
     object_put( id  = id
-                hex = hex( |{ id } 0 obj\n{ val }\nendobj\n| ) ).
+                hex = hex( |{ id } 0 obj\n{ lv_val }\nendobj\n| ) ).
+
+  ENDMETHOD.
+
+  METHOD set_crypt.
+
+    mo_crypt = crypt.
+    mv_crypt_id = id.
 
   ENDMETHOD.
 
@@ -184,6 +217,13 @@ CLASS zabaputil_cl_pdf_writer IMPLEMENTATION.
     ENDIF.
 
     lv_dict = dict.
+    " encrypted: the stream as it is written, and the strings of its dictionary
+    IF mo_crypt IS BOUND AND id <> mv_crypt_id.
+      lv_bytes = mo_crypt->encrypt( num = id
+                                    val = lv_bytes ).
+      lv_dict = mo_crypt->encrypt_strings( num = id
+                                           val = lv_dict ).
+    ENDIF.
     IF lv_dict IS NOT INITIAL.
       lv_dict = lv_dict && ` `.
     ENDIF.
@@ -192,6 +232,20 @@ CLASS zabaputil_cl_pdf_writer IMPLEMENTATION.
                 hex = hex( |{ id } 0 obj\n<< { lv_dict }/Length { xstrlen( lv_bytes ) }{ lv_filter } >>\nstream\n| ) &&
                       CONV string( lv_bytes ) &&
                       hex( |\nendstream\nendobj\n| ) ).
+
+  ENDMETHOD.
+
+  METHOD set_raw.
+
+    " copied bytes are not taken apart to encrypt them
+    IF mo_crypt IS BOUND.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = `PDF: a document with a page of another file cannot be encrypted`.
+    ENDIF.
+
+    object_put( id  = id
+                hex = hex( |{ id } 0 obj\n| ) && hex && hex( |\nendobj\n| ) ).
 
   ENDMETHOD.
 
@@ -219,38 +273,49 @@ CLASS zabaputil_cl_pdf_writer IMPLEMENTATION.
 
   METHOD render.
 
-    DATA lv_hex    TYPE string.
-    DATA lv_xref   TYPE string.
+    DATA lt_hex    TYPE string_table.
+    DATA lt_xref   TYPE string_table.
     DATA lv_id     TYPE i.
     DATA lv_offset TYPE i.
     DATA lv_info   TYPE string.
+    DATA lv_head   TYPE string.
 
+    " the parts of the file in a table, joined once at the end: a string
+    " that grows by every object is copied again and again
     " the second line is a comment of four bytes above 127: it tells a
     " transfer program that the file is binary
-    lv_hex = hex( |%PDF-1.4\n%| ) && `E2E3CFD3` && `0A`.
+    lv_head = hex( |%PDF-{ version }\n%| ) && `E2E3CFD3` && `0A`.
+    INSERT lv_head INTO TABLE lt_hex.
+    lv_offset = strlen( lv_head ) DIV 2.
 
-    lv_xref = |xref\n0 { lines( mt_object ) + 1 }\n0000000000 65535 f \n|.
+    INSERT |xref\n0 { lines( mt_object ) + 1 }\n0000000000 65535 f \n| INTO TABLE lt_xref.
     LOOP AT mt_object ASSIGNING FIELD-SYMBOL(<object>).
       lv_id = sy-tabix.
       IF <object>-hex IS INITIAL.
         " reserved and never written: an object has to be there
         <object>-hex = hex( |{ lv_id } 0 obj\nnull\nendobj\n| ).
       ENDIF.
-      lv_offset = strlen( lv_hex ) DIV 2.
-      lv_xref = lv_xref && zabaputil_cl_util_context=>c_pad_left( val = |{ lv_offset }|
-                                                                 len = 10 ) && | 00000 n \n|.
-      lv_hex = lv_hex && <object>-hex.
+      INSERT zabaputil_cl_util_context=>c_pad_left( val = |{ lv_offset }|
+                                                    len = 10 ) && | 00000 n \n| INTO TABLE lt_xref.
+      INSERT <object>-hex INTO TABLE lt_hex.
+      lv_offset = lv_offset + strlen( <object>-hex ) DIV 2.
     ENDLOOP.
 
     IF info > 0.
       lv_info = | /Info { info } 0 R|.
     ENDIF.
-    lv_offset = strlen( lv_hex ) DIV 2.
-    lv_hex = lv_hex && hex( lv_xref ) &&
-             hex( |trailer\n<< /Size { lines( mt_object ) + 1 } /Root { root } 0 R{ lv_info } >>\n| ) &&
-             hex( |startxref\n{ lv_offset }\n%%EOF\n| ).
+    " the identifier of the file: twice the same, a new file has no other
+    IF id IS NOT INITIAL.
+      lv_info = |{ lv_info } /ID [<{ id }> <{ id }>]|.
+    ENDIF.
+    IF encrypt > 0.
+      lv_info = |{ lv_info } /Encrypt { encrypt } 0 R|.
+    ENDIF.
+    INSERT hex( concat_lines_of( lt_xref ) ) INTO TABLE lt_hex.
+    INSERT hex( |trailer\n<< /Size { lines( mt_object ) + 1 } /Root { root } 0 R{ lv_info } >>\n| ) INTO TABLE lt_hex.
+    INSERT hex( |startxref\n{ lv_offset }\n%%EOF\n| ) INTO TABLE lt_hex.
 
-    result = lv_hex.
+    result = concat_lines_of( lt_hex ).
 
   ENDMETHOD.
 

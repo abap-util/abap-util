@@ -16,6 +16,9 @@ CLASS ltcl_layout DEFINITION FINAL
 
     METHODS setup.
 
+    "! A new document and layout, as every test begins with
+    METHODS fresh.
+
     METHODS wrap_at_width           FOR TESTING.
     METHODS wrap_exact_fit          FOR TESTING.
     METHODS wrap_long_word          FOR TESTING.
@@ -40,6 +43,34 @@ CLASS ltcl_layout DEFINITION FINAL
     METHODS table_without_columns   FOR TESTING.
     METHODS table_from_texts        FOR TESTING.
     METHODS table_nested_component  FOR TESTING.
+    METHODS table_total             FOR TESTING.
+    METHODS table_subtotal          FOR TESTING.
+    METHODS table_carry_over        FOR TESTING.
+    METHODS table_row_higher_page   FOR TESTING.
+    METHODS table_zebra             FOR TESTING.
+    METHODS table_border_none       FOR TESTING.
+    METHODS table_border_rows       FOR TESTING.
+    METHODS area_lines_and_parts    FOR TESTING.
+    METHODS area_first_page         FOR TESTING.
+    METHODS area_image              FOR TESTING.
+    METHODS markup_wraps            FOR TESTING.
+    METHODS markup_plain_brackets   FOR TESTING.
+    METHODS markup_fonts_and_lines  FOR TESTING.
+    METHODS markup_font_styles      FOR TESTING.
+    METHODS justified               FOR TESTING.
+    METHODS justified_markup        FOR TESTING.
+    METHODS paragraph_spacing       FOR TESTING.
+    METHODS keep_lines_orphan       FOR TESTING.
+    METHODS keep_lines_widow        FOR TESTING.
+    METHODS keep_lines_together     FOR TESTING.
+
+    "! Words of four characters, aa01 aa02 ...: 16 make a line
+    METHODS words
+      IMPORTING
+        val           TYPE i
+        from          TYPE i DEFAULT 1
+      RETURNING
+        VALUE(result) TYPE string.
     METHODS finish_page_numbers     FOR TESTING.
     METHODS finish_header           FOR TESTING.
     METHODS finish_once             FOR TESTING.
@@ -64,6 +95,10 @@ ENDCLASS.
 CLASS ltcl_layout IMPLEMENTATION.
 
   METHOD setup.
+    fresh( ).
+  ENDMETHOD.
+
+  METHOD fresh.
     " A4 in points with a margin of 50: the lines are 495.28 wide and end
     " at 791.89. Courier at 10 points: 6 points per character, a line
     " every 12.5 points, 59 lines per page
@@ -505,6 +540,317 @@ CLASS ltcl_layout IMPLEMENTATION.
         cl_abap_unit_assert=>fail( ).
       CATCH zabaputil_cx_util_error ##NO_HANDLER.
     ENDTRY.
+  ENDMETHOD.
+
+  METHOD table_total.
+    DATA(lt_row) = VALUE ty_t_row( ( name = `Nut`  qty = 7 )
+                                   ( name = `Bolt` qty = 12 ) ).
+    mo_layout->table( columns = VALUE #( ( name = `NAME` title = `Name` width = 100 align = `L` )
+                                         ( name = `QTY`  title = `Qty`  width = 100 align = `R` ) )
+                      rows    = lt_row
+                      options = VALUE #( t_sum = VALUE #( ( `qty` ) ) ) ).
+    " the header, two rows and the total: four rows of 18.5
+    cl_abap_unit_assert=>assert_equals( exp = `124` act = num( mo_layout->y( ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `Total` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `19` ) ).
+
+    " a text of its own
+    fresh( ).
+    mo_layout->table( columns = VALUE #( ( name = `NAME` title = `Name` width = 100 align = `L` )
+                                         ( name = `QTY`  title = `Qty`  width = 100 align = `R` ) )
+                      rows    = lt_row
+                      options = VALUE #( t_sum = VALUE #( ( `QTY` ) ) total_text = `Summe` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `Summe` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( page = 1 text = `Total` ) ).
+
+    " nothing to add up, no total
+    fresh( ).
+    mo_layout->table( columns = VALUE #( ( name = `NAME` title = `Name` width = 100 align = `L` ) )
+                      rows    = lt_row
+                      options = VALUE #( t_sum = VALUE #( ( `QTY` ) ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( page = 1 text = `Total` ) ).
+  ENDMETHOD.
+
+  METHOD table_subtotal.
+    DATA(lt_row) = VALUE ty_t_row( ( name = `Nut`  qty = 1 )
+                                   ( name = `Nut`  qty = 2 )
+                                   ( name = `Bolt` qty = 5 ) ).
+    mo_layout->table( columns = VALUE #( ( name = `NAME` title = `Name` width = 100 align = `L` )
+                                         ( name = `QTY`  title = `Qty`  width = 100 align = `R` ) )
+                      rows    = lt_row
+                      options = VALUE #( t_sum = VALUE #( ( `QTY` ) ) group = `name` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = shown( page = 1 text = `Subtotal` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `3` ) ).
+    " the subtotal of Bolt and its row
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = shown( page = 1 text = `5` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `8` ) ).
+    " the header, three rows, two subtotals and the total
+    cl_abap_unit_assert=>assert_equals( exp = `179.5` act = num( mo_layout->y( ) ) ).
+  ENDMETHOD.
+
+  METHOD table_carry_over.
+    " the rows of a page leave room for the carry-over: 38 rows below the
+    " header, then the sum of 1 to 38 carried to the next page
+    DATA lt_row TYPE ty_t_row.
+    DO 50 TIMES.
+      INSERT VALUE #( name = |Row { sy-index }|
+                      qty  = sy-index ) INTO TABLE lt_row.
+    ENDDO.
+    mo_layout->table( columns = VALUE #( ( name = `NAME` title = `Name` width = 100 align = `L` )
+                                         ( name = `QTY`  title = `Qty`  width = 100 align = `R` ) )
+                      rows    = lt_row
+                      options = VALUE #( t_sum = VALUE #( ( `QTY` ) ) carry = abap_true ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = mo_pdf->page_count( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `Row 38` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `Carried forward` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `741` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 2 text = `Name` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 2 text = `Brought forward` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 2 text = `741` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 2 text = `Row 39` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 2 text = `1275` ) ).
+    " the carry-over is below the last row, above the bottom margin
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( mo_pdf->page( 1 )->content( ) CS `50 51.89 100 18.5 re S` ) ).
+  ENDMETHOD.
+
+  METHOD table_row_higher_page.
+    " 80 words of ten characters, one per line: 1000 points, more than a
+    " page. 58 lines fit on the first page, 22 go on on the second
+    DATA lv_name TYPE string.
+    DO 80 TIMES.
+      lv_name = |{ lv_name } aaaaaaaaaa|.
+    ENDDO.
+    mo_layout->table( columns = VALUE #( ( name = `NAME` title = `` width = 100 align = `L` ) )
+                      rows    = VALUE ty_t_row( ( name = lv_name ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = mo_pdf->page_count( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 58 act = shown( page = 1 text = `aaaaaaaaaa` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 22 act = shown( page = 2 text = `aaaaaaaaaa` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `331` act = num( mo_layout->y( ) ) ).
+  ENDMETHOD.
+
+  METHOD table_zebra.
+    DATA(lt_row) = VALUE ty_t_row( ( name = `A` ) ( name = `B` ) ( name = `C` ) ).
+    mo_layout->table( columns = VALUE #( ( name = `NAME` title = `Name` width = 100 align = `L` ) )
+                      rows    = lt_row
+                      options = VALUE #( zebra = `CCCCCC` ) ).
+    DATA(lv_content) = mo_pdf->page( 1 )->content( ).
+    " the second row is filled, the first and the third are not
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = count( val = lv_content sub = `0.8 0.8 0.8 rg` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |0.8 0.8 0.8 rg\n50 736.39 100 18.5 re B| ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = count( val = lv_content sub = `re S` ) ).
+  ENDMETHOD.
+
+  METHOD table_border_none.
+    DATA(lt_row) = VALUE ty_t_row( ( name = `A` ) ( name = `B` ) ).
+    mo_layout->table( columns = VALUE #( ( name = `NAME` title = `Name` width = 100 align = `L` ) )
+                      rows    = lt_row
+                      options = VALUE #( border = `none` zebra = `CCCCCC` header_fill = `FFFFFF` ) ).
+    DATA(lv_content) = mo_pdf->page( 1 )->content( ).
+    " filled without an outline, no lines at all
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = count( val = lv_content sub = `re S` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = count( val = lv_content sub = `re B` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = count( val = lv_content sub = `re f` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |1 1 1 rg\n50 773.39 100 18.5 re f| ) ).
+  ENDMETHOD.
+
+  METHOD table_border_rows.
+    DATA(lt_row) = VALUE ty_t_row( ( name = `A` ) ( name = `B` ) ).
+    mo_layout->table( columns = VALUE #( ( name = `NAME` title = `` width = 100 align = `L` ) )
+                      rows    = lt_row
+                      options = VALUE #( border = zabaputil_cl_pdf_layout=>cs_border-rows border_color = `FF0000` ) ).
+    DATA(lv_content) = mo_pdf->page( 1 )->content( ).
+    " a red line below each row, no cells
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = count( val = lv_content sub = `re S` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `1 0 0 RG` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `50 773.39 m 150 773.39 l S` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `50 754.89 m 150 754.89 l S` ) ).
+  ENDMETHOD.
+
+  METHOD area_lines_and_parts.
+    mo_layout->set_header_area( VALUE #( left  = |A\nB|
+                                         right = `C{page}` ) ).
+    mo_layout->text( `a` ).
+    mo_layout->finish( ).
+    " 8 points, a line every 10: two lines around the middle of the top
+    " margin, at 20 and 30 from the top; one line in the middle at 25
+    DATA(lv_content) = mo_pdf->page( 1 )->content( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `BT /F1 8 Tf 50 821.89 Td <41> Tj ET` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `BT /F1 8 Tf 50 811.89 Td <42> Tj ET` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `BT /F1 8 Tf 535.68 816.89 Td <4331> Tj ET` ) ).
+  ENDMETHOD.
+
+  METHOD area_first_page.
+    mo_layout->set_footer_area( VALUE #( center = `other` ) ).
+    mo_layout->set_footer_area( val        = VALUE #( center = `first` )
+                                first_page = abap_true ).
+    mo_layout->set_header( `header` ).
+    " the first page without a header
+    mo_layout->set_header_area( val        = VALUE #( )
+                                first_page = abap_true ).
+    mo_layout->text( `a` ).
+    mo_layout->page_break( ).
+    mo_layout->text( `b` ).
+    mo_layout->finish( ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `first` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( page = 1 text = `other` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( page = 1 text = `header` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( page = 2 text = `first` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 2 text = `other` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 2 text = `header` ) ).
+  ENDMETHOD.
+
+  METHOD area_image.
+    " a PNG of 2 x 2 pixels, 20 high: 20 wide, at the right margin, centred
+    " in the top margin - from 15 to 35 from the top
+    DATA lv_hex TYPE string.
+    lv_hex = `89504E470D0A1A0A0000000D4948445200000002000000020802000000FDD49A73000000054944415478DA63F8CF51E86AD7` &&
+             `0000000D49444154C0C000C20CFF8100001FEE05FB61FE8DCC0000000049454E44AE426082`.
+    DATA lv_png TYPE xstring.
+    lv_png = lv_hex.
+    mo_layout->set_header_area( VALUE #( image       = mo_pdf->image( lv_png )
+                                         image_align = `R`
+                                         image_h     = 20 ) ).
+    mo_layout->text( `a` ).
+    mo_layout->finish( ).
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( mo_pdf->page( 1 )->content( ) CS `q 20 0 0 20 525.28 806.89 cm /I1 Do Q` ) ).
+  ENDMETHOD.
+
+  METHOD markup_wraps.
+    " the blanks between the words keep their style; a line is markup of
+    " its own
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( `a <b>bold</b> c` ) )
+        act = mo_layout->wrap_markup( val   = `a <b>bold</b> c`
+                                      width = 500 ) ).
+    " ten characters a line - Courier-Bold is as wide as Courier
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( `<b>aaaa</b> bbbb` ) ( `<i>cc</i>cc` ) )
+        act = mo_layout->wrap_markup( val   = `<b>aaaa</b> bbbb <i>cc</i>cc`
+                                      width = 60 ) ).
+    " nested, and a colour inside of it
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( `<b>x</b><b><i>y</i></b><color=FF0000><b><u>z</u></b></color>` ) )
+        act = mo_layout->wrap_markup( val   = `<B>x<i>y</i><color=ff0000><u>z</u></color></b>`
+                                      width = 500 ) ).
+  ENDMETHOD.
+
+  METHOD markup_plain_brackets.
+    " a < that opens no markup is a <, a tag that is never closed lasts to
+    " the end
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( `a < b <x> c<d` ) )
+        act = mo_layout->wrap_markup( val   = `a < b <x> c<d`
+                                      width = 500 ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( `<u>open</u>` ) )
+        act = mo_layout->wrap_markup( val   = `<u>open`
+                                      width = 500 ) ).
+  ENDMETHOD.
+
+  METHOD markup_fonts_and_lines.
+    mo_layout->rich_text( `x <b>y</b> <u>u</u> <color=FF0000>r</color>` ).
+    DATA(lv_content) = mo_pdf->page( 1 )->content( ).
+    " the bold cut of Courier is the second font of the document
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |BT /F1 10 Tf 50 783.28 Td { mo_font->encode( `x ` ) } Tj ET| ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |BT /F2 10 Tf 62 783.28 Td { mo_font->encode( `y` ) } Tj ET| ) ).
+    " underlined: a line a point below the baseline, from 74 to 80
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `74 782.28 m 80 782.28 l S` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |q 1 0 0 rg BT /F1 10 Tf 86 783.28 Td { mo_font->encode( `r` ) } Tj ET Q| ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `62.5` act = num( mo_layout->y( ) ) ).
+  ENDMETHOD.
+
+  METHOD markup_font_styles.
+    " a cut of its own: here Times-Roman for the bold text
+    mo_layout->set_font_styles( bold = mo_pdf->font( `Times-Roman` ) ).
+    mo_layout->rich_text( `<b>t</b>` ).
+    cl_abap_unit_assert=>assert_true( xsdbool( mo_pdf->page( 1 )->content( ) CS `/F2 10 Tf` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `Times-Roman`
+                                        act = zabaputil_cl_pdf_font_std=>styled( name   = `Times-BoldItalic`
+                                                                                 bold   = abap_false
+                                                                                 italic = abap_false ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `Helvetica-BoldOblique`
+                                        act = zabaputil_cl_pdf_font_std=>styled( name   = `Helvetica`
+                                                                                 bold   = abap_true
+                                                                                 italic = abap_true ) ).
+  ENDMETHOD.
+
+  METHOD words.
+    DATA lv_number TYPE n LENGTH 2.
+    DO val TIMES.
+      lv_number = from + sy-index - 1.
+      result = |{ result } aa{ lv_number }|.
+    ENDDO.
+    result = condense( result ).
+  ENDMETHOD.
+
+  METHOD justified.
+    " 16 words of 24 points on the first line leave 111.28 points for 15
+    " gaps: the last word ends at the right margin. The last line of the
+    " paragraph is not stretched
+    mo_layout->text( val   = words( 20 )
+                     align = `J` ).
+    DATA(lv_content) = mo_pdf->page( 1 )->content( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |50 783.28 Td { mo_font->encode( `aa01` ) } Tj| ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |521.28 783.28 Td { mo_font->encode( `aa16` ) } Tj| ) ).
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( lv_content CS |50 770.78 Td { mo_font->encode( `aa17 aa18 aa19 aa20` ) } Tj| ) ).
+  ENDMETHOD.
+
+  METHOD justified_markup.
+    mo_layout->rich_text( val   = |<b>{ words( 20 ) }</b>|
+                          align = `j` ).
+    DATA(lv_content) = mo_pdf->page( 1 )->content( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |/F2 10 Tf 521.28 783.28 Td { mo_font->encode( `aa16` ) } Tj| ) ).
+  ENDMETHOD.
+
+  METHOD paragraph_spacing.
+    " nothing before the first paragraph at the top of the page: 12.5 + 5,
+    " then 10 + 12.5 + 5
+    mo_layout->set_paragraph_spacing( before = 10
+                                      after  = 5 ).
+    mo_layout->text( |a\nb| ).
+    cl_abap_unit_assert=>assert_equals( exp = `95` act = num( mo_layout->y( ) ) ).
+  ENDMETHOD.
+
+  METHOD keep_lines_orphan.
+    " one line is left on the page; a paragraph of three lines does not
+    " leave one of them there
+    mo_layout->set_keep_lines( min = 2 ).
+    mo_layout->set_y( `776.89` ).
+    mo_layout->text( words( 48 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = mo_pdf->page_count( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = count( val = mo_pdf->page( 1 )->content( ) sub = `Tj` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `87.5` act = num( mo_layout->y( ) ) ).
+  ENDMETHOD.
+
+  METHOD keep_lines_widow.
+    " three lines are left; the fourth would be alone on the next page, so
+    " the third goes along. Two lines left would leave the first one alone:
+    " then the whole paragraph goes
+    mo_layout->set_keep_lines( min = 2 ).
+    mo_layout->set_y( `751.89` ).
+    mo_layout->text( words( 64 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = words( 16 ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = words( val = 16 from = 17 ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 2 text = words( val = 16 from = 33 ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 2 text = words( val = 16 from = 49 ) ) ).
+
+    " without the rule, three lines here and one there
+    fresh( ).
+    mo_layout->set_y( `751.89` ).
+    mo_layout->text( words( 64 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = words( val = 16 from = 33 ) ) ).
+  ENDMETHOD.
+
+  METHOD keep_lines_together.
+    mo_layout->set_keep_lines( min      = 1
+                               together = abap_true ).
+    mo_layout->set_y( `764.39` ).
+    mo_layout->text( words( 48 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = count( val = mo_pdf->page( 1 )->content( ) sub = `Tj` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 2 text = words( 16 ) ) ).
   ENDMETHOD.
 
 ENDCLASS.
