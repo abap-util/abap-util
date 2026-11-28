@@ -4580,12 +4580,11 @@ CLASS zabaputil_cl_util_context DEFINITION
     " parameters - CX_ABAP_FOREIGN_LOCK is subrc 1
     CLASS-METHODS lock_call_function
       IMPORTING
-        val           TYPE clike
-        t_param       TYPE ty_t_lock_param OPTIONAL
+        val     TYPE clike
+        t_param TYPE ty_t_lock_param OPTIONAL
       EXPORTING
-        subrc         TYPE i
-      RETURNING
-        VALUE(result) TYPE abap_bool.
+        subrc   TYPE i
+        result  TYPE abap_bool.
 
     " the importing parameters of a lock module that make the lock
     " argument (SEQG3-GARG), in their order: the client and the key
@@ -13974,8 +13973,9 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   METHOD lock_set.
 
-    result = lock_call_function( val     = val
-                                 t_param = t_param ).
+    lock_call_function( EXPORTING val     = val
+                                  t_param = t_param
+                        IMPORTING result  = result ).
 
   ENDMETHOD.
 
@@ -14027,7 +14027,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     lock_call_function( EXPORTING val     = val
                                   t_param = t_param
                         IMPORTING subrc   = lv_subrc
-                        RECEIVING result  = lv_set ).
+                                  result  = lv_set ).
     IF lv_set = abap_true.
       " We got it - release immediately
       lock_delete( val     = val
@@ -14273,8 +14273,9 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   METHOD lock_delete.
 
-    result = lock_call_function( val     = lock_get_dequeue_by_enqueue( val )
-                                 t_param = t_param ).
+    lock_call_function( EXPORTING val     = lock_get_dequeue_by_enqueue( val )
+                                  t_param = t_param
+                        IMPORTING result  = result ).
 
   ENDMETHOD.
 
@@ -15156,6 +15157,8 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     DATA lt_interface  TYPE ty_t_fm_param.
     FIELD-SYMBOLS <value> TYPE any.
 
+    CLEAR subrc.
+    CLEAR result.
     lv_function = c_trim_upper( val ).
 
     IF check_abap_cloud( ) = abap_true.
