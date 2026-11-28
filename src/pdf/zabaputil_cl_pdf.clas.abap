@@ -191,6 +191,18 @@ CLASS zabaputil_cl_pdf DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_pdf_reader.
 
+    "! Encrypt the file (AES-128): a password to open it - empty for none
+    "! - and one for the owner, who is not bound by the permissions
+    "! @parameter permissions | the sum of zabaputil_cl_pdf_crypt=&gt;cs_permission
+    "!                         for what a reader may do; printing by default
+    METHODS set_password
+      IMPORTING
+        user          TYPE clike OPTIONAL
+        owner         TYPE clike
+        permissions   TYPE i DEFAULT 2052
+      RETURNING
+        VALUE(result) TYPE REF TO zabaputil_cl_pdf.
+
     METHODS set_info
       IMPORTING
         title         TYPE clike OPTIONAL
@@ -253,6 +265,9 @@ CLASS zabaputil_cl_pdf DEFINITION
       END OF ty_s_attachment.
     DATA mt_attachment TYPE STANDARD TABLE OF ty_s_attachment WITH EMPTY KEY.
     DATA mv_pdfa       TYPE abap_bool.
+    DATA mv_user       TYPE string.
+    DATA mv_owner      TYPE string.
+    DATA mv_permission TYPE i.
     DATA mt_import     TYPE STANDARD TABLE OF REF TO zabaputil_cl_pdf_reader WITH EMPTY KEY.
     DATA mt_xmp        TYPE string_table.
 
@@ -635,6 +650,20 @@ CLASS zabaputil_cl_pdf IMPLEMENTATION.
                     page     = page
                     resource = |P{ lines( mt_import ) + 1 }| ).
     INSERT result INTO TABLE mt_import.
+
+  ENDMETHOD.
+
+  METHOD set_password.
+
+    IF owner IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = `PDF: an encrypted file needs an owner password`.
+    ENDIF.
+    mv_user = user.
+    mv_owner = owner.
+    mv_permission = permissions.
+    result = me.
 
   ENDMETHOD.
 
@@ -1070,6 +1099,26 @@ CLASS zabaputil_cl_pdf IMPLEMENTATION.
 
     DATA(lo_writer) = NEW zabaputil_cl_pdf_writer( mv_compress ).
 
+    " encrypted: the identifier first, the key depends on it
+    DATA lv_crypt_id TYPE i.
+    DATA lv_crypt_file_id TYPE string.
+    DATA lo_crypt TYPE REF TO zabaputil_cl_pdf_crypt.
+    IF mv_owner IS NOT INITIAL.
+      IF mv_pdfa = abap_true.
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = `PDF/A: an archive file is not encrypted`.
+      ENDIF.
+      lv_crypt_file_id = to_upper( zabaputil_cl_util_context=>uuid_get_c32( ) ).
+      lo_crypt = NEW #( user        = mv_user
+                        owner       = mv_owner
+                        permissions = mv_permission
+                        id          = lv_crypt_file_id ).
+      lv_crypt_id = lo_writer->reserve( ).
+      lo_writer->set_crypt( crypt = lo_crypt
+                            id    = lv_crypt_id ).
+    ENDIF.
+
     " every page shares one resource dictionary with all fonts and images
     LOOP AT mt_font ASSIGNING FIELD-SYMBOL(<font>).
       lv_id = <font>-font->write( lo_writer ).
@@ -1224,7 +1273,15 @@ CLASS zabaputil_cl_pdf IMPLEMENTATION.
     ENDIF.
     lv_info_id = lo_writer->add_object( |<<{ lv_info } /Producer (abap-util) >>| ).
 
-    IF mv_pdfa = abap_true.
+    IF lo_crypt IS BOUND.
+      lo_writer->set_object( id  = lv_crypt_id
+                             val = lo_crypt->dict( ) ).
+      result = lo_writer->render( root    = lv_catalog
+                                  info    = lv_info_id
+                                  version = `1.6`
+                                  id      = lv_crypt_file_id
+                                  encrypt = lv_crypt_id ).
+    ELSEIF mv_pdfa = abap_true.
       result = lo_writer->render( root    = lv_catalog
                                   info    = lv_info_id
                                   version = `1.7`

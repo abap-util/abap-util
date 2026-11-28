@@ -58,6 +58,15 @@ CLASS zabaputil_cl_pdf_writer DEFINITION
         content  TYPE xstring
         compress TYPE abap_bool DEFAULT abap_true.
 
+    "! Encrypt every object written from now on - its strings and its
+    "! stream - but the one of the encryption dictionary
+    "! @parameter crypt | the key of the file
+    "! @parameter id    | the object of the encryption dictionary
+    METHODS set_crypt
+      IMPORTING
+        crypt TYPE REF TO zabaputil_cl_pdf_crypt
+        id    TYPE i.
+
     "! Write the body of a reserved object as it is: bytes in hex, a
     "! dictionary with its stream, copied from another file
     METHODS set_raw
@@ -88,6 +97,7 @@ CLASS zabaputil_cl_pdf_writer DEFINITION
         info          TYPE i DEFAULT 0
         version       TYPE clike DEFAULT `1.4`
         id            TYPE clike OPTIONAL
+        encrypt       TYPE i DEFAULT 0
       RETURNING
         VALUE(result) TYPE xstring.
 
@@ -133,6 +143,8 @@ CLASS zabaputil_cl_pdf_writer DEFINITION
     " the row index is the object number
     DATA mt_object   TYPE STANDARD TABLE OF ty_s_object WITH EMPTY KEY.
     DATA mv_compress TYPE abap_bool.
+    DATA mo_crypt    TYPE REF TO zabaputil_cl_pdf_crypt.
+    DATA mv_crypt_id TYPE i.
 
     METHODS object_put
       IMPORTING
@@ -159,8 +171,20 @@ CLASS zabaputil_cl_pdf_writer IMPLEMENTATION.
 
   METHOD set_object.
 
+    DATA(lv_val) = CONV string( val ).
+    IF mo_crypt IS BOUND AND id <> mv_crypt_id.
+      lv_val = mo_crypt->encrypt_strings( num = id
+                                          val = lv_val ).
+    ENDIF.
     object_put( id  = id
-                hex = hex( |{ id } 0 obj\n{ val }\nendobj\n| ) ).
+                hex = hex( |{ id } 0 obj\n{ lv_val }\nendobj\n| ) ).
+
+  ENDMETHOD.
+
+  METHOD set_crypt.
+
+    mo_crypt = crypt.
+    mv_crypt_id = id.
 
   ENDMETHOD.
 
@@ -193,6 +217,13 @@ CLASS zabaputil_cl_pdf_writer IMPLEMENTATION.
     ENDIF.
 
     lv_dict = dict.
+    " encrypted: the stream as it is written, and the strings of its dictionary
+    IF mo_crypt IS BOUND AND id <> mv_crypt_id.
+      lv_bytes = mo_crypt->encrypt( num = id
+                                    val = lv_bytes ).
+      lv_dict = mo_crypt->encrypt_strings( num = id
+                                           val = lv_dict ).
+    ENDIF.
     IF lv_dict IS NOT INITIAL.
       lv_dict = lv_dict && ` `.
     ENDIF.
@@ -205,6 +236,13 @@ CLASS zabaputil_cl_pdf_writer IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD set_raw.
+
+    " copied bytes are not taken apart to encrypt them
+    IF mo_crypt IS BOUND.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = `PDF: a document with a page of another file cannot be encrypted`.
+    ENDIF.
 
     object_put( id  = id
                 hex = hex( |{ id } 0 obj\n| ) && hex && hex( |\nendobj\n| ) ).
@@ -269,6 +307,9 @@ CLASS zabaputil_cl_pdf_writer IMPLEMENTATION.
     " the identifier of the file: twice the same, a new file has no other
     IF id IS NOT INITIAL.
       lv_info = |{ lv_info } /ID [<{ id }> <{ id }>]|.
+    ENDIF.
+    IF encrypt > 0.
+      lv_info = |{ lv_info } /Encrypt { encrypt } 0 R|.
     ENDIF.
     INSERT hex( concat_lines_of( lt_xref ) ) INTO TABLE lt_hex.
     INSERT hex( |trailer\n<< /Size { lines( mt_object ) + 1 } /Root { root } 0 R{ lv_info } >>\n| ) INTO TABLE lt_hex.

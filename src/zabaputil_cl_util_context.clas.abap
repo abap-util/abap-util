@@ -3461,6 +3461,15 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! The hash of bytes, as bytes - MD5, SHA1, SHA256, ... as
+    "! CL_ABAP_MESSAGE_DIGEST knows them; raises HASH_CALCULATION_FAILED
+    CLASS-METHODS hash_calculate_raw
+      IMPORTING
+        val           TYPE xstring
+        algorithm     TYPE clike DEFAULT `SHA256`
+      RETURNING
+        VALUE(result) TYPE xstring.
+
     CLASS-METHODS hash_hmac
       IMPORTING
         val           TYPE clike
@@ -17262,6 +17271,26 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
             if_data       = lv_data
           IMPORTING
             ef_hashstring = result.
+      CATCH cx_root.
+        x_raise( `HASH_CALCULATION_FAILED` ).
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD hash_calculate_raw.
+
+    DATA lv_class TYPE string.
+    DATA lv_alg   TYPE c LENGTH 10.
+
+    lv_alg = to_upper( c_trim( algorithm ) ).
+    TRY.
+        lv_class = `CL_ABAP_MESSAGE_DIGEST`.
+        CALL METHOD (lv_class)=>(`CALCULATE_HASH_FOR_RAW`)
+          EXPORTING
+            if_algorithm   = lv_alg
+            if_data        = val
+          IMPORTING
+            ef_hashxstring = result.
       CATCH cx_root.
         x_raise( `HASH_CALCULATION_FAILED` ).
     ENDTRY.

@@ -82,6 +82,24 @@ CLASS zabaputil_cl_pdf_reader DEFINITION
       RETURNING
         VALUE(result) TYPE f.
 
+    TYPES:
+      BEGIN OF ty_s_token,
+        "! N number, M name, S string, H hex string, D << , E >>, A [ , B ], K keyword
+        kind TYPE c LENGTH 1,
+        off  TYPE i,
+        len  TYPE i,
+        text TYPE string,
+      END OF ty_s_token.
+    TYPES ty_t_token TYPE STANDARD TABLE OF ty_s_token WITH EMPTY KEY.
+
+    "! The tokens of a text of PDF syntax: numbers, names, strings,
+    "! brackets, keywords - for the structure, not for content streams
+    CLASS-METHODS tokens
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE ty_t_token.
+
     "! The value of a key of a dictionary, as it is written: `12 0 R`,
     "! `[0 0 595 842]`, `<< ... >>`; empty when the dictionary has none
     "! @parameter dict | the dictionary, with or without its brackets
@@ -107,15 +125,6 @@ CLASS zabaputil_cl_pdf_reader DEFINITION
         index  TYPE i,
       END OF ty_s_entry.
 
-    TYPES:
-      BEGIN OF ty_s_token,
-        "! N number, M name, S string, H hex string, D << , E >>, A [ , B ], K keyword
-        kind TYPE c LENGTH 1,
-        off  TYPE i,
-        len  TYPE i,
-        text TYPE string,
-      END OF ty_s_token.
-    TYPES ty_t_token TYPE STANDARD TABLE OF ty_s_token WITH EMPTY KEY.
 
     "! an object as it is in the file
     TYPES:
@@ -150,12 +159,6 @@ CLASS zabaputil_cl_pdf_reader DEFINITION
     " still to copy
     DATA mt_map      TYPE HASHED TABLE OF ty_s_map WITH UNIQUE KEY old.
     DATA mt_queue    TYPE STANDARD TABLE OF ty_s_map WITH EMPTY KEY.
-
-    CLASS-METHODS tokens
-      IMPORTING
-        val           TYPE string
-      RETURNING
-        VALUE(result) TYPE ty_t_token.
 
     "! The object number of a reference `12 0 R`; 0 for anything else
     CLASS-METHODS ref

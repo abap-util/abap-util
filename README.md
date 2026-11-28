@@ -639,6 +639,9 @@ lo_pdf->attach( name = `delivery.csv` content = lv_csv mime = `text/csv` descrip
 " PDF/A-3b for archiving: XMP metadata, sRGB output intent, file identifier - with
 " embedded fonts only (font_ttf); render( ) raises for a standard font or a missing glyph
 lo_pdf->set_pdfa( ).
+" Encrypted (AES-128): a password to open it - empty for none - and one for the owner
+lo_pdf->set_password( user = `` owner = lv_owner_pw
+                      permissions = zabaputil_cl_pdf_crypt=>cs_permission-print ).
 " An e-invoice (ZUGFeRD 2 / Factur-X 1.0): PDF/A-3b with the CII XML attached and the
 " Factur-X metadata - the XML is the caller's, nothing checks it
 lo_pdf->attach_invoice( xml = lv_cii_xml level = `EN 16931` ).
@@ -720,6 +723,7 @@ DATA(lv_sample) = zabaputil_cl_pdf_form=>render(
 | `zabaputil_cl_pdf_font_ttf` | an embedded TrueType or OpenType font (`lo_pdf->font_ttf( lv_ttf )`) - any script the font has glyphs for; only the glyphs in use are embedded (`subset = abap_false` for the whole file). An .otf with PostScript outlines is embedded whole, of a collection (.ttc) the font of `index` |
 | `zabaputil_cl_pdf_barcode` | Code 128, EAN-13, QR (versions 1-40, L/M/Q/H) and Data Matrix (ECC 200) as modules and as rectangles on a page; a form element of type `BARCODE` |
 | `zabaputil_cl_pdf_reader` | a page of an existing PDF file (cross-reference tables or streams, object streams, incremental updates) as a form XObject - a letterhead; a form's `background` |
+| `zabaputil_cl_pdf_crypt` | encryption with the standard security handler, revision 4, AES-128 - RC4, AES and CBC in plain ABAP, MD5 from the context class |
 | `zabaputil_cl_pdf_image` | JPEG and PNG images, PNG with transparency, interlaced PNG |
 | `zabaputil_cl_pdf_form` | a form as data - elements in the flow or at fixed positions, `{NAME}` placeholders for the components of the data - and its printout; an absolute form (`ty_s_form-absolute`) places every element at its x, y, w, h, as a designer with a canvas draws it, and moves what stands below a table - or below a text whose lines need more than its h - to where it ends |
 | `zabaputil_if_pdf_data`, `zabaputil_cl_pdf_data_demo` | the data class of a form - its public attributes are the form's interface - and one by example |
