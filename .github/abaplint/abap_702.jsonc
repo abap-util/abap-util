@@ -15,6 +15,9 @@
   },
   "rules": {
     "downport": true,
+    // a functional call with EXPORTING or CHANGING compiles from 7.40 on
+    // only, and the downport leaves it as it is
+    "parser_702_chaining": true,
     // read after the downport: it writes the operands of a `&&` inside an
     // INSERT or a VALUE on one line, and the 7.02 editor cuts a line of
     // more than 255 characters on import - the class then does not activate
