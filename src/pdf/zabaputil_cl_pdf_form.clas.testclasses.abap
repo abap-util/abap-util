@@ -138,6 +138,7 @@ CLASS ltcl_form DEFINITION FINAL
     METHODS barcode_fixed           FOR TESTING.
     METHODS barcode_in_the_flow     FOR TESTING.
     METHODS barcode_absolute        FOR TESTING.
+    METHODS barcode_ean13_readable  FOR TESTING.
     METHODS placeholders_of_a_text  FOR TESTING.
 
     "! the table of the test data with as many rows as asked for
@@ -1526,6 +1527,24 @@ CLASS ltcl_form IMPLEMENTATION.
                                                      text = `4711` ) ).
     " the first bar at the left edge: two of 57 modules of 40 mm
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `56.693 ` ) ).
+  ENDMETHOD.
+
+  METHOD barcode_ean13_readable.
+    " twelve digits: the bars carry the check digit, and so does the text
+    ms_form-t_element = VALUE #( ( type      = zabaputil_cl_pdf_form=>cs_type-barcode
+                                   symbology = `EAN13`
+                                   fixed     = abap_true
+                                   x         = 20
+                                   y         = 30
+                                   w         = 40
+                                   h         = 20
+                                   size      = 8
+                                   text      = `400638133393` ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( ms_form ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = shown( pdf  = lo_pdf
+                                                     page = 1
+                                                     text = `4006381333931` ) ).
   ENDMETHOD.
 
   METHOD barcode_in_the_flow.

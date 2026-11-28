@@ -3090,9 +3090,14 @@ CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
       page->set_font( font = lo_font
                       size = element-size ).
       page->set_text_color( element_color( element ) ).
+      " an EAN-13 of twelve digits reads with the check digit it encodes
+      DATA(lv_readable) = condense( text ).
+      IF lv_symbology = zabaputil_cl_pdf_barcode=>cs_type-ean13 AND strlen( lv_readable ) = 12.
+        lv_readable = lv_readable && zabaputil_cl_util_context=>barcode_gs1_calc_check_digit( lv_readable ).
+      ENDIF.
       page->text( x     = x + lv_width / 2
                   y     = y + lv_bars + ( element-size / 4 + lo_font->ascent( element-size ) ) / pdf->scale( )
-                  val   = text
+                  val   = lv_readable
                   align = `C` ).
     ENDIF.
 
