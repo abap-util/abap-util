@@ -169,6 +169,13 @@ DATA(lv_internal) = zabaputil_cl_util_context=>cur_amount_to_internal( val = lv_
 
 " Unit conversion (UNIT_CONVERSION_SIMPLE / I_UnitOfMeasure)
 DATA(lv_meters) = zabaputil_cl_util_context=>unit_convert( val = CONV decfloat34( 2 )  unit_from = `KM`  unit_to = `M` ).
+DATA(lv_unit_decimals) = zabaputil_cl_util_context=>unit_get_decimals( `KG` ). " T006 / I_UnitOfMeasure, -1 if unknown
+
+" A value as the current user reads it: date, time and number in the user's format,
+" an amount with the decimals of its currency, a quantity with those of its unit
+DATA(lv_date_text)   = zabaputil_cl_util_context=>conv_get_text_by_user( sy-datum ).
+DATA(lv_amount_text) = zabaputil_cl_util_context=>conv_get_text_by_user( val = ls_order-netwr currency = ls_order-waers ).
+DATA(lv_qty_text)    = zabaputil_cl_util_context=>conv_get_text_by_user( val = ls_item-menge unit = ls_item-meins ).
 ```
 
 ###### Languages
@@ -604,17 +611,65 @@ lo_page->set_font( font = lo_pdf->font( `Helvetica-Bold` ) size = 16 ).
 lo_page->text( x = 20 y = 30 val = `Delivery note 4711` ).
 lo_page->set_fill_color( `E8E8E8` )->rect( x = 20 y = 35 w = 170 h = 10 style = `DF` ).
 lo_page->image( image = lo_pdf->image( lv_logo_png ) x = 150 y = 10 w = 40 ).
+lo_page->rounded_rect( x = 20 y = 50 w = 80 h = 30 r = 5 style = `DF` ).
+lo_page->move_to( x = 20 y = 90 )->line_to( x = 60 y = 90 )->curve_to( x1 = 70 y1 = 90 x2 = 70 y2 = 110 x3 = 60 y3 = 110 )->close_path( )->draw_path( `D` ).
+" a watermark: see-through and turned; save( ) / restore( ) keep it to itself
+lo_page->save( )->set_alpha( `0.2` ).
+lo_page->set_font( font = lo_pdf->font( `Helvetica-Bold` ) size = 80 ).
+lo_page->text_rotated( x = 105 y = 170 val = `DRAFT` angle = 45 align = `C` ).
+lo_page->restore( ).
+" rotate( ) turns everything that follows, clip_rect( ) cuts it off
+
+" Barcodes as vector graphics: Code 128, EAN-13, QR, Data Matrix
+zabaputil_cl_pdf_barcode=>draw( page = lo_page type = `QR` val = lv_url x = 150 y = 230 w = 30 h = 30 ).
+zabaputil_cl_pdf_barcode=>draw( page = lo_page type = `CODE128` val = `4711-0815` x = 20 y = 230 w = 60 h = 15 ).
+DATA(lt_rows) = zabaputil_cl_pdf_barcode=>qr( val = lv_url ecc = `H` ). " the modules, `1` dark
+" A page of an existing PDF - a letterhead - under the page, or anywhere in any size
+DATA(lo_letterhead) = lo_pdf->import_page( lv_letterhead_pdf ).
+lo_page->background( lo_letterhead ).
+lo_page->place( page = lo_letterhead x = 150 y = 250 w = 40 ).
+" Fields of a fillable form: text and check box, with their appearance
+lo_page->field_text( name = `name` x = 45 y = 20 w = 80 h = 9 value = `Ada` ).
+lo_page->field_checkbox( name = `agreed` x = 45 y = 36 w = 6 checked = abap_true ).
+" Bookmarks (the outline beside the pages) and links to a page of the document
+lo_pdf->add_bookmark( title = `Delivery note` )->add_bookmark( title = `Items` level = 2 y = 80 ).
+lo_page->link_page( x = 20 y = 30 w = 80 h = 6 page = 2 ).
+" A file embedded into the document, listed by the viewer as an attachment
+lo_pdf->attach( name = `delivery.csv` content = lv_csv mime = `text/csv` description = `Items` ).
+" PDF/A-3b for archiving: XMP metadata, sRGB output intent, file identifier - with
+" embedded fonts only (font_ttf); render( ) raises for a standard font or a missing glyph
+lo_pdf->set_pdfa( ).
+" Encrypted (AES-128): a password to open it - empty for none - and one for the owner
+lo_pdf->set_password( user = `` owner = lv_owner_pw
+                      permissions = zabaputil_cl_pdf_crypt=>cs_permission-print ).
+" An e-invoice (ZUGFeRD 2 / Factur-X 1.0): PDF/A-3b with the CII XML attached and the
+" Factur-X metadata - the XML is the caller's, nothing checks it
+lo_pdf->attach_invoice( xml = lv_cii_xml level = `EN 16931` ).
 DATA(lv_file) = lo_pdf->render( ). " => xstring
 
 " Flow text and tables over pages
 DATA(lo_layout) = NEW zabaputil_cl_pdf_layout( lo_pdf ).
 lo_layout->set_font( font = lo_pdf->font( ) size = 10 ).
 lo_layout->text( `A paragraph that wraps at the right margin ...` ).
+lo_layout->rich_text( `Markup: <b>bold</b>, <i>italic</i>, <u>underlined</u>, <color=CC0000>red</color>` ).
+" Justified text, space around paragraphs, no single lines at a page break
+lo_layout->set_paragraph_spacing( after = 3 )->set_keep_lines( min = 2 ).
+lo_layout->text( val = lv_long_text align = `J` ).
 lo_layout->table( columns = VALUE #( ( name = `MATNR` title = `Material`    width = 40 align = `L` )
                                      ( name = `MAKTX` title = `Description` width = 0  align = `L` )
                                      ( name = `MENGE` title = `Quantity`    width = 25 align = `R` ) )
                   rows    = lt_items ). " the header row is repeated on every page
+" Sums, a subtotal per group, a carry-over at the page break, stripes and lines
+lo_layout->table( columns = lt_columns
+                  rows    = lt_items
+                  options = VALUE #( t_sum = VALUE #( ( `NETWR` ) ) group = `MATKL` carry = abap_true
+                                     total_text = `Total` zebra = `F0F0F0`
+                                     border = zabaputil_cl_pdf_layout=>cs_border-rows ) ).
 lo_layout->set_footer( `Page {page} of {pages}` ).
+" or in parts, of several lines, with an image - for every page or the first one
+lo_layout->set_header_area( VALUE #( left = |ACME Ltd\nMain Street 1| right = `{page}/{pages}`
+                                     image = lo_pdf->image( lv_logo_png ) image_align = `C` image_h = 12 ) ).
+lo_layout->set_header_area( val = VALUE #( ) first_page = abap_true ). " no header on page 1
 lo_layout->finish( ).
 ```
 
@@ -627,6 +682,28 @@ ls_form-t_element = VALUE #(
       t_column = VALUE #( ( name = `MATNR` title = `Material` width = 40 align = `L` )
                           ( name = `MENGE` title = `Quantity` width = 25 align = `R` ) ) ) ).
 DATA(lv_pdf) = zabaputil_cl_pdf_form=>render( val = ls_form data = ls_delivery ).
+
+" A placeholder may say how its value is shown - in the format of the user who prints:
+"   {BSTDK:date}  {UZEIT:time}  {RATE:number}  {RATE:number:2}
+"   {NETWR:amount:WAERS}  {MENGE:quantity:MEINS}  {NETWR:amount:EUR}
+
+" An element is printed only when a component is filled (condition = `NAME`, or
+" `!NAME` when it is empty); a REPEAT element prints the elements of its block once
+" per row of a table - placeholders in the block name the components of the row
+ls_form-t_element = VALUE #( BASE ls_form-t_element
+    ( type = zabaputil_cl_pdf_form=>cs_type-text   text = `Remark: {REMARK}` condition = `REMARK` )
+    ( type = zabaputil_cl_pdf_form=>cs_type-repeat name = `item` source = `T_ITEMS` )
+    ( type = zabaputil_cl_pdf_form=>cs_type-text   block = `item` text = `{POSNR} {MATNR} {MENGE:quantity:MEINS}` ) ).
+
+" Header and footer in parts (left, center, right), of several lines, with a logo,
+" and a first page of its own - a letterhead
+ls_form-header_area  = VALUE #( left = |{ `{COMPANY}` }\n{ `{STREET}` }| right = `Page {page} of {pages}` ).
+ls_form-first_page   = abap_true.
+ls_form-header_first = VALUE #( image = lv_logo_png image_align = `R` image_h = 15 ).
+
+" What the form names that the data does not have - placeholders, table and image
+" sources, table columns - with the element they are in (an editor marks them)
+DATA(lt_unknown) = zabaputil_cl_pdf_form=>check( val = ls_form data = ls_delivery ).
 
 " The data may be an object instead: its public attributes are what the form prints.
 " A class that implements zabaputil_if_pdf_data is a whole form: the attributes are its
@@ -647,13 +724,15 @@ DATA(li_sample) = zabaputil_cl_pdf_form=>data_sample( `ZABAPUTIL_CL_PDF_DATA_DEM
 | Class | Purpose |
 |---|---|
 | `zabaputil_cl_pdf` | the document: pages, fonts, images, properties, `render( )` |
-| `zabaputil_cl_pdf_page` | one page: text, lines, rectangles, ellipses, images, links at fixed positions |
-| `zabaputil_cl_pdf_layout` | flowing content: wrapped paragraphs, tables over several pages, header and footer |
-| `zabaputil_cl_pdf_font_std` | the standard fonts (Helvetica, Times, Courier) with their metrics - Western European text, nothing embedded |
-| `zabaputil_cl_pdf_font_ttf` | an embedded TrueType font (`lo_pdf->font_ttf( lv_ttf )`) - any script the font has glyphs for |
-| `zabaputil_cl_pdf_image` | JPEG and PNG images, PNG with transparency |
-| `zabaputil_cl_pdf_barcode` | Code 128 - the barcode of delivery notes, pick lists and bin labels - and GS1-128 for data in the notation `(00)340123450000000018` (an SSCC); drawn as bars on a page |
-| `zabaputil_cl_pdf_form` | a form as data - elements in the flow or at fixed positions, `{NAME}` placeholders for the components of the data - and its printout; an absolute form (`ty_s_form-absolute`) places every element at its x, y, w, h, as a designer with a canvas draws it, and moves what stands below a table to where the table ends; `to_absolute( )` turns a flow form into an absolute one with every element where the flow put it; an element `BARCODE` prints a Code 128 symbol of its text; `unknown( )` lists what a form names that the data does not offer |
+| `zabaputil_cl_pdf_page` | one page: text (also turned), lines, rectangles (also with rounded corners), ellipses, free paths, images, links at fixed positions; rotation, clipping and transparency |
+| `zabaputil_cl_pdf_layout` | flowing content: wrapped paragraphs, tables over several pages (sums, subtotals, carry-over, zebra stripes, line styles; a row higher than a page is cut between its lines), header and footer |
+| `zabaputil_cl_pdf_font_std` | the standard fonts (Helvetica, Times, Courier) with their metrics - Western European text, nothing embedded; other characters in a fallback font (`lo_pdf->set_fallback_font( lo_pdf->font_ttf( lv_ttf ) )`), `lo_pdf->missing_chars( )` lists what no font had |
+| `zabaputil_cl_pdf_font_ttf` | an embedded TrueType or OpenType font (`lo_pdf->font_ttf( lv_ttf )`) - any script the font has glyphs for; only the glyphs in use are embedded (`subset = abap_false` for the whole file). An .otf with PostScript outlines is embedded whole, of a collection (.ttc) the font of `index` |
+| `zabaputil_cl_pdf_barcode` | Code 128 - the barcode of delivery notes, pick lists and bin labels - and GS1-128 for data in the notation `(00)340123450000000018` (an SSCC); EAN-13, QR (versions 1-40, L/M/Q/H) and Data Matrix (ECC 200); drawn as rectangles on a page; a form element of type `BARCODE` |
+| `zabaputil_cl_pdf_reader` | a page of an existing PDF file (cross-reference tables or streams, object streams, incremental updates) as a form XObject - a letterhead; a form's `background` |
+| `zabaputil_cl_pdf_crypt` | encryption with the standard security handler, revision 4, AES-128 - RC4, AES and CBC in plain ABAP, MD5 from the context class |
+| `zabaputil_cl_pdf_image` | JPEG and PNG images, PNG with transparency, interlaced PNG |
+| `zabaputil_cl_pdf_form` | a form as data - elements in the flow or at fixed positions, `{NAME}` placeholders for the components of the data - and its printout; an absolute form (`ty_s_form-absolute`) places every element at its x, y, w, h, as a designer with a canvas draws it, and moves what stands below a table - or below a text whose lines need more than its h - to where it ends |
 | `zabaputil_if_pdf_data`, `zabaputil_cl_pdf_data_demo` | a form as one class - its public attributes are the data, `get( )` returns the form as text - and one by example |
 | `zabaputil_cl_pdf_source` | the class of a form as source code, for a form editor without the class: its name, the fields its declarations offer, data for a preview made from them, the text of the form in its `get( )` - and the source again with another form, a class for a form that has none, the statements that print it |
 | `zabaputil_cl_pdf_writer` | the file format: objects, streams, cross-reference table |

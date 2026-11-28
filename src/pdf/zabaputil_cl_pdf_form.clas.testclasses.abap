@@ -66,6 +66,10 @@ CLASS ltcl_form DEFINITION FINAL
     METHODS resolve_components      FOR TESTING.
     METHODS resolve_unknown_stays   FOR TESTING.
     METHODS resolve_without_data    FOR TESTING.
+    METHODS resolve_formats         FOR TESTING.
+    METHODS resolve_format_unknown  FOR TESTING.
+    METHODS check_consistent_form   FOR TESTING.
+    METHODS check_reports_unknown   FOR TESTING.
     METHODS empty_form_one_page     FOR TESTING.
     METHODS page_format             FOR TESTING.
     METHODS flow_text               FOR TESTING.
@@ -109,6 +113,24 @@ CLASS ltcl_form DEFINITION FINAL
     METHODS absolute_table_pages    FOR TESTING.
     METHODS absolute_pushed_over    FOR TESTING.
     METHODS absolute_every_page     FOR TESTING.
+    METHODS absolute_text_grows     FOR TESTING.
+    METHODS absolute_text_next_page FOR TESTING.
+    METHODS condition_flow          FOR TESTING.
+    METHODS condition_absolute      FOR TESTING.
+    METHODS repeat_flow             FOR TESTING.
+    METHODS repeat_flow_without_data FOR TESTING.
+    METHODS repeat_absolute         FOR TESTING.
+    METHODS repeat_absolute_pages   FOR TESTING.
+    METHODS check_block_and_condition FOR TESTING.
+    METHODS table_options           FOR TESTING.
+    METHODS header_footer_areas     FOR TESTING.
+    METHODS markup_text             FOR TESTING.
+    METHODS justified_fixed_text    FOR TESTING.
+    METHODS paragraph_options       FOR TESTING.
+    METHODS watermark_and_corners   FOR TESTING.
+    METHODS barcode_elements        FOR TESTING.
+    METHODS bookmark_headings       FOR TESTING.
+    METHODS text_of_new_fields      FOR TESTING.
     METHODS text_keeps_blanks       FOR TESTING.
     METHODS to_absolute_places      FOR TESTING.
     METHODS to_absolute_with_data   FOR TESTING.
@@ -205,6 +227,125 @@ CLASS ltcl_form IMPLEMENTATION.
         exp = `{NAME}`
         act = zabaputil_cl_pdf_form=>resolve( val  = `{NAME}`
                                               data = `text` ) ).
+  ENDMETHOD.
+
+  METHOD resolve_formats.
+
+    TYPES ty_p1 TYPE p LENGTH 16 DECIMALS 1.
+    TYPES ty_p2 TYPE p LENGTH 16 DECIMALS 2.
+    TYPES:
+      BEGIN OF ty_s_order,
+        bstdk TYPE d,
+        uzeit TYPE t,
+        netwr TYPE p LENGTH 8 DECIMALS 2,
+        waers TYPE c LENGTH 5,
+        menge TYPE p LENGTH 8 DECIMALS 3,
+        meins TYPE c LENGTH 3,
+        rate  TYPE p LENGTH 8 DECIMALS 3,
+        datum TYPE string,
+      END OF ty_s_order.
+    DATA ls_order TYPE ty_s_order.
+
+    ls_order-bstdk = '20261128'.
+    ls_order-uzeit = '134501'.
+    ls_order-netwr = '1234.50'.
+    ls_order-waers = `EUR`.
+    ls_order-menge = '12.500'.
+    ls_order-meins = `Q#9`.
+    ls_order-rate = '0.125'.
+    ls_order-datum = `20261231`.
+
+    cl_abap_unit_assert=>assert_equals(
+        exp = |{ ls_order-bstdk DATE = USER } { ls_order-uzeit TIME = USER }|
+        act = zabaputil_cl_pdf_form=>resolve( val  = `{BSTDK:date} {uzeit:TIME}`
+                                              data = ls_order ) ).
+    " a date in a text field is a date all the same
+    cl_abap_unit_assert=>assert_equals(
+        exp = |{ CONV d( '20261231' ) DATE = USER }|
+        act = zabaputil_cl_pdf_form=>resolve( val  = `{DATUM:date}`
+                                              data = ls_order ) ).
+    " the currency from a component or as it is written
+    cl_abap_unit_assert=>assert_equals(
+        exp = |{ CONV ty_p2( '1234.50' ) NUMBER = USER } EUR|
+        act = zabaputil_cl_pdf_form=>resolve( val  = `{NETWR:amount:WAERS}`
+                                              data = ls_order ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = |{ CONV ty_p2( '1234.50' ) NUMBER = USER } EUR|
+        act = zabaputil_cl_pdf_form=>resolve( val  = `{NETWR:amount:EUR}`
+                                              data = ls_order ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = |{ CONV ty_p1( '12.5' ) NUMBER = USER } Q#9|
+        act = zabaputil_cl_pdf_form=>resolve( val  = `{MENGE:quantity:MEINS}`
+                                              data = ls_order ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = |{ CONV ty_p1( '0.1' ) NUMBER = USER }|
+        act = zabaputil_cl_pdf_form=>resolve( val  = `{RATE:number:1}`
+                                              data = ls_order ) ).
+
+  ENDMETHOD.
+
+  METHOD resolve_format_unknown.
+    " a format this class does not know, decimals that are no number, a
+    " date that is none: the placeholder stays as it is written
+    cl_abap_unit_assert=>assert_equals(
+        exp = `{NAME:upper} {NUMBER:number:x} {NAME:date} {NONE:date}`
+        act = zabaputil_cl_pdf_form=>resolve( val  = `{NAME:upper} {NUMBER:number:x} {NAME:date} {NONE:date}`
+                                              data = ms_data ) ).
+  ENDMETHOD.
+
+  METHOD check_consistent_form.
+    ms_form-header = `{NAME} {page} of {PAGES}`.
+    ms_form-footer = `{HEAD-CITY}`.
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text  text = `{NAME} {number:number:0} {HEAD.CITY}` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-table source = `t_items`
+          t_column = VALUE #( ( name = `POS` ) ( name = `text` ) ) )
+        ( type = zabaputil_cl_pdf_form=>cs_type-image source = `LOGO` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-image image = image_rgb( ) ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_pdf_form=>check( val  = ms_form
+                                                                       data = ms_data ) ).
+    " a table without rows has its columns all the same
+    CLEAR ms_data-t_items.
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_pdf_form=>check( val  = ms_form
+                                                                       data = ms_data ) ).
+  ENDMETHOD.
+
+  METHOD check_reports_unknown.
+
+    DATA lt_exp TYPE zabaputil_cl_pdf_form=>ty_t_unknown.
+
+    ms_form-header = `{NONE} {page}`.
+    ms_form-footer = `{page}`.
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text  name = `greeting` text = `{NAME} {NAMEX} {NAME:upper}` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-table name = `items` source = `T_ITEMS`
+          t_column = VALUE #( ( name = `POS` ) ( name = `PRICE` ) ) )
+        ( type = zabaputil_cl_pdf_form=>cs_type-table name = `no rows` source = `NAME` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-image name = `logo` source = `PICTURE` )
+        " the page numbers are the header's and the footer's only
+        ( type = zabaputil_cl_pdf_form=>cs_type-text  text = `{page}` ) ).
+
+    lt_exp = VALUE #(
+        ( name = `NONE`       part = zabaputil_cl_pdf_form=>cs_part-header element = 0 )
+        ( name = `NAMEX`      part = zabaputil_cl_pdf_form=>cs_part-text   element = 1 label = `greeting` )
+        ( name = `NAME:upper` part = zabaputil_cl_pdf_form=>cs_part-text   element = 1 label = `greeting` )
+        ( name = `PRICE`      part = zabaputil_cl_pdf_form=>cs_part-column element = 2 label = `items` )
+        ( name = `NAME`       part = zabaputil_cl_pdf_form=>cs_part-source element = 3 label = `no rows` )
+        ( name = `PICTURE`    part = zabaputil_cl_pdf_form=>cs_part-source element = 4 label = `logo` )
+        ( name = `page`       part = zabaputil_cl_pdf_form=>cs_part-text   element = 5 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = lt_exp
+                                        act = zabaputil_cl_pdf_form=>check( val  = ms_form
+                                                                            data = ms_data ) ).
+
+    " an object as the data: what it keeps to itself is unknown to a form
+    ms_form-header = ``.
+    ms_form-footer = ``.
+    ms_form-t_element = VALUE #( ( type = zabaputil_cl_pdf_form=>cs_type-text text = `{SHOWN} {HIDDEN}` ) ).
+    lt_exp = VALUE #( ( name = `HIDDEN` part = zabaputil_cl_pdf_form=>cs_part-text element = 1 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = lt_exp
+                                        act = zabaputil_cl_pdf_form=>check( val  = ms_form
+                                                                            data = NEW lcl_data( ) ) ).
+
   ENDMETHOD.
 
   METHOD resolve_without_data.
@@ -822,6 +963,414 @@ CLASS ltcl_form IMPLEMENTATION.
                                         act = shown( pdf = lo_pdf page = lv_last text = `Below` ) ).
   ENDMETHOD.
 
+  METHOD absolute_text_grows.
+    " 14.4 points: a line is 6.35 mm high, four lines 25.4 mm. The text is
+    " drawn 5 mm high: what stands below it keeps its distance to where
+    " its lines end, what stands beside it stays where it is
+    ms_form-absolute = abap_true.
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text x = 20 y = 60 text = `Below` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text x = 150 y = 52 text = `Beside` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text x = 20 y = 50 h = 5 size = `14.4`
+          text = |A\nB\nC\nD| ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( ms_form ).
+
+    DATA(ls_fixed) = zabaputil_cl_pdf_form=>new_form( ).
+    ls_fixed-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true x = 20 y = 50 size = `14.4`
+          text = |A\nB\nC\nD| )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true x = 150 y = 52 text = `Beside` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true x = 20 y = `80.4` text = `Below` ) ).
+    DATA(lo_fixed) = zabaputil_cl_pdf_form=>build( ls_fixed ).
+    cl_abap_unit_assert=>assert_equals( exp = lo_fixed->page( 1 )->content( )
+                                        act = lo_pdf->page( 1 )->content( ) ).
+
+    " drawn high enough, nothing moves
+    ms_form-t_element[ 3 ]-h = 30.
+    ms_form-t_element[ 1 ]-y = 85.
+    lo_pdf = zabaputil_cl_pdf_form=>build( ms_form ).
+    ls_fixed-t_element[ 3 ]-y = 85.
+    lo_fixed = zabaputil_cl_pdf_form=>build( ls_fixed ).
+    cl_abap_unit_assert=>assert_equals( exp = lo_fixed->page( 1 )->content( )
+                                        act = lo_pdf->page( 1 )->content( ) ).
+  ENDMETHOD.
+
+  METHOD absolute_text_next_page.
+    " from 250 mm on, four lines of 6.35 mm fit above the bottom margin at
+    " 277 mm; the other four go on at the top margin of the next page, and
+    " what stood 5 mm below the text follows them at that distance
+    ms_form-absolute = abap_true.
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text x = 20 y = 250 h = 5 size = `14.4`
+          text = |A\nB\nC\nD\nE\nF\nG\nH| )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text x = 20 y = 260 text = `Below` ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( ms_form ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lo_pdf->page_count( ) ).
+
+    DATA(ls_fixed) = zabaputil_cl_pdf_form=>new_form( ).
+    ls_fixed-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true x = 20 y = 250 size = `14.4`
+          text = |A\nB\nC\nD| ) ).
+    DATA(lo_fixed) = zabaputil_cl_pdf_form=>build( ls_fixed ).
+    cl_abap_unit_assert=>assert_equals( exp = lo_fixed->page( 1 )->content( )
+                                        act = lo_pdf->page( 1 )->content( ) ).
+
+    ls_fixed-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true x = 20 y = 20 size = `14.4`
+          text = |E\nF\nG\nH| )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true x = 20 y = `50.4` text = `Below` ) ).
+    lo_fixed = zabaputil_cl_pdf_form=>build( ls_fixed ).
+    cl_abap_unit_assert=>assert_equals( exp = lo_fixed->page( 1 )->content( )
+                                        act = lo_pdf->page( 2 )->content( ) ).
+  ENDMETHOD.
+
+  METHOD condition_flow.
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `Name` condition = `NAME` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `City` condition = `head.city` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `Items` condition = `T_ITEMS` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `No items` condition = `!T_ITEMS` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `Unknown` condition = `NONE` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `Not unknown` condition = `! NONE` ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( val  = ms_form
+                                                 data = ms_data ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Name` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `City` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Items` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `No items` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `Unknown` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Not unknown` ) ).
+
+    " what is shown moves up: Items is where Name was without Name
+    CLEAR ms_data-name.
+    DATA(lo_without) = zabaputil_cl_pdf_form=>build( val  = ms_form
+                                                     data = ms_data ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_without page = 1 text = `Name` ) ).
+
+    " without data a form shows all it has
+    lo_pdf = zabaputil_cl_pdf_form=>build( ms_form ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `No items` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Unknown` ) ).
+  ENDMETHOD.
+
+  METHOD condition_absolute.
+    ms_form-absolute = abap_true.
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text x = 20 y = 30 text = `Name` condition = `NAME` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-rect x = 20 y = 40 w = 10 h = 10 condition = `!NAME` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text x = 20 y = 50 text = `Every` every_page = abap_true
+          condition = `NONE` ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( val  = ms_form
+                                                 data = ms_data ).
+    DATA(ls_fixed) = zabaputil_cl_pdf_form=>new_form( ).
+    ls_fixed-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true x = 20 y = 30 text = `Name` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_pdf_form=>build( ls_fixed )->page( 1 )->content( )
+                                        act = lo_pdf->page( 1 )->content( ) ).
+  ENDMETHOD.
+
+  METHOD repeat_flow.
+    INSERT VALUE #( pos = 30 ) INTO TABLE ms_data-t_items.
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `Before` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-repeat name = `item` source = `t_items` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `After` )
+        " the block: anywhere in the form, printed where its REPEAT element is
+        ( type = zabaputil_cl_pdf_form=>cs_type-text block = `ITEM` text = `Item {POS}: {TEXT} for {NAME}` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text block = `item` text = `({TEXT})` condition = `TEXT` ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( val  = ms_form
+                                                 data = ms_data ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Item 10: Nut for Ada` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Item 20: Bolt for Ada` ) ).
+    " the wrapping of the flow joins the words with one blank
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Item 30: for Ada` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `(Nut)` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `(Bolt)` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `()` ) ).
+
+    " in the flow, in the order of the rows, between Before and After
+    DATA(ls_flow) = zabaputil_cl_pdf_form=>new_form( ).
+    ls_flow-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `Before` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `Item 10: Nut for Ada` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `(Nut)` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `Item 20: Bolt for Ada` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `(Bolt)` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `Item 30:  for Ada` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `After` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_pdf_form=>build( ls_flow )->page( 1 )->content( )
+                                        act = lo_pdf->page( 1 )->content( ) ).
+  ENDMETHOD.
+
+  METHOD repeat_flow_without_data.
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-repeat name = `item` source = `T_ITEMS` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text block = `item` text = `Item {POS}` ) ).
+    " without data the block once, with its placeholders
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( ms_form ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Item {POS}` ) ).
+    " a table without rows: no block
+    CLEAR ms_data-t_items.
+    lo_pdf = zabaputil_cl_pdf_form=>build( val  = ms_form
+                                           data = ms_data ).
+    cl_abap_unit_assert=>assert_initial( lo_pdf->page( 1 )->content( ) ).
+  ENDMETHOD.
+
+  METHOD repeat_absolute.
+    " a block of 10 mm per row from 100 mm on; its elements are placed
+    " from the top of the block. What stood 5 mm below the first block
+    " follows the last one at that distance
+    items( 3 ).
+    ms_form-absolute = abap_true.
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text x = 20 y = 115 text = `Below` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-repeat name = `rows` x = 20 y = 100 h = 10 source = `T_ITEMS` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text block = `rows` x = 30 y = 2 text = `Item {POS}` ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( val  = ms_form
+                                                 data = ms_data ).
+
+    DATA(ls_fixed) = zabaputil_cl_pdf_form=>new_form( ).
+    ls_fixed-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true x = 30 y = 102 text = `Item 1` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true x = 30 y = 112 text = `Item 2` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true x = 30 y = 122 text = `Item 3` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true x = 20 y = 135 text = `Below` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_pdf_form=>build( ls_fixed )->page( 1 )->content( )
+                                        act = lo_pdf->page( 1 )->content( ) ).
+  ENDMETHOD.
+
+  METHOD repeat_absolute_pages.
+    " blocks of 10 mm from 100 mm on: 17 fit above the bottom margin at
+    " 277 mm, the 18th starts the next page at the top margin
+    items( 30 ).
+    ms_form-absolute = abap_true.
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-repeat name = `rows` x = 20 y = 100 h = 10 source = `T_ITEMS` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text block = `rows` x = 30 y = 2 text = `Item {POS}` ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( val  = ms_form
+                                                 data = ms_data ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = lo_pdf->page_count( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Item 17` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `Item 18` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 2 text = `Item 18` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 2 text = `Item 30` ) ).
+
+    DATA(ls_fixed) = zabaputil_cl_pdf_form=>new_form( ).
+    ls_fixed-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true x = 30 y = 22 text = `Item 18` ) ).
+    DATA(lv_first) = zabaputil_cl_pdf_form=>build( ls_fixed )->page( 1 )->content( ).
+    cl_abap_unit_assert=>assert_equals( exp = lv_first
+                                        act = substring( val = lo_pdf->page( 2 )->content( )
+                                                         len = strlen( lv_first ) ) ).
+  ENDMETHOD.
+
+  METHOD check_block_and_condition.
+
+    DATA lt_exp TYPE zabaputil_cl_pdf_form=>ty_t_unknown.
+
+    " a block names the components of a row - also when the table is
+    " empty - and those of the data
+    CLEAR ms_data-t_items.
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-repeat name = `item` source = `T_ITEMS` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text block = `item` text = `{POS} {TEXT} {NAME} {PRICE}`
+          condition = `!TEXT` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text block = `lost` text = `x` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `{POS}` condition = `HEAD-NONE` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-repeat name = `bad` source = `NAME` ) ).
+    lt_exp = VALUE #(
+        ( name = `PRICE`     part = zabaputil_cl_pdf_form=>cs_part-text      element = 2 )
+        ( name = `lost`      part = zabaputil_cl_pdf_form=>cs_part-block     element = 3 )
+        ( name = `HEAD-NONE` part = zabaputil_cl_pdf_form=>cs_part-condition element = 4 )
+        ( name = `POS`       part = zabaputil_cl_pdf_form=>cs_part-text      element = 4 )
+        ( name = `NAME`      part = zabaputil_cl_pdf_form=>cs_part-source    element = 5 label = `bad` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = lt_exp
+                                        act = zabaputil_cl_pdf_form=>check( val  = ms_form
+                                                                            data = ms_data ) ).
+
+  ENDMETHOD.
+
+  METHOD table_options.
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-table source = `T_ITEMS`
+          t_column = VALUE #( ( name = `TEXT` title = `Item` width = 40 )
+                              ( name = `POS`  title = `Pos`  width = 20 align = `R` ) )
+          options = VALUE #( t_sum = VALUE #( ( `POS` ) ) total_text = `Summe` zebra = `CCCCCC` ) ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( val  = ms_form
+                                                 data = ms_data ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `30` ) ).
+    " the total row is in the bold cut, as the header row
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( lo_pdf->page( 1 )->content( ) CS |{ lo_pdf->font( `Helvetica-Bold` )->encode( `Summe` ) } Tj| ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 1 )->content( ) CS `0.8 0.8 0.8 rg` ) ).
+  ENDMETHOD.
+
+  METHOD header_footer_areas.
+    DATA lt_exp TYPE zabaputil_cl_pdf_form=>ty_t_unknown.
+
+    ms_form-header_area = VALUE #( left = |{ `{NAME}` }\n{ `{HEAD-CITY}` }| right = `Page {page}` ).
+    ms_form-footer_area = VALUE #( center = `{page}/{pages}` ).
+    " the letterhead of the first page: a logo, no page number
+    ms_form-first_page = abap_true.
+    ms_form-header_first = VALUE #( image = image_rgb( ) image_align = `R` image_h = 10 ).
+    ms_form-footer_first = VALUE #( left = `Bank {NONE}` ).
+    ms_form-t_element = VALUE #( ( type = zabaputil_cl_pdf_form=>cs_type-page_break ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( val  = ms_form
+                                                 data = ms_data ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = lo_pdf->page_count( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `Ada` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Bank {NONE}` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 1 )->content( ) CS `/I1 Do` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 2 text = `Ada` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 2 text = `Bonn` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 2 text = `Page 2` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 2 text = `2/2` ) ).
+    cl_abap_unit_assert=>assert_false( xsdbool( lo_pdf->page( 2 )->content( ) CS `/I1 Do` ) ).
+
+    lt_exp = VALUE #( ( name = `NONE` part = zabaputil_cl_pdf_form=>cs_part-footer ) ).
+    cl_abap_unit_assert=>assert_equals( exp = lt_exp
+                                        act = zabaputil_cl_pdf_form=>check( val  = ms_form
+                                                                            data = ms_data ) ).
+  ENDMETHOD.
+
+  METHOD markup_text.
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text markup = abap_true text = `Dear <b>{NAME}</b>` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true markup = abap_true x = 20 y = 100 w = 50
+          text = `<i>fixed</i>` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `<b>plain</b>` ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( val  = ms_form
+                                                 data = ms_data ).
+    DATA(lv_content) = lo_pdf->page( 1 )->content( ).
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( lv_content CS |{ lo_pdf->font( `Helvetica-Bold` )->encode( `Ada` ) } Tj| ) ).
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( lv_content CS |{ lo_pdf->font( `Helvetica-Oblique` )->encode( `fixed` ) } Tj| ) ).
+    " without markup the tags are text
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `<b>plain</b>` ) ).
+  ENDMETHOD.
+
+  METHOD justified_fixed_text.
+    " two lines in 30 mm: the first is stretched, so its last word ends at
+    " the right edge of the box; the last one is not
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true x = 20 y = 100 w = 30 align = `J`
+          text = |aaa bbb ccc ddd eee fff ggg\nhhh iii| ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( ms_form ).
+    DATA(lo_font) = lo_pdf->font( `Helvetica` ).
+    DATA(lv_content) = lo_pdf->page( 1 )->content( ).
+    " the words are written one by one, the last lines of the paragraphs whole
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |{ lo_font->encode( `aaa` ) } Tj| ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |{ lo_font->encode( `hhh iii` ) } Tj| ) ).
+    cl_abap_unit_assert=>assert_false( xsdbool( lv_content CS |{ lo_font->encode( `aaa bbb` ) }| ) ).
+  ENDMETHOD.
+
+  METHOD paragraph_options.
+    ms_form-space_after = 5.
+    ms_form-keep_lines = 2.
+    ms_form-t_element = VALUE #( ( type = zabaputil_cl_pdf_form=>cs_type-text text = |a\nb| )
+                                 ( type = zabaputil_cl_pdf_form=>cs_type-text text = `c` ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( ms_form ).
+    DATA(ls_plain) = zabaputil_cl_pdf_form=>new_form( ).
+    ls_plain-t_element = VALUE #( ( type = zabaputil_cl_pdf_form=>cs_type-text text = `a` )
+                                  ( type = zabaputil_cl_pdf_form=>cs_type-space h = 5 )
+                                  ( type = zabaputil_cl_pdf_form=>cs_type-text text = `b` )
+                                  ( type = zabaputil_cl_pdf_form=>cs_type-space h = 5 )
+                                  ( type = zabaputil_cl_pdf_form=>cs_type-text text = `c` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_pdf_form=>build( ls_plain )->page( 1 )->content( )
+                                        act = lo_pdf->page( 1 )->content( ) ).
+  ENDMETHOD.
+
+  METHOD watermark_and_corners.
+    " a watermark on every page, turned and see-through; a rectangle with
+    " rounded corners
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text fixed = abap_true every_page = abap_true
+          x = 40 y = 200 size = 60 angle = 45 opacity = `0.2` color = `CC0000` text = `DRAFT` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-rect fixed = abap_true x = 20 y = 20 w = 50 h = 20 radius = 3 ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( ms_form ).
+    DATA(lv_content) = lo_pdf->page( 1 )->content( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |q\n/GS200_200 gs\n0.707 0.707 -0.707 0.707 | ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `DRAFT` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 4 act = count( val = lv_content sub = | c\n| ) ).
+    " the rectangle is not inside the graphics state of the watermark
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |Q\n| ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = count( val = lv_content sub = `/GS200_200 gs` ) ).
+  ENDMETHOD.
+
+  METHOD barcode_elements.
+    " in the flow at the left margin, moving the flow on; at a fixed
+    " position in its box; its text with placeholders
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-barcode symbology = `CODE128` text = `{NAME}-{NUMBER}` w = 60 h = 15 )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `below` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-barcode fixed = abap_true symbology = `QR` text = `{HEAD-CITY}`
+          x = 150 y = 20 w = 30 ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( val  = ms_form
+                                                 data = ms_data ).
+    DATA(lv_content) = lo_pdf->page( 1 )->content( ).
+    " the bars of Ada-4711 start at the left margin, 20 mm from the top
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `56.693 742.677 ` ) ).
+    " below it: the flow 15 mm further down
+    DATA(ls_flow) = zabaputil_cl_pdf_form=>new_form( ).
+    ls_flow-t_element = VALUE #( ( type = zabaputil_cl_pdf_form=>cs_type-space h = 15 )
+                                 ( type = zabaputil_cl_pdf_form=>cs_type-text text = `below` ) ).
+    DATA(lv_below) = zabaputil_cl_pdf_form=>build( ls_flow )->page( 1 )->content( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS lv_below ) ).
+    " the QR code of Bonn: 21 modules in 30 mm, square
+    cl_abap_unit_assert=>assert_equals( exp = 21 act = lines( zabaputil_cl_pdf_barcode=>qr( `Bonn` ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `425.197 ` ) ).
+    " a placeholder the data does not have is reported
+    ms_form-t_element[ 1 ]-text = `{NONE}`.
+    DATA(lt_unknown) = zabaputil_cl_pdf_form=>check( val  = ms_form
+                                                     data = ms_data ).
+    cl_abap_unit_assert=>assert_equals( exp = `NONE`
+                                        act = lt_unknown[ 1 ]-name ).
+  ENDMETHOD.
+
+  METHOD bookmark_headings.
+    " headings in the flow and at a fixed position are entries of the outline
+    DATA lv_hex TYPE string.
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `Chapter {NAME}` bookmark = 1 )
+        ( type = zabaputil_cl_pdf_form=>cs_type-page_break )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `Section` bookmark = 2 )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `plain` ) ).
+    lv_hex = zabaputil_cl_pdf_form=>build( val  = ms_form
+                                           data = ms_data )->render( ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( val  = ms_form
+                                                 data = ms_data ).
+    lv_hex = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex( `/PageMode /UseOutlines` ) ) ).
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex( |/Title <{ zabaputil_cl_pdf_writer=>hex_utf16( `Chapter Ada` ) }>| ) ) ).
+    cl_abap_unit_assert=>assert_false(
+        xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex( |/Title <{ zabaputil_cl_pdf_writer=>hex_utf16( `plain` ) }>| ) ) ).
+  ENDMETHOD.
+
+  METHOD text_of_new_fields.
+    " what an editor sets beyond the elements of old comes back from the text
+    ms_form-header_area = VALUE #( left = |A\nB| right = `{page}` size = 9 image = image_rgb( ) image_align = `R` image_h = 10 ).
+    ms_form-first_page = abap_true.
+    ms_form-footer_first = VALUE #( center = `first` ).
+    ms_form-space_after = `2.5`.
+    ms_form-keep_lines = 2.
+    ms_form-background = image_rgb( ).
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_pdf_form=>cs_type-text text = `<b>x</b>` markup = abap_true condition = `!NAME`
+          bookmark = 2 angle = 45 opacity = `0.5` align = `J` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-repeat name = `item` source = `T_ITEMS` h = 10 )
+        ( type = zabaputil_cl_pdf_form=>cs_type-text block = `item` text = `{POS}` )
+        ( type = zabaputil_cl_pdf_form=>cs_type-rect radius = 3 w = 10 h = 10 )
+        ( type = zabaputil_cl_pdf_form=>cs_type-barcode symbology = `QR` text = `{NAME}` w = 20 )
+        ( type = zabaputil_cl_pdf_form=>cs_type-table source = `T_ITEMS`
+          options = VALUE #( t_sum = VALUE #( ( `POS` ) ) group = `TEXT` carry = abap_true zebra = `EEEEEE`
+                             border = `ROWS` total_text = `Summe` ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = ms_form
+                                        act = zabaputil_cl_pdf_form=>parse( zabaputil_cl_pdf_form=>stringify( ms_form ) ) ).
+  ENDMETHOD.
+
   METHOD absolute_pushed_over.
     " an element the table pushed over the bottom margin starts the next
     " page at the top margin, and what was below it follows at its distance
@@ -1012,6 +1561,9 @@ CLASS ltcl_form IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `NAME` act = lt_name[ 1 ] ).
     cl_abap_unit_assert=>assert_equals( exp = `HEAD-CITY` act = lt_name[ 2 ] ).
     cl_abap_unit_assert=>assert_initial( zabaputil_cl_pdf_form=>placeholders( `no name` ) ).
+    " the name of a placeholder with a format, without the format
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `BSTDK` ) ( `NETWR` ) )
+                                        act = zabaputil_cl_pdf_form=>placeholders( `{BSTDK:date} {netwr:amount:WAERS}` ) ).
   ENDMETHOD.
 
   METHOD unknown_of_an_element.

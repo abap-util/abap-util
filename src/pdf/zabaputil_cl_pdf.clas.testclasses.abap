@@ -22,6 +22,11 @@ CLASS ltcl_pdf DEFINITION FINAL
     METHODS render_link             FOR TESTING.
     METHODS render_all_resources    FOR TESTING.
     METHODS render_deflated         FOR TESTING.
+    METHODS bookmarks_outline       FOR TESTING.
+    METHODS link_to_page            FOR TESTING.
+    METHODS attachments             FOR TESTING.
+    METHODS invoice                 FOR TESTING.
+    METHODS form_fields             FOR TESTING.
 
     " a font and an image made for the tests of their classes
     METHODS font_format_4
@@ -428,6 +433,164 @@ CLASS ltcl_pdf IMPLEMENTATION.
                                            text = `/Filter /FlateDecode` ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( xstrlen( lv_file ) < xstrlen(
         zabaputil_cl_util_context=>conv_get_xstring_by_string( lo_page->content( ) ) ) ) ).
+  ENDMETHOD.
+
+  METHOD bookmarks_outline.
+    " in hex: the file starts with bytes that are no UTF-8
+    DATA lv_hex TYPE string.
+    DATA(lo_pdf) = zabaputil_cl_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( ).
+    lo_pdf->add_page( ).
+    lo_pdf->add_bookmark( `One` ).
+    lo_pdf->add_bookmark( title = `Deeper`
+                          level = 3
+                          y     = 100 ).
+    lo_pdf->add_bookmark( title = `Two`
+                          page  = 1 ).
+    lv_hex = lo_pdf->render( ).
+    " 1 the resources, 2 the page tree, 3 and 4 the pages reserved before
+    " their contents 5 and 6; then the outline 7 and its entries 8 to 10
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex(
+        `<< /Type /Outlines /First 8 0 R /Last 10 0 R /Count 3 >>` ) ) ).
+    " One: the last page so far, Deeper one level below (not two), Two after it
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex(
+        |/Parent 7 0 R /Next 10 0 R /First 9 0 R /Last 9 0 R /Count 1 /Dest [4 0 R /XYZ 0 841.89 null]| ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex(
+        |/Parent 8 0 R /Dest [4 0 R /XYZ 0 741.89 null]| ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex(
+        |/Parent 7 0 R /Prev 8 0 R /Dest [3 0 R /XYZ 0 841.89 null]| ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex(
+        `/Outlines 7 0 R /PageMode /UseOutlines >>` ) ) ).
+  ENDMETHOD.
+
+  METHOD link_to_page.
+    DATA lv_hex TYPE string.
+    DATA(lo_pdf) = zabaputil_cl_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( )->link_page( x        = 10
+                                    y        = 10
+                                    w        = 100
+                                    h        = 20
+                                    page     = 2
+                                    target_y = 41 ).
+    lo_pdf->add_page( ).
+    lv_hex = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex(
+        `<< /Type /Annot /Subtype /Link /Rect [10 811.89 110 831.89] /Border [0 0 0] /Dest [4 0 R /XYZ 0 800.89 null] >>` ) ) ).
+    " a page the document does not have: no link
+    lo_pdf = zabaputil_cl_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( )->link_page( x    = 10
+                                    y    = 10
+                                    w    = 100
+                                    h    = 20
+                                    page = 5 ).
+    lv_hex = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_false( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex( `/Dest` ) ) ).
+  ENDMETHOD.
+
+  METHOD attachments.
+    DATA lv_hex TYPE string.
+    DATA(lo_pdf) = zabaputil_cl_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( ).
+    lo_pdf->attach( name         = `b.xml`
+                    content      = zabaputil_cl_util_context=>conv_get_xstring_by_string( `<x/>` )
+                    mime         = `text/xml`
+                    relationship = `Alternative` ).
+    lo_pdf->attach( name    = `a.txt`
+                    content = zabaputil_cl_util_context=>conv_get_xstring_by_string( `hello` ) ).
+    lv_hex = lo_pdf->render( ).
+    " the file as it is, its media type a PDF name
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex(
+        |<< /Type /EmbeddedFile /Subtype /text#2Fxml /Params << /Size 4 /ModDate (D:| ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex( |stream\n<x/>\nendstream| ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex(
+        |/UF <{ zabaputil_cl_pdf_writer=>hex_utf16( `b.xml` ) }> /AFRelationship /Alternative /EF << /F | ) ) ).
+    " in the catalog: the names in their order, a.txt first
+    DATA(lv_a) = zabaputil_cl_pdf_writer=>hex_utf16( `a.txt` ).
+    DATA(lv_b) = zabaputil_cl_pdf_writer=>hex_utf16( `b.xml` ).
+    DATA(lv_names) = zabaputil_cl_pdf_writer=>hex(
+        |/Names << /EmbeddedFiles << /Names [ <{ lv_a }> 6 0 R <{ lv_b }> 8 0 R ] >> >> /AF [ 6 0 R 8 0 R ] >>| ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS lv_names ) ).
+    " one name once: attached again, it is replaced
+    lo_pdf->attach( name    = `a.txt`
+                    content = zabaputil_cl_util_context=>conv_get_xstring_by_string( `again` ) ).
+    lv_hex = lo_pdf->render( ).
+    DATA(lv_octets) = zabaputil_cl_pdf_writer=>hex( `/Type /EmbeddedFile /Subtype /application#2Foctet-stream` ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = count( val = lv_hex
+                                                     sub = lv_octets ) ).
+  ENDMETHOD.
+
+  METHOD invoice.
+    " PDF/A-3 with the XML and the metadata of Factur-X; a page without
+    " text needs no font
+    DATA lv_hex TYPE string.
+    DATA(lo_pdf) = zabaputil_cl_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( ).
+    lo_pdf->attach_invoice( zabaputil_cl_util_context=>conv_get_xstring_by_string( `<rsm:CrossIndustryInvoice/>` ) ).
+    lv_hex = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex( `<pdfaid:part>3</pdfaid:part>` ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex(
+        `<fx:DocumentFileName>factur-x.xml</fx:DocumentFileName><fx:Version>1.0</fx:Version>` &&
+        `<fx:ConformanceLevel>EN 16931</fx:ConformanceLevel>` ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex(
+        `<pdfaSchema:prefix>fx</pdfaSchema:prefix>` ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex( `/AFRelationship /Alternative` ) ) ).
+
+    " XRechnung: its own file name; MINIMUM: data beside the document
+    lo_pdf = zabaputil_cl_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( ).
+    lo_pdf->attach_invoice( xml   = zabaputil_cl_util_context=>conv_get_xstring_by_string( `<x/>` )
+                            level = `xrechnung` ).
+    lv_hex = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex(
+        `<fx:DocumentFileName>xrechnung.xml</fx:DocumentFileName>` ) ) ).
+    lo_pdf = zabaputil_cl_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( ).
+    lo_pdf->attach_invoice( xml   = zabaputil_cl_util_context=>conv_get_xstring_by_string( `<x/>` )
+                            level = `MINIMUM` ).
+    lv_hex = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex( `/AFRelationship /Data` ) ) ).
+
+    TRY.
+        lo_pdf->attach_invoice( xml   = zabaputil_cl_util_context=>conv_get_xstring_by_string( `<x/>` )
+                                level = `COMFORT` ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD form_fields.
+    DATA lv_hex TYPE string.
+    DATA(lo_pdf) = zabaputil_cl_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( )->field_text( name  = `name`
+                                     x     = 100
+                                     y     = 100
+                                     w     = 200
+                                     h     = 20
+                                     value = `Ada` )->field_checkbox( name    = `ok`
+                                                                      x       = 100
+                                                                      y       = 130
+                                                                      w       = 10
+                                                                      checked = abap_true ).
+    lv_hex = lo_pdf->render( ).
+    " the form in the catalog, with its fonts
+    DATA(lv_form) = zabaputil_cl_pdf_writer=>hex( `/AcroForm << /Fields [ 7 0 R 10 0 R ] /DA (/Helv 0 Tf 0 g) ` &&
+                                                  `/DR << /Font << /Helv 4 0 R /ZaDb 5 0 R >> >> >>` ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS lv_form ) ).
+    " a text field: its name and value in UTF-16, its appearance with the value
+    DATA(lv_name) = zabaputil_cl_pdf_writer=>hex_utf16( `name` ).
+    DATA(lv_value) = zabaputil_cl_pdf_writer=>hex_utf16( `Ada` ).
+    DATA(lv_widget) = zabaputil_cl_pdf_writer=>hex(
+        |<< /Type /Annot /Subtype /Widget /F 4 /Rect [100 721.89 300 741.89] /T <{ lv_name }> | &&
+        |/FT /Tx /V <{ lv_value }> /DA (/Helv 10 Tf 0 g)| ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS lv_widget ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex( `Tf 0 g 2 7 Td <416461> Tj ET Q EMC` ) ) ).
+    " a check box: on, two appearances
+    DATA(lv_box) = zabaputil_cl_pdf_writer=>hex( `/FT /Btn /V /Yes /AS /Yes /DA (/ZaDb 0 Tf 0 g) /MK << /CA (4) /BC [0.5] >> ` &&
+                                                 `/AP << /N << /Yes 8 0 R /Off 9 0 R >> >> >>` ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS lv_box ) ).
+    " the widgets are the annotations of the page
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_pdf_writer=>hex( `/Annots [ 7 0 R 10 0 R ]` ) ) ).
   ENDMETHOD.
 
 ENDCLASS.
