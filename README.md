@@ -706,12 +706,19 @@ ls_form-header_first = VALUE #( image = lv_logo_png image_align = `R` image_h = 
 DATA(lt_unknown) = zabaputil_cl_pdf_form=>check( val = ls_form data = ls_delivery ).
 
 " The data may be an object instead: its public attributes are what the form prints.
-" A class that implements zabaputil_if_pdf_data is a form's data class - an editor
-" reads its fields and creates a sample instance for its preview
-DATA(lt_fields) = zabaputil_cl_pdf_form=>fields( NEW zabaputil_cl_pdf_data_demo( ) ).
-DATA(lv_sample) = zabaputil_cl_pdf_form=>render(
-                      val  = ls_form
-                      data = zabaputil_cl_pdf_form=>data_sample( `ZABAPUTIL_CL_PDF_DATA_DEMO` ) ).
+" A class that implements zabaputil_if_pdf_data is a whole form: the attributes are its
+" data, and its method get( ) returns the form as text - what an editor shows to copy
+DATA(lo_note) = NEW zabaputil_cl_pdf_data_demo( ).
+lo_note->vbeln = `80004711`.
+lv_pdf = zabaputil_cl_pdf_form=>print( lo_note ).
+
+" What an editor works with: the fields of the class, the form as data and as text,
+" and an instance with sample values in everything the class leaves initial
+DATA(lt_fields) = zabaputil_cl_pdf_form=>fields( lo_note ).
+ls_form = zabaputil_cl_pdf_form=>form_of( lo_note ).
+DATA(lv_text) = zabaputil_cl_pdf_form=>stringify( ls_form ).   " <form version="1"><FORMAT>A4</FORMAT>...
+ls_form = zabaputil_cl_pdf_form=>parse( lv_text ).
+DATA(li_sample) = zabaputil_cl_pdf_form=>data_sample( `ZABAPUTIL_CL_PDF_DATA_DEMO` ).
 ```
 
 | Class | Purpose |
@@ -721,12 +728,13 @@ DATA(lv_sample) = zabaputil_cl_pdf_form=>render(
 | `zabaputil_cl_pdf_layout` | flowing content: wrapped paragraphs, tables over several pages (sums, subtotals, carry-over, zebra stripes, line styles; a row higher than a page is cut between its lines), header and footer |
 | `zabaputil_cl_pdf_font_std` | the standard fonts (Helvetica, Times, Courier) with their metrics - Western European text, nothing embedded; other characters in a fallback font (`lo_pdf->set_fallback_font( lo_pdf->font_ttf( lv_ttf ) )`), `lo_pdf->missing_chars( )` lists what no font had |
 | `zabaputil_cl_pdf_font_ttf` | an embedded TrueType or OpenType font (`lo_pdf->font_ttf( lv_ttf )`) - any script the font has glyphs for; only the glyphs in use are embedded (`subset = abap_false` for the whole file). An .otf with PostScript outlines is embedded whole, of a collection (.ttc) the font of `index` |
-| `zabaputil_cl_pdf_barcode` | Code 128, EAN-13, QR (versions 1-40, L/M/Q/H) and Data Matrix (ECC 200) as modules and as rectangles on a page; a form element of type `BARCODE` |
+| `zabaputil_cl_pdf_barcode` | Code 128 - the barcode of delivery notes, pick lists and bin labels - and GS1-128 for data in the notation `(00)340123450000000018` (an SSCC); EAN-13, QR (versions 1-40, L/M/Q/H) and Data Matrix (ECC 200); drawn as rectangles on a page; a form element of type `BARCODE` |
 | `zabaputil_cl_pdf_reader` | a page of an existing PDF file (cross-reference tables or streams, object streams, incremental updates) as a form XObject - a letterhead; a form's `background` |
 | `zabaputil_cl_pdf_crypt` | encryption with the standard security handler, revision 4, AES-128 - RC4, AES and CBC in plain ABAP, MD5 from the context class |
 | `zabaputil_cl_pdf_image` | JPEG and PNG images, PNG with transparency, interlaced PNG |
 | `zabaputil_cl_pdf_form` | a form as data - elements in the flow or at fixed positions, `{NAME}` placeholders for the components of the data - and its printout; an absolute form (`ty_s_form-absolute`) places every element at its x, y, w, h, as a designer with a canvas draws it, and moves what stands below a table - or below a text whose lines need more than its h - to where it ends |
-| `zabaputil_if_pdf_data`, `zabaputil_cl_pdf_data_demo` | the data class of a form - its public attributes are the form's interface - and one by example |
+| `zabaputil_if_pdf_data`, `zabaputil_cl_pdf_data_demo` | a form as one class - its public attributes are the data, `get( )` returns the form as text - and one by example |
+| `zabaputil_cl_pdf_source` | the class of a form as source code, for a form editor without the class: its name, the fields its declarations offer, data for a preview made from them, the text of the form in its `get( )` - and the source again with another form, a class for a form that has none, the statements that print it |
 | `zabaputil_cl_pdf_writer` | the file format: objects, streams, cross-reference table |
 
 Not there yet: font subsetting (a TrueType font is embedded whole), OpenType/CFF fonts, text shaping (ligatures, right-to-left scripts), several fonts within one line, interlaced PNG files.

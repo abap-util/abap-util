@@ -47,6 +47,12 @@ CLASS zabaputil_cl_pdf_form DEFINITION
     " what the form prints. A form names the class of such an object as its
     " data class (zabaputil_if_pdf_data), which is how an editor knows the
     " fields it can offer and what to show in a preview.
+    "
+    " A data class carries its form itself, as the text its get( ) returns
+    " (stringify( ) writes it, parse( ) reads it). Then one object is the
+    " whole form, and print( ) is all a caller needs:
+    "
+    "   DATA(lv_pdf) = zabaputil_cl_pdf_form=>print( lo_delivery_note ).
 
     CONSTANTS:
       BEGIN OF cs_type,
@@ -60,13 +66,14 @@ CLASS zabaputil_cl_pdf_form DEFINITION
         rect       TYPE string VALUE `RECT`,
         "! a JPEG or PNG file
         image      TYPE string VALUE `IMAGE`,
+        "! a barcode of the text, Code 128 by default - GS1-128 for data in
+        "! the notation (00)340123450000000018 - and the text below it when
+        "! size is set; EAN13, QR or DATAMATRIX by its symbology
+        barcode    TYPE string VALUE `BARCODE`,
         "! empty space of the height h (flow)
         space      TYPE string VALUE `SPACE`,
         "! the flow goes on on a new page
         page_break TYPE string VALUE `PAGE_BREAK`,
-        "! a barcode of the text: in the flow at the left margin, w wide and h
-        "! high; at a fixed position in the box x, y, w, h
-        barcode    TYPE string VALUE `BARCODE`,
         "! the elements of the block of its name, once per row of a table of
         "! the data (source): in the flow one after the other, in an absolute
         "! form every h mm from its y on
@@ -108,7 +115,8 @@ CLASS zabaputil_cl_pdf_form DEFINITION
         text       TYPE string,
         "! a standard font: Helvetica, Times-Roman, Courier and their cuts
         font       TYPE string,
-        "! the font size in points; the width of a line or outline in points
+        "! the font size in points; the width of a line or outline in points;
+        "! of a barcode the size of the text below the bars, 0 for none
         size       TYPE ty_length,
         "! the colour of the text, the line or the outline, RRGGBB
         color      TYPE string,
@@ -143,7 +151,7 @@ CLASS zabaputil_cl_pdf_form DEFINITION
         "! a text is an entry of the outline of the document at this level
         "! (1 the top level) - a heading; 0 for none
         bookmark   TYPE i,
-        "! of a barcode: CODE128, EAN13, QR or DATAMATRIX
+        "! of a barcode: CODE128 (also empty), EAN13, QR or DATAMATRIX
         "! (zabaputil_cl_pdf_barcode=>cs_type); its text is the content
         symbology  TYPE string,
         "! of a table: the components that are added up (a total row, a
@@ -282,6 +290,27 @@ CLASS zabaputil_cl_pdf_form DEFINITION
       RETURNING
         VALUE(result) TYPE ty_s_form.
 
+    "! The same form in the absolute layout: every element of the flow at the
+    "! place and of the size the flow gives it, as an editor shows a form that
+    "! is switched over to a canvas. A space and a page break are gone - their
+    "! place is the distance between the others -, a fixed element keeps its
+    "! position, and a form that is absolute already comes back as it is.
+    "!
+    "! The flow is laid out as build( ) lays it out. What the flow puts on a
+    "! later page keeps the place it has there - an absolute form has one page
+    "! to draw on, so it lands on the elements of the first one; a table that
+    "! goes on over a page break is as high as its part on its first page.
+    "! @parameter val  | the form
+    "! @parameter data | the data the flow is laid out with - a text is as high
+    "!                   as its lines with these values are. Without it, with
+    "!                   the placeholders
+    CLASS-METHODS to_absolute
+      IMPORTING
+        val           TYPE ty_s_form
+        data          TYPE any OPTIONAL
+      RETURNING
+        VALUE(result) TYPE ty_s_form.
+
     "! The document of a form, to add to it or to look at its pages
     "! @parameter val  | the form
     "! @parameter data | a structure with the components the form names, or an
@@ -312,9 +341,48 @@ CLASS zabaputil_cl_pdf_form DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_field.
 
-    "! An instance of a data class with the values for a preview. Raises
-    "! when the name is no class that implements zabaputil_if_pdf_data, or
-    "! one that cannot be created without parameters
+    "! A form as text: what get( ) of a data class returns. XML, written the
+    "! same on every release and runtime, without what is initial:
+    "! <form version="1"><FORMAT>A4</FORMAT>...<T_ELEMENT><item>...</item></T_ELEMENT></form>
+    "! @parameter val | the form
+    CLASS-METHODS stringify
+      IMPORTING
+        val           TYPE ty_s_form
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The form of a text stringify( ) wrote. An empty text is an empty form
+    "! (new_form( )); a component the text has and the form does not is read
+    "! past, one it does not have is initial. Raises when the text is no form
+    "! @parameter val | the text
+    CLASS-METHODS parse
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE ty_s_form.
+
+    "! The form of a data class: what its get( ) returns, with the class as
+    "! the form's data class
+    "! @parameter data | an instance of the data class
+    CLASS-METHODS form_of
+      IMPORTING
+        data          TYPE REF TO zabaputil_if_pdf_data
+      RETURNING
+        VALUE(result) TYPE ty_s_form.
+
+    "! The PDF file of a data class: its form, printed with its attributes
+    "! @parameter data | an instance of the data class, its attributes filled
+    CLASS-METHODS print
+      IMPORTING
+        data          TYPE REF TO zabaputil_if_pdf_data
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+    "! An instance of a data class with values for a preview: what the class
+    "! leaves initial gets a sample value - a text its name, a number a
+    "! number, a table three rows. Raises when the name is no class that
+    "! implements zabaputil_if_pdf_data, or one that cannot be created
+    "! without parameters
     "! @parameter val | the name of the class, as a form carries it
     CLASS-METHODS data_sample
       IMPORTING
@@ -335,12 +403,13 @@ CLASS zabaputil_cl_pdf_form DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_unknown.
 
-    "! The placeholders of a text, as they are written between the braces
-    CLASS-METHODS placeholders
-      IMPORTING
-        val           TYPE clike
-      RETURNING
-        VALUE(result) TYPE string_table.
+
+    "! Sample values into what is initial of a structure, or of the public
+    "! attributes of an object - what data_sample( ) does for a data class
+    "! @parameter data | the structure or the object reference
+    CLASS-METHODS sample
+      CHANGING
+        data TYPE any.
 
     "! A text with its placeholders replaced by the components of the data
     "! @parameter val  | the text, `Dear {NAME}`
@@ -353,15 +422,65 @@ CLASS zabaputil_cl_pdf_form DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! The names a text puts in braces - {NAME}, {ADDRESS-CITY} -, in upper
+    "! case, each once, in the order they come; without a format ({BSTDK:date})
+    CLASS-METHODS placeholders
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE string_table.
+
+    "! What an element names that the data does not offer: the placeholders
+    "! of a text or a barcode, the table of a table element - or, where the
+    "! data has the table, its columns the rows do not have (T_ITEMS-PRICE) -
+    "! and the component of an image. What is not named is not missing: a
+    "! table element without a table comes back empty
+    "! @parameter element | the element
+    "! @parameter fields  | what the data offers, fields( ) of it
+    CLASS-METHODS unknown_of
+      IMPORTING
+        element       TYPE ty_s_element
+        fields        TYPE ty_t_field
+      RETURNING
+        VALUE(result) TYPE string_table.
+
+    "! What a form names that the data does not offer: unknown_of( ) of every
+    "! element, and the placeholders of the header and the footer besides
+    "! {PAGE} and {PAGES} - each once, in the order they come. An editor shows
+    "! it; the form prints what it does not find as it is written
+    "! @parameter val    | the form
+    "! @parameter fields | what the data offers, fields( ) of it
+    CLASS-METHODS unknown
+      IMPORTING
+        val           TYPE ty_s_form
+        fields        TYPE ty_t_field
+      RETURNING
+        VALUE(result) TYPE string_table.
+
   PROTECTED SECTION.
 
   PRIVATE SECTION.
 
+    "! The placeholders of a text, as they are written between the braces,
+    "! with their formats: NETWR:amount:WAERS
+    CLASS-METHODS placeholders_raw
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE string_table.
+
+    "! the element the text of a form is
+    CONSTANTS c_root  TYPE string VALUE `form`.
     CONSTANTS c_font  TYPE string VALUE `Helvetica`.
     " while a PDF/A form is built: the one font of all its texts
     CLASS-DATA go_pdfa_font TYPE REF TO zabaputil_if_pdf_font.
     CONSTANTS c_color TYPE string VALUE `000000`.
     CONSTANTS c_size  TYPE f VALUE 10.
+    "! the module of a barcode without a width, in mm: 0.33, what a
+    "! scanner reads from arm's length
+    CONSTANTS c_module TYPE f VALUE '0.33'.
+    "! the height of a barcode without one, in mm
+    CONSTANTS c_bar_height TYPE f VALUE 15.
 
     "! The value of a component of the data as text
     "! @parameter path   | NAME, or HEADER-NAME for a component of a component
@@ -541,6 +660,59 @@ CLASS zabaputil_cl_pdf_form DEFINITION
       CHANGING
         result TYPE ty_t_field.
 
+    "! Sample values into the components of a structure, or the public
+    "! attributes of an object, that are initial
+    "! @parameter row  | the row of a table the node is, 0 for none
+    "! @parameter node | the structure or the object reference
+    CLASS-METHODS sample_fill
+      IMPORTING
+        row   TYPE i
+        depth TYPE i
+      CHANGING
+        node  TYPE any.
+
+    "! The content of an element of the text of a form: the components of a
+    "! structure that are not initial, the rows of a table, a value
+    CLASS-METHODS xml_of
+      IMPORTING
+        node          TYPE any
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The element that opens at or behind a position. No functional method:
+    "! one with a CHANGING parameter does not compile before release 7.40
+    "! @parameter name  | the name of the element
+    "! @parameter empty | the element is written as <NAME/>
+    "! @parameter pos   | where to look; behind the tag afterwards
+    CLASS-METHODS xml_open
+      IMPORTING
+        xml   TYPE string
+      EXPORTING
+        name  TYPE string
+        empty TYPE abap_bool
+      CHANGING
+        pos   TYPE i.
+
+    "! What an element holds, into a structure, a table or a field
+    "! @parameter pos  | behind the opening tag; behind the closing tag afterwards
+    "! @parameter node | what the element is read into
+    CLASS-METHODS xml_read
+      IMPORTING
+        xml  TYPE string
+      CHANGING
+        pos  TYPE i
+        node TYPE any.
+
+    "! A sample value for a single field, by its type
+    "! @parameter name | what the field is called
+    "! @parameter row  | the row of a table the field is in, 0 for none
+    CLASS-METHODS sample_value
+      IMPORTING
+        name  TYPE string
+        row   TYPE i
+      CHANGING
+        value TYPE any.
+
     "! The font of an element
     CLASS-METHODS element_font
       IMPORTING
@@ -614,6 +786,35 @@ CLASS zabaputil_cl_pdf_form DEFINITION
         element   TYPE ty_s_element
         data      TYPE any
         with_data TYPE abap_bool.
+
+    "! A barcode at x, y: its height comes back
+    CLASS-METHODS draw_barcode
+      IMPORTING
+        pdf           TYPE REF TO zabaputil_cl_pdf
+        page          TYPE REF TO zabaputil_cl_pdf_page
+        element       TYPE ty_s_element
+        text          TYPE string
+        x             TYPE numeric
+        y             TYPE numeric
+      RETURNING
+        VALUE(result) TYPE f.
+
+    "! The modules of the barcode of an element: of its one row, or of the
+    "! first row of a matrix code
+    CLASS-METHODS barcode_modules
+      IMPORTING
+        element       TYPE ty_s_element
+        text          TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The width of a barcode: the element's, or 0.33 mm a module
+    CLASS-METHODS barcode_width
+      IMPORTING
+        element       TYPE ty_s_element
+        text          TYPE string
+      RETURNING
+        VALUE(result) TYPE f.
 
     CLASS-METHODS fixed_text
       IMPORTING
@@ -894,7 +1095,7 @@ CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
 
   ENDMETHOD.
 
-  METHOD placeholders.
+  METHOD placeholders_raw.
 
     DATA lv_rest  TYPE string.
     DATA lv_open  TYPE i.
@@ -1116,6 +1317,117 @@ CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD to_absolute.
+
+    DATA lv_with_data TYPE abap_bool.
+    DATA lv_format    TYPE string.
+    DATA ls_element   TYPE ty_s_element.
+    DATA lv_page      TYPE i.
+    DATA lv_top       TYPE f.
+    DATA lv_bottom    TYPE f.
+    DATA lv_width     TYPE f.
+    DATA lv_height    TYPE f.
+
+    FIELD-SYMBOLS <data> TYPE any.
+
+    result = val.
+    IF val-absolute = abap_true.
+      RETURN.
+    ENDIF.
+    result-absolute = abap_true.
+    CLEAR result-t_element.
+
+    lv_with_data = xsdbool( data IS SUPPLIED ).
+    IF lv_with_data = abap_true.
+      ASSIGN data TO <data>.
+    ELSE.
+      ASSIGN val-name TO <data>.
+    ENDIF.
+
+    " the document and the layout of build( ): the same page, the same
+    " margins and the same font to start with
+    lv_format = val-format.
+    IF lv_format IS INITIAL.
+      lv_format = `A4`.
+    ENDIF.
+    DATA(lo_pdf) = zabaputil_cl_pdf=>create( unit        = `mm`
+                                             format      = lv_format
+                                             orientation = val-orientation ).
+    DATA(lo_layout) = NEW zabaputil_cl_pdf_layout( lo_pdf ).
+    lo_layout->set_margins( left   = val-margin_left
+                            top    = val-margin_top
+                            right  = val-margin_right
+                            bottom = val-margin_bottom ).
+    lo_layout->set_font( font = lo_pdf->font( c_font )
+                         size = c_size ).
+    DATA(lo_page) = lo_layout->page( ).
+    lv_width = lo_page->width( ) - val-margin_left - val-margin_right.
+    lv_height = lo_page->height( ).
+
+    LOOP AT val-t_element ASSIGNING FIELD-SYMBOL(<element>).
+      ls_element = <element>.
+      ls_element-fixed = abap_false.
+
+      " what stands at a position already stays there
+      IF <element>-fixed = abap_true OR <element>-type = cs_type-rect.
+        INSERT ls_element INTO TABLE result-t_element.
+        CONTINUE.
+      ENDIF.
+
+      lv_page = lo_pdf->page_count( ).
+      lv_top = lo_layout->y( ).
+      flow_element( pdf       = lo_pdf
+                    layout    = lo_layout
+                    element   = <element>
+                    left      = val-margin_left
+                    data      = <data>
+                    with_data = lv_with_data ).
+      lv_bottom = lo_layout->y( ).
+
+      IF <element>-type = cs_type-space OR <element>-type = cs_type-page_break.
+        CONTINUE.
+      ENDIF.
+
+      IF lo_pdf->page_count( ) > lv_page.
+        IF <element>-type = cs_type-table.
+          " went on over the page break: as high as its part on the page
+          " it began on
+          lv_bottom = lv_height - val-margin_bottom.
+        ELSE.
+          " did not fit and began the next page
+          lv_top = val-margin_top.
+        ENDIF.
+      ENDIF.
+
+      ls_element-x = val-margin_left.
+      ls_element-y = lv_top.
+      CASE <element>-type.
+        WHEN cs_type-line.
+          " the rule of the flow lies in the middle of the space it takes
+          ls_element-y = ( lv_top + lv_bottom ) / 2.
+          ls_element-w = lv_width.
+          ls_element-h = 0.
+        WHEN cs_type-image.
+          ls_element-h = lv_bottom - lv_top.
+          IF ls_element-w <= 0.
+            ls_element-w = lv_width.
+          ENDIF.
+        WHEN cs_type-barcode.
+          ls_element-h = lv_bottom - lv_top.
+          ls_element-w = barcode_width( element = <element>
+                                        text    = COND #( WHEN lv_with_data = abap_true
+                                                          THEN resolve( val  = <element>-text
+                                                                        data = <data> )
+                                                          ELSE <element>-text ) ).
+        WHEN OTHERS.
+          ls_element-w = lv_width.
+          ls_element-h = lv_bottom - lv_top.
+      ENDCASE.
+      INSERT ls_element INTO TABLE result-t_element.
+    ENDLOOP.
+
+  ENDMETHOD.
+
   METHOD rows_of.
 
     FIELD-SYMBOLS <component> TYPE any.
@@ -1328,7 +1640,7 @@ CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
     DATA lv_option TYPE string.
     DATA lv_found  TYPE abap_bool.
 
-    LOOP AT placeholders( text ) INTO DATA(lv_name).
+    LOOP AT placeholders_raw( text ) INTO DATA(lv_name).
       " the page numbers are the layout's, in the header and the footer
       IF ( part = cs_part-header OR part = cs_part-footer )
           AND ( to_lower( condense( lv_name ) ) = `page` OR to_lower( condense( lv_name ) ) = `pages` ).
@@ -1432,6 +1744,113 @@ CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
     ENDDO.
 
     result = result && lv_rest.
+
+  ENDMETHOD.
+
+  METHOD placeholders.
+
+    DATA lv_rest  TYPE string.
+    DATA lv_name  TYPE string.
+    DATA lv_open  TYPE i.
+    DATA lv_close TYPE i.
+
+    lv_rest = val.
+    DO.
+      lv_open = find( val = lv_rest
+                      sub = `{` ).
+      IF lv_open < 0.
+        EXIT.
+      ENDIF.
+      lv_close = find( val = lv_rest
+                       sub = `}`
+                       off = lv_open ).
+      IF lv_close < 0.
+        EXIT.
+      ENDIF.
+      lv_name = to_upper( condense( substring( val = lv_rest
+                                               off = lv_open + 1
+                                               len = lv_close - lv_open - 1 ) ) ).
+      " the name without its format: {BSTDK:date} names BSTDK
+      SPLIT lv_name AT `:` INTO lv_name DATA(lv_format) ##NEEDED.
+      lv_name = condense( lv_name ).
+      IF lv_name IS NOT INITIAL AND NOT line_exists( result[ table_line = lv_name ] ).
+        INSERT lv_name INTO TABLE result.
+      ENDIF.
+      lv_rest = substring( val = lv_rest
+                           off = lv_close + 1 ).
+    ENDDO.
+
+  ENDMETHOD.
+
+  METHOD unknown_of.
+
+    DATA lv_source TYPE string.
+    DATA lv_name   TYPE string.
+    DATA ls_column TYPE ty_s_column.
+
+    CASE element-type.
+
+      WHEN cs_type-text OR cs_type-barcode.
+        LOOP AT placeholders( element-text ) INTO lv_name.
+          IF NOT line_exists( fields[ path = lv_name
+                                      kind = cs_field_kind-value ] ).
+            INSERT lv_name INTO TABLE result.
+          ENDIF.
+        ENDLOOP.
+
+      WHEN cs_type-table.
+        lv_source = to_upper( condense( element-source ) ).
+        IF lv_source IS INITIAL.
+          RETURN.
+        ENDIF.
+        IF NOT line_exists( fields[ path = lv_source
+                                    kind = cs_field_kind-table ] ).
+          INSERT lv_source INTO TABLE result.
+          RETURN.
+        ENDIF.
+        LOOP AT element-t_column INTO ls_column.
+          lv_name = to_upper( condense( ls_column-name ) ).
+          IF lv_name IS NOT INITIAL AND NOT line_exists( fields[ path   = lv_name
+                                                                 kind   = cs_field_kind-column
+                                                                 parent = lv_source ] ).
+            INSERT |{ lv_source }-{ lv_name }| INTO TABLE result.
+          ENDIF.
+        ENDLOOP.
+
+      WHEN cs_type-image.
+        lv_source = to_upper( condense( element-source ) ).
+        IF lv_source IS NOT INITIAL AND NOT line_exists( fields[ path = lv_source
+                                                                 kind = cs_field_kind-value ] ).
+          INSERT lv_source INTO TABLE result.
+        ENDIF.
+
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD unknown.
+
+    DATA ls_element TYPE ty_s_element.
+    DATA lv_name    TYPE string.
+
+    LOOP AT val-t_element INTO ls_element.
+      LOOP AT unknown_of( element = ls_element
+                          fields  = fields ) INTO lv_name.
+        IF NOT line_exists( result[ table_line = lv_name ] ).
+          INSERT lv_name INTO TABLE result.
+        ENDIF.
+      ENDLOOP.
+    ENDLOOP.
+
+    " the page numbers are the layout's, not the data's
+    LOOP AT placeholders( |{ val-header } { val-footer }| ) INTO lv_name.
+      IF lv_name <> `PAGE` AND lv_name <> `PAGES`
+          AND NOT line_exists( fields[ path = lv_name
+                                       kind = cs_field_kind-value ] )
+          AND NOT line_exists( result[ table_line = lv_name ] ).
+        INSERT lv_name INTO TABLE result.
+      ENDIF.
+    ENDLOOP.
 
   ENDMETHOD.
 
@@ -1745,7 +2164,450 @@ CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
             val      = |PDF: { lv_class } cannot be created - a data class needs a constructor without parameters|
             previous = lx_create.
     ENDTRY.
-    result->fill_sample( ).
+    sample_fill( EXPORTING row   = 0
+                           depth = 0
+                 CHANGING  node  = result ).
+
+  ENDMETHOD.
+
+  METHOD sample.
+
+    sample_fill( EXPORTING row   = 0
+                           depth = 0
+                 CHANGING  node  = data ).
+
+  ENDMETHOD.
+
+  METHOD sample_fill.
+
+    DATA lr_row    TYPE REF TO data.
+    DATA lv_number TYPE i.
+
+    FIELD-SYMBOLS <component> TYPE any.
+    FIELD-SYMBOLS <rows>      TYPE ANY TABLE.
+    FIELD-SYMBOLS <row>       TYPE any.
+
+    " a structure in a structure in a table: deep enough for a form
+    IF depth > 3.
+      RETURN.
+    ENDIF.
+
+    LOOP AT component_names( node ) INTO DATA(lv_name).
+      DATA(lr_component) = component_of( node = node
+                                         name = lv_name ).
+      IF lr_component IS NOT BOUND.
+        CONTINUE.
+      ENDIF.
+      ASSIGN lr_component->* TO <component>.
+      " what the class set itself is what the preview shows
+      IF <component> IS NOT INITIAL.
+        CONTINUE.
+      ENDIF.
+
+      CASE zabaputil_cl_util_context=>rtti_get_type_kind( <component> ).
+
+        WHEN `u` OR `v`.
+          sample_fill( EXPORTING row   = row
+                                 depth = depth + 1
+                       CHANGING  node  = <component> ).
+
+        WHEN `h`.
+          " three rows, numbered - enough to see a table as a table
+          ASSIGN <component> TO <rows>.
+          CREATE DATA lr_row LIKE LINE OF <rows>.
+          ASSIGN lr_row->* TO <row>.
+          DO 3 TIMES.
+            lv_number = sy-index.
+            CLEAR <row>.
+            DATA(lv_kind) = zabaputil_cl_util_context=>rtti_get_type_kind( <row> ).
+            IF lv_kind = `u` OR lv_kind = `v`.
+              sample_fill( EXPORTING row   = lv_number
+                                     depth = depth + 1
+                           CHANGING  node  = <row> ).
+            ELSE.
+              sample_value( EXPORTING name  = lv_name
+                                      row   = lv_number
+                            CHANGING  value = <row> ).
+            ENDIF.
+            " a row a unique key refuses is one row less to look at
+            INSERT <row> INTO TABLE <rows>.
+            IF sy-subrc <> 0.
+              CONTINUE.
+            ENDIF.
+          ENDDO.
+
+        WHEN OTHERS.
+          sample_value( EXPORTING name  = lv_name
+                                  row   = row
+                        CHANGING  value = <component> ).
+
+      ENDCASE.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD sample_value.
+
+    DATA lv_count  TYPE i.
+    DATA lv_amount TYPE p LENGTH 8 DECIMALS 2.
+
+    lv_count = row.
+    IF lv_count < 1.
+      lv_count = 1.
+    ENDIF.
+
+    " a value that does not fit its field - a number in one digit - leaves
+    " the field as it is
+    TRY.
+        CASE zabaputil_cl_util_context=>rtti_get_type_kind( value ).
+
+          WHEN `g` OR `C`.
+            " the name of the field: a preview shows what is printed where
+            IF row > 0.
+              value = |{ name } { row }|.
+            ELSE.
+              value = name.
+            ENDIF.
+
+          WHEN `N`.
+            value = lv_count.
+
+          WHEN `D`.
+            value = `20260131`.
+
+          WHEN `T`.
+            value = `120000`.
+
+          WHEN `I` OR `b` OR `s` OR `8`.
+            value = lv_count * 10.
+
+          WHEN `P` OR `F` OR `a` OR `e`.
+            lv_amount = lv_count * 25.
+            value = lv_amount / 2.
+
+        ENDCASE.
+      CATCH cx_sy_conversion_error cx_sy_arithmetic_error.
+        CLEAR value.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD stringify.
+
+    " XML, but neither written nor read by the identity transformation:
+    " what that writes and accepts differs between a system and the
+    " transpiled runtime (an initial component as <FILL/>, as <FILL> </FILL>
+    " or not at all; bytes as base64 or as hex), and a form is designed on
+    " one and pasted into the other. xml_of( ) and xml_read( ) are plain
+    " string handling, the same everywhere. What is initial is not written:
+    " that is more than half of a form, and it is initial again when the
+    " text is read.
+    result = |<{ c_root } version="1">{ xml_of( val ) }</{ c_root }>|.
+
+  ENDMETHOD.
+
+  METHOD xml_of.
+
+    DATA lv_text TYPE string.
+
+    FIELD-SYMBOLS <component> TYPE any.
+    FIELD-SYMBOLS <rows>      TYPE ANY TABLE.
+    FIELD-SYMBOLS <row>       TYPE any.
+
+    DATA(lv_kind) = zabaputil_cl_util_context=>rtti_get_type_kind( node ).
+    CASE lv_kind.
+
+      WHEN `u` OR `v`.
+        LOOP AT component_names( node ) INTO DATA(lv_name).
+          ASSIGN COMPONENT lv_name OF STRUCTURE node TO <component>.
+          IF sy-subrc <> 0 OR <component> IS INITIAL.
+            CONTINUE.
+          ENDIF.
+          result = |{ result }<{ lv_name }>{ xml_of( <component> ) }</{ lv_name }>|.
+        ENDLOOP.
+
+      WHEN `h`.
+        ASSIGN node TO <rows>.
+        LOOP AT <rows> ASSIGNING <row>.
+          result = |{ result }<item>{ xml_of( <row> ) }</item>|.
+        ENDLOOP.
+
+      WHEN `X` OR `y`.
+        " bytes - an image - as base64
+        result = zabaputil_cl_util_context=>conv_encode_x_base64( node ).
+
+      WHEN `r` OR `l`.
+        " a reference is nothing a text can hold
+        RETURN.
+
+      WHEN OTHERS.
+        lv_text = node.
+        " a number moved to a text has its sign behind it: a blank, or a minus
+        IF lv_kind CA `IPbs8Fae`.
+          lv_text = condense( lv_text ).
+          IF strlen( lv_text ) > 1 AND substring( val = lv_text
+                                                  off = strlen( lv_text ) - 1 ) = `-`.
+            lv_text = `-` && substring( val = lv_text
+                                        len = strlen( lv_text ) - 1 ).
+          ENDIF.
+        ENDIF.
+        lv_text = replace( val  = lv_text
+                           sub  = `&`
+                           with = `&amp;`
+                           occ  = 0 ).
+        lv_text = replace( val  = lv_text
+                           sub  = `<`
+                           with = `&lt;`
+                           occ  = 0 ).
+        lv_text = replace( val  = lv_text
+                           sub  = `>`
+                           with = `&gt;`
+                           occ  = 0 ).
+        " a line break as a character reference: the text is kept in ABAP
+        " literals, which end at the end of a line
+        lv_text = replace( val  = lv_text
+                           sub  = |\r|
+                           with = `&#13;`
+                           occ  = 0 ).
+        lv_text = replace( val  = lv_text
+                           sub  = |\n|
+                           with = `&#10;`
+                           occ  = 0 ).
+        result = replace( val  = lv_text
+                          sub  = |\t|
+                          with = `&#9;`
+                          occ  = 0 ).
+
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD parse.
+
+    DATA lv_pos  TYPE i.
+    DATA lv_name TYPE string.
+
+    " a class that has no form yet returns nothing: an empty page to start on.
+    " The text itself is read as it is - blanks in a row are a text's own;
+    " what stands in front of the first tag is skipped by xml_open( )
+    DATA(lv_text) = CONV string( val ).
+    DATA(lv_content) = condense( lv_text ).
+    IF lv_content IS INITIAL.
+      result = new_form( ).
+      RETURN.
+    ENDIF.
+
+    xml_open( EXPORTING xml  = lv_text
+              IMPORTING name = lv_name
+              CHANGING  pos  = lv_pos ).
+    IF lv_name <> c_root.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |PDF: the text is no form - it starts with <{ lv_name }>, not with <{ c_root }>|.
+    ENDIF.
+    xml_read( EXPORTING xml  = lv_text
+              CHANGING  pos  = lv_pos
+                        node = result ).
+
+  ENDMETHOD.
+
+  METHOD xml_open.
+
+    " at an opening tag: its name, and `pos` behind its `>`
+    DATA(lv_start) = find( val = xml
+                           sub = `<`
+                           off = pos ).
+    DATA(lv_end) = -1.
+    IF lv_start >= 0.
+      lv_end = find( val = xml
+                     sub = `>`
+                     off = lv_start ).
+    ENDIF.
+    IF lv_start < 0 OR lv_end < 0.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |PDF: the text is no form - no element at position { pos }|.
+    ENDIF.
+
+    name = substring( val = xml
+                      off = lv_start + 1
+                      len = lv_end - lv_start - 1 ).
+    pos = lv_end + 1.
+    " <NAME/> is an element without content: nothing to read, nothing to close
+    empty = xsdbool( strlen( name ) > 0 AND substring( val = name
+                                                         off = strlen( name ) - 1 ) = `/` ).
+    IF empty = abap_true.
+      name = substring( val = name
+                        len = strlen( name ) - 1 ).
+    ENDIF.
+    " attributes - the version of the form - are not part of the name
+    DATA(lv_blank) = find( val = name
+                           sub = ` ` ).
+    IF lv_blank >= 0.
+      name = substring( val = name
+                        len = lv_blank ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD xml_read.
+
+    DATA lr_row   TYPE REF TO data.
+    DATA lv_empty TYPE abap_bool.
+    DATA lv_text  TYPE string.
+    DATA lv_skip  TYPE string.
+    DATA lv_name  TYPE string.
+
+    FIELD-SYMBOLS <component> TYPE any.
+    FIELD-SYMBOLS <rows>      TYPE ANY TABLE.
+    FIELD-SYMBOLS <row>       TYPE any.
+
+    " `pos` is behind an opening tag: read what the element holds into the
+    " node, and leave `pos` behind the closing tag
+    DATA(lv_kind) = zabaputil_cl_util_context=>rtti_get_type_kind( node ).
+    IF lv_kind = `h`.
+      ASSIGN node TO <rows>.
+    ENDIF.
+
+    DO.
+      DATA(lv_next) = find( val = xml
+                            sub = `<`
+                            off = pos ).
+      IF lv_next < 0.
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = |PDF: the text is no form - it ends inside an element (position { pos })|.
+      ENDIF.
+
+      " the text up to the next tag is the value of a field
+      IF lv_kind <> `u` AND lv_kind <> `v` AND lv_kind <> `h` AND lv_next > pos.
+        lv_text = lv_text && substring( val = xml
+                                        off = pos
+                                        len = lv_next - pos ).
+      ENDIF.
+      pos = lv_next.
+
+      IF strlen( xml ) > pos + 1 AND substring( val = xml
+                                               off = pos + 1
+                                               len = 1 ) = `/`.
+        " the closing tag of this element
+        DATA(lv_close) = find( val = xml
+                               sub = `>`
+                               off = pos ).
+        IF lv_close < 0.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |PDF: the text is no form - a tag is not closed (position { pos })|.
+        ENDIF.
+        pos = lv_close + 1.
+        EXIT.
+      ENDIF.
+
+      " an element inside this one
+      xml_open( EXPORTING xml   = xml
+                IMPORTING name  = lv_name
+                          empty = lv_empty
+                CHANGING  pos   = pos ).
+      CASE lv_kind.
+
+        WHEN `u` OR `v`.
+          " a component - one the structure does not have (a form written
+          " by a newer release) is read past
+          ASSIGN COMPONENT lv_name OF STRUCTURE node TO <component>.
+          IF sy-subrc <> 0.
+            ASSIGN lv_skip TO <component>.
+          ENDIF.
+          IF lv_empty = abap_false.
+            xml_read( EXPORTING xml  = xml
+                      CHANGING  pos  = pos
+                                node = <component> ).
+          ENDIF.
+
+        WHEN `h`.
+          " a row
+          CREATE DATA lr_row LIKE LINE OF <rows>.
+          ASSIGN lr_row->* TO <row>.
+          IF lv_empty = abap_false.
+            xml_read( EXPORTING xml  = xml
+                      CHANGING  pos  = pos
+                                node = <row> ).
+          ENDIF.
+          INSERT <row> INTO TABLE <rows>.
+          IF sy-subrc <> 0.
+            CONTINUE.
+          ENDIF.
+
+        WHEN OTHERS.
+          " an element where a value is expected: read past it
+          IF lv_empty = abap_false.
+            xml_read( EXPORTING xml  = xml
+                      CHANGING  pos  = pos
+                                node = lv_skip ).
+          ENDIF.
+
+      ENDCASE.
+    ENDDO.
+
+    CASE lv_kind.
+      WHEN `u` OR `v` OR `h` OR `r` OR `l`.
+        RETURN.
+    ENDCASE.
+
+    lv_text = replace( val  = lv_text
+                       sub  = `&lt;`
+                       with = `<`
+                       occ  = 0 ).
+    lv_text = replace( val  = lv_text
+                       sub  = `&gt;`
+                       with = `>`
+                       occ  = 0 ).
+    lv_text = replace( val  = lv_text
+                       sub  = `&#13;`
+                       with = |\r|
+                       occ  = 0 ).
+    lv_text = replace( val  = lv_text
+                       sub  = `&#10;`
+                       with = |\n|
+                       occ  = 0 ).
+    lv_text = replace( val  = lv_text
+                       sub  = `&#9;`
+                       with = |\t|
+                       occ  = 0 ).
+    lv_text = replace( val  = lv_text
+                       sub  = `&amp;`
+                       with = `&`
+                       occ  = 0 ).
+    TRY.
+        IF lv_kind = `X` OR lv_kind = `y`.
+          node = zabaputil_cl_util_context=>conv_decode_x_base64( lv_text ).
+        ELSE.
+          node = lv_text.
+        ENDIF.
+      CATCH cx_root INTO DATA(lx_value).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val      = |PDF: the text is no form - "{ lv_text }" is no value of its field|
+            previous = lx_value.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD form_of.
+
+    IF data IS NOT BOUND.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = `PDF: no data class to take the form from`.
+    ENDIF.
+    result = parse( data->get( ) ).
+    result-data_class = zabaputil_cl_util_context=>rtti_get_classname_by_ref( data ).
+
+  ENDMETHOD.
+
+  METHOD print.
+
+    result = render( val  = form_of( data )
+                     data = data ).
 
   ENDMETHOD.
 
@@ -2062,27 +2924,18 @@ CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
         layout->page_break( ).
 
       WHEN cs_type-barcode.
+        " at the left margin, where the flow is, as an image is
         lv_text = element-text.
         IF with_data = abap_true.
           lv_text = resolve( val  = lv_text
                              data = data ).
         ENDIF.
-        IF lv_text IS INITIAL OR element-symbology IS INITIAL.
-          RETURN.
-        ENDIF.
-        " a matrix code is as high as it is wide
-        lv_height = element-h.
-        IF lv_height <= 0.
-          lv_height = element-w.
-        ENDIF.
-        layout->ensure_space( lv_height ).
-        zabaputil_cl_pdf_barcode=>draw( page = layout->page( )
-                                        type = element-symbology
-                                        val  = lv_text
-                                        x    = left
-                                        y    = layout->y( )
-                                        w    = element-w
-                                        h    = lv_height ).
+        lv_height = draw_barcode( pdf     = pdf
+                                  page    = layout->page( )
+                                  element = element
+                                  text    = lv_text
+                                  x       = left
+                                  y       = layout->y( ) ).
         layout->set_y( layout->y( ) + lv_height ).
 
       WHEN cs_type-image.
@@ -2248,6 +3101,19 @@ CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
                               style = `DF` ).
         ENDIF.
 
+      WHEN cs_type-barcode.
+        lv_text = element-text.
+        IF with_data = abap_true.
+          lv_text = resolve( val  = lv_text
+                             data = data ).
+        ENDIF.
+        draw_barcode( pdf     = pdf
+                      page    = page
+                      element = element
+                      text    = lv_text
+                      x       = element-x
+                      y       = element-y ).
+
       WHEN cs_type-image.
         DATA(lo_image) = element_image( pdf       = pdf
                                         element   = element
@@ -2261,26 +3127,101 @@ CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
                        h     = element-h ).
         ENDIF.
 
-      WHEN cs_type-barcode.
-        lv_text = element-text.
-        IF with_data = abap_true.
-          lv_text = resolve( val  = lv_text
-                             data = data ).
-        ENDIF.
-        IF lv_text IS NOT INITIAL AND element-symbology IS NOT INITIAL.
-          zabaputil_cl_pdf_barcode=>draw( page = page
-                                          type = element-symbology
-                                          val  = lv_text
-                                          x    = element-x
-                                          y    = element-y
-                                          w    = element-w
-                                          h    = COND #( WHEN element-h > 0 THEN element-h ELSE element-w ) ).
-        ENDIF.
-
     ENDCASE.
 
     IF lv_state = abap_true.
       page->restore( ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD draw_barcode.
+
+    DATA lv_bars TYPE f.
+    DATA lv_text TYPE f.
+    DATA lv_side TYPE f.
+
+    " a matrix code: square, as wide as the element or 0.33 mm a module
+    DATA(lv_symbology) = to_upper( condense( element-symbology ) ).
+    IF lv_symbology = zabaputil_cl_pdf_barcode=>cs_type-qr OR lv_symbology = zabaputil_cl_pdf_barcode=>cs_type-datamatrix.
+      lv_side = barcode_width( element = element
+                               text    = text ).
+      zabaputil_cl_pdf_barcode=>draw_symbol( page = page
+                                             type = lv_symbology
+                                             val  = text
+                                             x    = x
+                                             y    = y
+                                             w    = lv_side
+                                             h    = lv_side ).
+      result = lv_side.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_modules) = barcode_modules( element = element
+                                        text    = text ).
+    DATA(lv_width) = barcode_width( element = element
+                                    text    = text ).
+    result = element-h.
+    IF result <= 0.
+      result = c_bar_height.
+    ENDIF.
+
+    " the text below the bars takes a line of its size from the height, and
+    " a quarter of one more as the gap between them
+    lv_bars = result.
+    IF element-size > 0.
+      lv_text = element-size * 3 / 2 / pdf->scale( ).
+      lv_bars = result - lv_text.
+      IF lv_bars < result / 2.
+        lv_bars = result / 2.
+      ENDIF.
+    ENDIF.
+
+    page->set_fill_color( element_color( element ) ).
+    zabaputil_cl_pdf_barcode=>draw( page    = page
+                                    modules = lv_modules
+                                    x       = x
+                                    y       = y
+                                    w       = lv_width
+                                    h       = lv_bars ).
+
+    IF element-size > 0.
+      DATA(lo_font) = element_font( pdf     = pdf
+                                    element = element ).
+      page->set_font( font = lo_font
+                      size = element-size ).
+      page->set_text_color( element_color( element ) ).
+      page->text( x     = x + lv_width / 2
+                  y     = y + lv_bars + ( element-size / 4 + lo_font->ascent( element-size ) ) / pdf->scale( )
+                  val   = text
+                  align = `C` ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD barcode_width.
+
+    result = element-w.
+    IF result <= 0.
+      result = strlen( barcode_modules( element = element
+                                        text    = text ) ) * c_module.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD barcode_modules.
+
+    " Code 128 unless the element names another symbology; a matrix code
+    " counts the modules of a row
+    DATA(lv_symbology) = to_upper( condense( element-symbology ) ).
+    IF lv_symbology IS INITIAL OR lv_symbology = zabaputil_cl_pdf_barcode=>cs_type-code128.
+      result = zabaputil_cl_pdf_barcode=>code128( text ).
+      RETURN.
+    ENDIF.
+    DATA(lt_row) = zabaputil_cl_pdf_barcode=>modules( type = lv_symbology
+                                                      val  = text ).
+    IF lt_row IS NOT INITIAL.
+      result = lt_row[ 1 ].
     ENDIF.
 
   ENDMETHOD.

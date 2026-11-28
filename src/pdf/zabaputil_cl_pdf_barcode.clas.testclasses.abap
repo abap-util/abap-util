@@ -1,16 +1,133 @@
 CLASS ltcl_barcode DEFINITION FINAL
   FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
 
+  " The expected modules are what an independent port of the encoder wrote,
+  " and what zxing-wasm read back as the same text - for the GS1 data with
+  " the symbology identifier ]C1 of GS1-128.
+
+  PRIVATE SECTION.
+    METHODS digits_in_code_c      FOR TESTING.
+    METHODS text_in_code_b        FOR TESTING.
+    METHODS a_blank_is_a_symbol   FOR TESTING.
+    METHODS gs1_sscc              FOR TESTING.
+    METHODS gs1_variable_length   FOR TESTING.
+    METHODS no_such_character     FOR TESTING.
+    METHODS nothing_to_encode     FOR TESTING.
+    METHODS no_gs1_data           FOR TESTING.
+    METHODS unknown_identifier    FOR TESTING.
+    METHODS bars_drawn            FOR TESTING.
+
+ENDCLASS.
+
+
+CLASS ltcl_barcode IMPLEMENTATION.
+
+  METHOD digits_in_code_c.
+    " start C, 47, 11, check character, stop: 4 x 11 + 13 modules
+    cl_abap_unit_assert=>assert_equals(
+        exp = `110100111001000111011011000100100100110100001100011101011`
+        act = zabaputil_cl_pdf_barcode=>code128( `4711` ) ).
+  ENDMETHOD.
+
+  METHOD text_in_code_b.
+    cl_abap_unit_assert=>assert_equals(
+        exp = `1101001000010100011000100010110001000100011010011011100100111001101100111001011001011100101100001001100011101011`
+        act = zabaputil_cl_pdf_barcode=>code128( `ABC-123` ) ).
+  ENDMETHOD.
+
+  METHOD a_blank_is_a_symbol.
+    cl_abap_unit_assert=>assert_equals(
+        exp = `11010010000101000110001101100110010011100110100111100101100011101011`
+        act = zabaputil_cl_pdf_barcode=>code128( `A 1` ) ).
+  ENDMETHOD.
+
+  METHOD gs1_sscc.
+    " start C, FNC1, 00 and the 18 digits of the SSCC in pairs
+    cl_abap_unit_assert=>assert_equals(
+        exp = `110100111001111010111011011001100100010110001100110110011101101110101110110001101100110011011001100110110011001101100110011001110010100110000101100011101011`
+        act = zabaputil_cl_pdf_barcode=>code128( `(00)340123450000000018` ) ).
+  ENDMETHOD.
+
+  METHOD gs1_variable_length.
+    " (37) has a value of its own length: FNC1 behind it, none behind the
+    " fixed (02) and none at the end
+    cl_abap_unit_assert=>assert_equals(
+        exp = `11010011100111101011101100110011010010001100110011011001110110111010111011000110110011001101100110011001001000100011010001` &&
+              `11010011001111010111011001000100101111011101000110111010001110110110111000101100100111011001110010110000100101100011101011`
+        act = zabaputil_cl_pdf_barcode=>code128( `(02)04012345000009(37)24(10)LOT42` ) ).
+  ENDMETHOD.
+
+  METHOD no_such_character.
+    TRY.
+        zabaputil_cl_pdf_barcode=>code128( |A{ cl_abap_char_utilities=>horizontal_tab }B| ).
+        cl_abap_unit_assert=>fail( `a tab is no character of Code 128 B` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx_error).
+        cl_abap_unit_assert=>assert_char_cp( exp = `*position 2*`
+                                             act = lx_error->get_text( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD nothing_to_encode.
+    TRY.
+        zabaputil_cl_pdf_barcode=>code128( `` ).
+        cl_abap_unit_assert=>fail( `an empty text has no symbol` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD no_gs1_data.
+    TRY.
+        zabaputil_cl_pdf_barcode=>code128( `(AB)12` ).
+        cl_abap_unit_assert=>fail( `an identifier is a number` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD unknown_identifier.
+    " which identifiers there are is what the GS1 utilities of the context
+    " know - 23 is none
+    TRY.
+        zabaputil_cl_pdf_barcode=>code128( `(23)12345` ).
+        cl_abap_unit_assert=>fail( `23 is no application identifier` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx_error).
+        cl_abap_unit_assert=>assert_char_cp( exp = `*(23)*`
+                                             act = lx_error->get_text( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD bars_drawn.
+    " 4711: one filled rectangle per bar - start C has three, every symbol
+    " three, the stop four: 3 + 3 + 3 + 3 + 4 = 16
+    DATA(lo_page) = NEW zabaputil_cl_pdf_page( width  = 100
+                                               height = 100
+                                               scale  = 1 ).
+    zabaputil_cl_pdf_barcode=>draw( page    = lo_page
+                                    modules = zabaputil_cl_pdf_barcode=>code128( `4711` )
+                                    x       = 10
+                                    y       = 20
+                                    w       = 57
+                                    h       = 30 ).
+    DATA(lv_content) = lo_page->content( ).
+    cl_abap_unit_assert=>assert_equals( exp = 16
+                                        act = count( val = lv_content
+                                                     sub = ` re f` ) ).
+    " the first bar: two modules of 1 at the left edge, 30 high
+    cl_abap_unit_assert=>assert_char_cp( exp = `10 50 2 30 re f*`
+                                         act = lv_content ).
+  ENDMETHOD.
+
+ENDCLASS.
+
+CLASS ltcl_symbols DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
   PRIVATE SECTION.
 
-    " The expected modules were checked out of band: the linear codes
-    " against python-barcode, every symbol read back with zxing-cpp - the
-    " QR codes and Data Matrices without one corrected codeword
+    " EAN-13, QR, Data Matrix. The expected modules were checked out of
+    " band: EAN-13 against python-barcode, every symbol read back with
+    " zxing-cpp - the QR codes and Data Matrices without one corrected
+    " codeword
 
-    METHODS code128_set_b           FOR TESTING.
-    METHODS code128_set_c           FOR TESTING.
-    METHODS code128_mixed           FOR TESTING.
-    METHODS code128_refused         FOR TESTING.
     METHODS ean13_modules           FOR TESTING.
     METHODS ean13_check_digit       FOR TESTING.
     METHODS qr_version_1            FOR TESTING.
@@ -24,46 +141,7 @@ CLASS ltcl_barcode DEFINITION FINAL
 
 ENDCLASS.
 
-CLASS ltcl_barcode IMPLEMENTATION.
-
-  METHOD code128_set_b.
-    DATA lv_exp TYPE string.
-    " start B, H e l l o, check value 21, stop
-    lv_exp = `110100100001100010100010110010000110010100001100101000010001111010110010100001100011101011`.
-    cl_abap_unit_assert=>assert_equals( exp = lv_exp
-                                        act = zabaputil_cl_pdf_barcode=>code128( `Hello` ) ).
-  ENDMETHOD.
-
-  METHOD code128_set_c.
-    DATA lv_exp TYPE string.
-    " start C and three pairs of digits
-    lv_exp = `11010011100101100111001000101100011100010110100011011101100011101011`.
-    cl_abap_unit_assert=>assert_equals( exp = lv_exp
-                                        act = zabaputil_cl_pdf_barcode=>code128( `123456` ) ).
-  ENDMETHOD.
-
-  METHOD code128_mixed.
-    DATA lv_exp TYPE string.
-    " B, an odd run of seven digits (one in B, three pairs in C), B again
-    lv_exp = `110100100001011101100010000110100111100100101011001000010000100110110110011001001110011010` &&
-             `111011110111011011101011101100010000101100101111011101101100110010011110100100101100001000` &&
-             `011010011001010000110110011001110010110011100101100101100100001100011101011`.
-    cl_abap_unit_assert=>assert_equals( exp = lv_exp
-                                        act = zabaputil_cl_pdf_barcode=>code128( `Mixed 1234567 tail 99` ) ).
-  ENDMETHOD.
-
-  METHOD code128_refused.
-    TRY.
-        zabaputil_cl_pdf_barcode=>code128( |a\tb| ).
-        cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
-    ENDTRY.
-    TRY.
-        zabaputil_cl_pdf_barcode=>code128( `` ).
-        cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
-    ENDTRY.
-  ENDMETHOD.
+CLASS ltcl_symbols IMPLEMENTATION.
 
   METHOD ean13_modules.
     DATA lv_exp TYPE string.
@@ -211,13 +289,13 @@ CLASS ltcl_barcode IMPLEMENTATION.
     DATA(lo_page) = NEW zabaputil_cl_pdf_page( width  = 600
                                                height = 800
                                                scale  = 1 ).
-    zabaputil_cl_pdf_barcode=>draw( page = lo_page
-                                    type = zabaputil_cl_pdf_barcode=>cs_type-ean13
-                                    val  = `400638133393`
-                                    x    = 10
-                                    y    = 10
-                                    w    = 95
-                                    h    = 30 ).
+    zabaputil_cl_pdf_barcode=>draw_symbol( page = lo_page
+                                           type = zabaputil_cl_pdf_barcode=>cs_type-ean13
+                                           val  = `400638133393`
+                                           x    = 10
+                                           y    = 10
+                                           w    = 95
+                                           h    = 30 ).
     DATA(lv_content) = lo_page->content( ).
     " the start guard: a bar at 10, one at 12; black inside its own state
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CP |q\n0 0 0 rg\n10 760 1 30 re f\n12 760 1 30 re f*| ) ).
