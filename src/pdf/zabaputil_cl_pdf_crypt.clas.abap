@@ -13,7 +13,7 @@ CLASS zabaputil_cl_pdf_crypt DEFINITION
     " context class.
 
     CONSTANTS:
-      BEGIN OF cs_permission,
+      BEGIN OF cs_permission ##NEEDED,
         print       TYPE i VALUE 4,
         modify      TYPE i VALUE 8,
         copy        TYPE i VALUE 16,

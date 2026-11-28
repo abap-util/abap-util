@@ -126,7 +126,7 @@ CLASS zabaputil_cl_pdf_reader DEFINITION
       END OF ty_s_entry.
 
 
-    "! an object as it is in the file
+    " an object as it is in the file
     TYPES:
       BEGIN OF ty_s_object,
         "! the value, a dictionary of a stream without the stream

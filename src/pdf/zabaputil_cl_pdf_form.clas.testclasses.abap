@@ -138,9 +138,8 @@ CLASS ltcl_form DEFINITION FINAL
     METHODS barcode_fixed           FOR TESTING.
     METHODS barcode_in_the_flow     FOR TESTING.
     METHODS barcode_absolute        FOR TESTING.
+    METHODS barcode_ean13_readable  FOR TESTING.
     METHODS placeholders_of_a_text  FOR TESTING.
-    METHODS unknown_of_an_element   FOR TESTING.
-    METHODS unknown_of_a_form       FOR TESTING.
 
     "! the table of the test data with as many rows as asked for
     METHODS items
@@ -1530,6 +1529,24 @@ CLASS ltcl_form IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `56.693 ` ) ).
   ENDMETHOD.
 
+  METHOD barcode_ean13_readable.
+    " twelve digits: the bars carry the check digit, and so does the text
+    ms_form-t_element = VALUE #( ( type      = zabaputil_cl_pdf_form=>cs_type-barcode
+                                   symbology = `EAN13`
+                                   fixed     = abap_true
+                                   x         = 20
+                                   y         = 30
+                                   w         = 40
+                                   h         = 20
+                                   size      = 8
+                                   text      = `400638133393` ) ).
+    DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( ms_form ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = shown( pdf  = lo_pdf
+                                                     page = 1
+                                                     text = `4006381333931` ) ).
+  ENDMETHOD.
+
   METHOD barcode_in_the_flow.
     " 0.33 mm a module without a width, 15 mm high without a height: the
     " text behind it starts 15 mm lower
@@ -1564,77 +1581,6 @@ CLASS ltcl_form IMPLEMENTATION.
     " the name of a placeholder with a format, without the format
     cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `BSTDK` ) ( `NETWR` ) )
                                         act = zabaputil_cl_pdf_form=>placeholders( `{BSTDK:date} {netwr:amount:WAERS}` ) ).
-  ENDMETHOD.
-
-  METHOD unknown_of_an_element.
-    DATA ls_element TYPE zabaputil_cl_pdf_form=>ty_s_element.
-
-    DATA(lt_field) = zabaputil_cl_pdf_form=>fields( ms_data ).
-
-    ls_element-type = zabaputil_cl_pdf_form=>cs_type-text.
-    ls_element-text = `{NAME} in {HEAD-CITY}, {HEAD-STREET}`.
-    DATA(lt_name) = zabaputil_cl_pdf_form=>unknown_of( element = ls_element
-                                                        fields  = lt_field ).
-    cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( lt_name ) ).
-    cl_abap_unit_assert=>assert_equals( exp = `HEAD-STREET` act = lt_name[ 1 ] ).
-
-    " a table the data has: the columns its rows do not have
-    CLEAR ls_element.
-    ls_element-type = zabaputil_cl_pdf_form=>cs_type-table.
-    ls_element-source = `t_items`.
-    ls_element-t_column = VALUE #( ( name = `pos` ) ( name = `price` ) ).
-    lt_name = zabaputil_cl_pdf_form=>unknown_of( element = ls_element
-                                                  fields  = lt_field ).
-    cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( lt_name ) ).
-    cl_abap_unit_assert=>assert_equals( exp = `T_ITEMS-PRICE` act = lt_name[ 1 ] ).
-
-    " a table it does not have: the table alone
-    ls_element-source = `T_LINES`.
-    lt_name = zabaputil_cl_pdf_form=>unknown_of( element = ls_element
-                                                  fields  = lt_field ).
-    cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( lt_name ) ).
-    cl_abap_unit_assert=>assert_equals( exp = `T_LINES` act = lt_name[ 1 ] ).
-
-    " no table is no name
-    CLEAR ls_element-source.
-    cl_abap_unit_assert=>assert_initial( zabaputil_cl_pdf_form=>unknown_of( element = ls_element
-                                                                            fields  = lt_field ) ).
-
-    " an image of the data, and one of the form itself
-    CLEAR ls_element.
-    ls_element-type = zabaputil_cl_pdf_form=>cs_type-image.
-    ls_element-source = `LOGO`.
-    cl_abap_unit_assert=>assert_initial( zabaputil_cl_pdf_form=>unknown_of( element = ls_element
-                                                                            fields  = lt_field ) ).
-    ls_element-source = `PHOTO`.
-    lt_name = zabaputil_cl_pdf_form=>unknown_of( element = ls_element
-                                                  fields  = lt_field ).
-    cl_abap_unit_assert=>assert_equals( exp = `PHOTO` act = lt_name[ 1 ] ).
-    CLEAR ls_element-source.
-    cl_abap_unit_assert=>assert_initial( zabaputil_cl_pdf_form=>unknown_of( element = ls_element
-                                                                            fields  = lt_field ) ).
-  ENDMETHOD.
-
-  METHOD unknown_of_a_form.
-    DATA ls_element TYPE zabaputil_cl_pdf_form=>ty_s_element.
-
-    DATA(ls_form) = zabaputil_cl_pdf_form=>new_form( ).
-    ls_form-header = `{NAME} - page {page} of {PAGES}`.
-    ls_form-footer = `{BANK} {ZIP}`.
-    ls_element-type = zabaputil_cl_pdf_form=>cs_type-text.
-    ls_element-text = `{ZIP} {CITY}`.
-    INSERT ls_element INTO TABLE ls_form-t_element.
-    ls_element-type = zabaputil_cl_pdf_form=>cs_type-barcode.
-    ls_element-text = `{NUMBER}{CITY}`.
-    INSERT ls_element INTO TABLE ls_form-t_element.
-
-    " each name once, the elements first; the page numbers are no field
-    DATA(lt_name) = zabaputil_cl_pdf_form=>unknown( val    = ls_form
-                                                     fields = zabaputil_cl_pdf_form=>fields( ms_data ) ).
-    cl_abap_unit_assert=>assert_equals( exp = 3 act = lines( lt_name ) ).
-    cl_abap_unit_assert=>assert_equals( exp = `ZIP` act = lt_name[ 1 ] ).
-    cl_abap_unit_assert=>assert_equals( exp = `CITY` act = lt_name[ 2 ] ).
-    cl_abap_unit_assert=>assert_equals( exp = `BANK` act = lt_name[ 3 ] ).
   ENDMETHOD.
 
   METHOD sample_by_type.

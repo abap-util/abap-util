@@ -180,7 +180,7 @@ CLASS zabaputil_cl_pdf_page DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_pdf_page.
 
-    "! a link to a place in the document: its area and where it leads
+    " a link to a place in the document: its area and where it leads
     TYPES:
       BEGIN OF ty_s_goto,
         "! the area, in points: left bottom right top
@@ -334,7 +334,7 @@ CLASS zabaputil_cl_pdf_page DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_pdf_page.
 
-    "! a field of a fillable form
+    " a field of a fillable form
     TYPES:
       BEGIN OF ty_s_field,
         "! T a text, C a check box
@@ -536,7 +536,7 @@ CLASS zabaputil_cl_pdf_page IMPLEMENTATION.
 
   METHOD emit.
 
-    INSERT CONV string( val ) INTO TABLE mt_content.
+    INSERT val INTO TABLE mt_content.
 
   ENDMETHOD.
 
@@ -916,8 +916,10 @@ CLASS zabaputil_cl_pdf_page IMPLEMENTATION.
 
   METHOD set_alpha.
 
-    DATA lv_fill   TYPE f.
-    DATA lv_stroke TYPE f.
+    DATA lv_fill        TYPE f.
+    DATA lv_stroke      TYPE f.
+    DATA lv_fill_name   TYPE i.
+    DATA lv_stroke_name TYPE i.
 
     lv_fill = nmax( val1 = 0
                     val2 = nmin( val1 = 1
@@ -931,9 +933,9 @@ CLASS zabaputil_cl_pdf_page IMPLEMENTATION.
                                    val2 = lv_stroke ) ).
 
     " a graphics state per pair of values, named after them
-    DATA(lv_fill_name) = round( val = lv_fill * 1000 dec = 0 ).
-    DATA(lv_stroke_name) = round( val = lv_stroke * 1000 dec = 0 ).
-    DATA(lv_name) = |GS{ CONV i( lv_fill_name ) }_{ CONV i( lv_stroke_name ) }|.
+    lv_fill_name = round( val = lv_fill * 1000 dec = 0 ).
+    lv_stroke_name = round( val = lv_stroke * 1000 dec = 0 ).
+    DATA(lv_name) = |GS{ lv_fill_name }_{ lv_stroke_name }|.
     DATA(lv_entry) = |{ lv_name } { zabaputil_cl_pdf_writer=>num( lv_fill ) } { zabaputil_cl_pdf_writer=>num( lv_stroke ) }|.
     IF NOT line_exists( mt_alpha[ table_line = lv_entry ] ).
       INSERT lv_entry INTO TABLE mt_alpha.

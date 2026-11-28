@@ -48,10 +48,10 @@ CLASS zabaputil_cl_pdf_layout DEFINITION
         none TYPE string VALUE `NONE`,
       END OF cs_border.
 
-    "! A header or a footer: texts at the left margin, in the middle and at
-    "! the right margin, and an image. A line feed in a text starts another
-    "! line; the lines are centred in the margin. {page} is the number of
-    "! the page, {pages} their count
+    " A header or a footer: texts at the left margin, in the middle and at
+    " the right margin, and an image. A line feed in a text starts another
+    " line; the lines are centred in the margin. {page} is the number of
+    " the page, {pages} their count
     TYPES:
       BEGIN OF ty_s_area,
         left        TYPE string,
@@ -70,7 +70,7 @@ CLASS zabaputil_cl_pdf_layout DEFINITION
         image_h     TYPE f,
       END OF ty_s_area.
 
-    "! How a table looks and what it adds up - all of it off by default
+    " How a table looks and what it adds up - all of it off by default
     TYPES:
       BEGIN OF ty_s_table_options,
         "! the components whose values are added up: a total row at the end.
@@ -391,7 +391,7 @@ CLASS zabaputil_cl_pdf_layout DEFINITION
         carry    TYPE c LENGTH 1 VALUE `C`,
       END OF cs_kind.
 
-    "! a row of a table as it is printed: a row of the data or a sum
+    " a row of a table as it is printed: a row of the data or a sum
     TYPES:
       BEGIN OF ty_s_line,
         kind    TYPE c LENGTH 1,
@@ -402,7 +402,7 @@ CLASS zabaputil_cl_pdf_layout DEFINITION
       END OF ty_s_line.
     TYPES ty_t_line TYPE STANDARD TABLE OF ty_s_line WITH EMPTY KEY.
 
-    "! a piece of a text with markup in one style
+    " a piece of a text with markup in one style
     TYPES:
       BEGIN OF ty_s_run,
         text      TYPE string,
@@ -1410,13 +1410,14 @@ CLASS zabaputil_cl_pdf_layout IMPLEMENTATION.
 
   METHOD carry_cells.
 
-    LOOP AT mt_column ASSIGNING FIELD-SYMBOL(<column>).
-      IF sy-tabix <= lines( mt_carry ).
-        INSERT mt_carry[ sy-tabix ] INTO TABLE result.
+    " a cell per column: the sum carried, or nothing
+    DO lines( mt_column ) TIMES.
+      IF sy-index <= lines( mt_carry ).
+        INSERT mt_carry[ sy-index ] INTO TABLE result.
       ELSE.
         INSERT `` INTO TABLE result.
       ENDIF.
-    ENDLOOP.
+    ENDDO.
     IF result IS NOT INITIAL AND result[ 1 ] IS INITIAL.
       result[ 1 ] = text.
     ENDIF.

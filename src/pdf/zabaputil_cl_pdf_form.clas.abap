@@ -161,9 +161,9 @@ CLASS zabaputil_cl_pdf_form DEFINITION
       END OF ty_s_element.
     TYPES ty_t_element TYPE STANDARD TABLE OF ty_s_element WITH EMPTY KEY.
 
-    "! A header or a footer in parts: texts at the left margin, in the
-    "! middle and at the right margin - a line feed starts another line,
-    "! {page} and {pages} are the page numbers - and an image (a logo)
+    " A header or a footer in parts: texts at the left margin, in the
+    " middle and at the right margin - a line feed starts another line,
+    " {page} and {pages} are the page numbers - and an image (a logo)
     TYPES:
       BEGIN OF ty_s_area,
         left        TYPE string,
@@ -403,7 +403,6 @@ CLASS zabaputil_cl_pdf_form DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_unknown.
 
-
     "! Sample values into what is initial of a structure, or of the public
     "! attributes of an object - what data_sample( ) does for a data class
     "! @parameter data | the structure or the object reference
@@ -427,33 +426,6 @@ CLASS zabaputil_cl_pdf_form DEFINITION
     CLASS-METHODS placeholders
       IMPORTING
         val           TYPE clike
-      RETURNING
-        VALUE(result) TYPE string_table.
-
-    "! What an element names that the data does not offer: the placeholders
-    "! of a text or a barcode, the table of a table element - or, where the
-    "! data has the table, its columns the rows do not have (T_ITEMS-PRICE) -
-    "! and the component of an image. What is not named is not missing: a
-    "! table element without a table comes back empty
-    "! @parameter element | the element
-    "! @parameter fields  | what the data offers, fields( ) of it
-    CLASS-METHODS unknown_of
-      IMPORTING
-        element       TYPE ty_s_element
-        fields        TYPE ty_t_field
-      RETURNING
-        VALUE(result) TYPE string_table.
-
-    "! What a form names that the data does not offer: unknown_of( ) of every
-    "! element, and the placeholders of the header and the footer besides
-    "! {PAGE} and {PAGES} - each once, in the order they come. An editor shows
-    "! it; the form prints what it does not find as it is written
-    "! @parameter val    | the form
-    "! @parameter fields | what the data offers, fields( ) of it
-    CLASS-METHODS unknown
-      IMPORTING
-        val           TYPE ty_s_form
-        fields        TYPE ty_t_field
       RETURNING
         VALUE(result) TYPE string_table.
 
@@ -870,7 +842,6 @@ CLASS zabaputil_cl_pdf_form DEFINITION
         end_y    TYPE f.
 
 ENDCLASS.
-
 
 CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
 
@@ -1779,78 +1750,6 @@ CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
       lv_rest = substring( val = lv_rest
                            off = lv_close + 1 ).
     ENDDO.
-
-  ENDMETHOD.
-
-  METHOD unknown_of.
-
-    DATA lv_source TYPE string.
-    DATA lv_name   TYPE string.
-    DATA ls_column TYPE ty_s_column.
-
-    CASE element-type.
-
-      WHEN cs_type-text OR cs_type-barcode.
-        LOOP AT placeholders( element-text ) INTO lv_name.
-          IF NOT line_exists( fields[ path = lv_name
-                                      kind = cs_field_kind-value ] ).
-            INSERT lv_name INTO TABLE result.
-          ENDIF.
-        ENDLOOP.
-
-      WHEN cs_type-table.
-        lv_source = to_upper( condense( element-source ) ).
-        IF lv_source IS INITIAL.
-          RETURN.
-        ENDIF.
-        IF NOT line_exists( fields[ path = lv_source
-                                    kind = cs_field_kind-table ] ).
-          INSERT lv_source INTO TABLE result.
-          RETURN.
-        ENDIF.
-        LOOP AT element-t_column INTO ls_column.
-          lv_name = to_upper( condense( ls_column-name ) ).
-          IF lv_name IS NOT INITIAL AND NOT line_exists( fields[ path   = lv_name
-                                                                 kind   = cs_field_kind-column
-                                                                 parent = lv_source ] ).
-            INSERT |{ lv_source }-{ lv_name }| INTO TABLE result.
-          ENDIF.
-        ENDLOOP.
-
-      WHEN cs_type-image.
-        lv_source = to_upper( condense( element-source ) ).
-        IF lv_source IS NOT INITIAL AND NOT line_exists( fields[ path = lv_source
-                                                                 kind = cs_field_kind-value ] ).
-          INSERT lv_source INTO TABLE result.
-        ENDIF.
-
-    ENDCASE.
-
-  ENDMETHOD.
-
-  METHOD unknown.
-
-    DATA ls_element TYPE ty_s_element.
-    DATA lv_name    TYPE string.
-
-    LOOP AT val-t_element INTO ls_element.
-      LOOP AT unknown_of( element = ls_element
-                          fields  = fields ) INTO lv_name.
-        IF NOT line_exists( result[ table_line = lv_name ] ).
-          INSERT lv_name INTO TABLE result.
-        ENDIF.
-      ENDLOOP.
-    ENDLOOP.
-
-    " the page numbers are the layout's, not the data's
-    LOOP AT placeholders( |{ val-header } { val-footer }| ) INTO lv_name.
-      IF lv_name <> `PAGE` AND lv_name <> `PAGES`
-          AND NOT line_exists( fields[ path = lv_name
-                                       kind = cs_field_kind-value ] )
-          AND NOT line_exists( result[ table_line = lv_name ] ).
-        INSERT lv_name INTO TABLE result.
-      ENDIF.
-    ENDLOOP.
 
   ENDMETHOD.
 
@@ -3191,9 +3090,14 @@ CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
       page->set_font( font = lo_font
                       size = element-size ).
       page->set_text_color( element_color( element ) ).
+      " an EAN-13 of twelve digits reads with the check digit it encodes
+      DATA(lv_readable) = condense( text ).
+      IF lv_symbology = zabaputil_cl_pdf_barcode=>cs_type-ean13 AND strlen( lv_readable ) = 12.
+        lv_readable = lv_readable && zabaputil_cl_util_context=>barcode_gs1_calc_check_digit( lv_readable ).
+      ENDIF.
       page->text( x     = x + lv_width / 2
                   y     = y + lv_bars + ( element-size / 4 + lo_font->ascent( element-size ) ) / pdf->scale( )
-                  val   = text
+                  val   = lv_readable
                   align = `C` ).
     ENDIF.
 
