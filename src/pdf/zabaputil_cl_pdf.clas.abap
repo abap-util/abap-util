@@ -318,18 +318,21 @@ CLASS zabaputil_cl_pdf DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
-    "! The objects of the fields of a page: the widgets for its annotations
-    "! @parameter fonts | the objects of Helvetica and ZapfDingbats, made
-    "!                    with the first field
+    "! The objects of the fields of a page: the widgets for its annotations.
+    "! Not functional: a method with a CHANGING parameter has no RETURNING
+    "! before release 7.40
+    "! @parameter result | the references of the widgets, for the page's Annots
+    "! @parameter fonts  | the objects of Helvetica and ZapfDingbats, made
+    "!                     with the first field
     METHODS write_fields
       IMPORTING
-        writer        TYPE REF TO zabaputil_cl_pdf_writer
-        page          TYPE REF TO zabaputil_cl_pdf_page
+        writer  TYPE REF TO zabaputil_cl_pdf_writer
+        page    TYPE REF TO zabaputil_cl_pdf_page
+      EXPORTING
+        result  TYPE string
       CHANGING
-        fonts         TYPE string
-        t_field       TYPE string_table
-      RETURNING
-        VALUE(result) TYPE string.
+        fonts   TYPE string
+        t_field TYPE string_table.
 
     "! The objects of the outline; its number, 0 without bookmarks
     METHODS write_outline
@@ -853,6 +856,8 @@ CLASS zabaputil_cl_pdf IMPLEMENTATION.
     DATA lv_id   TYPE i.
     DATA lv_dict TYPE string.
 
+    CLEAR result.
+
     DATA(lt_field) = page->fields( ).
     IF lt_field IS INITIAL.
       RETURN.
@@ -1192,10 +1197,12 @@ CLASS zabaputil_cl_pdf IMPLEMENTATION.
         lv_annots = lv_annots && | { lv_id } 0 R|.
       ENDLOOP.
       " the fields of a fillable form: widgets with their appearance
-      lv_annots = lv_annots && write_fields( EXPORTING writer  = lo_writer
-                                                       page    = lo_page
-                                             CHANGING  fonts   = lv_field_fonts
-                                                       t_field = lt_field_id ).
+      write_fields( EXPORTING writer  = lo_writer
+                              page    = lo_page
+                    IMPORTING result  = DATA(lv_field_refs)
+                    CHANGING  fonts   = lv_field_fonts
+                              t_field = lt_field_id ).
+      lv_annots = lv_annots && lv_field_refs.
       LOOP AT lo_page->gotos( ) INTO DATA(ls_goto).
         IF ls_goto-page < 1 OR ls_goto-page > lines( mt_page ).
           CONTINUE.
