@@ -161,9 +161,9 @@ CLASS zabaputil_cl_pdf_form DEFINITION
       END OF ty_s_element.
     TYPES ty_t_element TYPE STANDARD TABLE OF ty_s_element WITH EMPTY KEY.
 
-    "! A header or a footer in parts: texts at the left margin, in the
-    "! middle and at the right margin - a line feed starts another line,
-    "! {page} and {pages} are the page numbers - and an image (a logo)
+    " A header or a footer in parts: texts at the left margin, in the
+    " middle and at the right margin - a line feed starts another line,
+    " {page} and {pages} are the page numbers - and an image (a logo)
     TYPES:
       BEGIN OF ty_s_area,
         left        TYPE string,

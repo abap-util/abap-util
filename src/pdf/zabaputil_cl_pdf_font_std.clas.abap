@@ -31,7 +31,7 @@ CLASS zabaputil_cl_pdf_font_std DEFINITION
         name     TYPE clike
         resource TYPE clike.
 
-    "! a piece of a text in one of the two fonts
+    " a piece of a text in one of the two fonts
     TYPES:
       BEGIN OF ty_s_part,
         text     TYPE string,

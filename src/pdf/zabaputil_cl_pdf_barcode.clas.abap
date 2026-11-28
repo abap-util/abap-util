@@ -120,7 +120,7 @@ CLASS zabaputil_cl_pdf_barcode DEFINITION
 
     TYPES ty_t_int TYPE STANDARD TABLE OF i WITH EMPTY KEY.
 
-    "! a matrix of modules: value and whether it is a function module
+    " a matrix of modules: value and whether it is a function module
     TYPES:
       BEGIN OF ty_s_matrix,
         size     TYPE i,
@@ -168,14 +168,6 @@ CLASS zabaputil_cl_pdf_barcode DEFINITION
         fixed  TYPE abap_bool DEFAULT abap_true
       CHANGING
         matrix TYPE ty_s_matrix.
-
-    CLASS-METHODS get
-      IMPORTING
-        x             TYPE i
-        y             TYPE i
-        matrix        TYPE ty_s_matrix
-      RETURNING
-        VALUE(result) TYPE i.
 
     CLASS-METHODS qr_blocks
       IMPORTING
@@ -1140,12 +1132,6 @@ CLASS zabaputil_cl_pdf_barcode IMPLEMENTATION.
     IF fixed = abap_true.
       matrix-t_fixed[ lv_index ] = 1.
     ENDIF.
-
-  ENDMETHOD.
-
-  METHOD get.
-
-    result = matrix-t_module[ y * matrix-size + x + 1 ].
 
   ENDMETHOD.
 
