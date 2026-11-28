@@ -14,6 +14,9 @@
     "errorNamespace": "."
   },
   "rules": {
+    // no method has RETURNING next to EXPORTING or CHANGING: bad style, and
+    // before 7.40 it does not compile - the downport leaves it as it is
+    "mix_returning": true,
     // what the consumers' lints ask of a vendored class - on here, so that
     // a method leaves this catalog in a form every consumer can take over
     // unchanged (popups and table-content-loader run both as errors)

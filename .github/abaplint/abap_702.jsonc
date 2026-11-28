@@ -14,6 +14,9 @@
     "errorNamespace": "."
   },
   "rules": {
+    // no method has RETURNING next to EXPORTING or CHANGING: bad style, and
+    // before 7.40 it does not compile - the downport leaves it as it is
+    "mix_returning": true,
     "downport": true,
     // a functional call with EXPORTING or CHANGING compiles from 7.40 on
     // only, and the downport leaves it as it is
