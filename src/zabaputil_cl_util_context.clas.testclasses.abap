@@ -2775,6 +2775,7 @@ CLASS ltcl_dyn_call DEFINITION FINAL
   PRIVATE SECTION.
     METHODS interface_method FOR TESTING.
     METHODS missing_member   FOR TESTING.
+    METHODS typed_values     FOR TESTING.
 
 ENDCLASS.
 
@@ -2804,6 +2805,38 @@ CLASS ltcl_dyn_call IMPLEMENTATION.
         cl_abap_unit_assert=>fail( ).
       CATCH zabaputil_cx_util_error ##NO_HANDLER.
     ENDTRY.
+  ENDMETHOD.
+
+  METHOD typed_values.
+    " what a dynamic call passes is typed like the parameter: a string for
+    " a CHAR parameter, a structure by its component names
+    TYPES:
+      BEGIN OF ty_s_in,
+        b TYPE string,
+        a TYPE string,
+      END OF ty_s_in,
+      BEGIN OF ty_s_out,
+        a TYPE c LENGTH 2,
+        b TYPE i,
+      END OF ty_s_out.
+    DATA ls_out TYPE ty_s_out.
+    FIELD-SYMBOLS <value> TYPE any.
+
+    DATA(lr_value) = zabaputil_cl_util_context=>dyn_value( type = cl_abap_elemdescr=>get_c( 3 )
+                                                           val  = `abcdef` ).
+    ASSIGN lr_value->* TO <value>.
+    cl_abap_unit_assert=>assert_equals( exp = `abc`
+                                        act = <value> ).
+
+    lr_value = zabaputil_cl_util_context=>dyn_value(
+                   type = CAST cl_abap_datadescr( cl_abap_typedescr=>describe_by_data( ls_out ) )
+                   val  = VALUE ty_s_in( a = `xy` b = `7` ) ).
+    ASSIGN lr_value->* TO <value>.
+    ls_out = <value>.
+    cl_abap_unit_assert=>assert_equals( exp = `xy`
+                                        act = ls_out-a ).
+    cl_abap_unit_assert=>assert_equals( exp = 7
+                                        act = ls_out-b ).
   ENDMETHOD.
 
 ENDCLASS.
@@ -8298,5 +8331,203 @@ CLASS ltcl_sys_auth_docu IMPLEMENTATION.
                                         act = zabaputil_cl_util_context=>docu_get_msg_object( msgid = `00`
                                                                                               msgno = `123` ) ).
   ENDMETHOD.
+
+ENDCLASS.
+
+
+CLASS ltcl_calendar_ext DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+    METHODS week_iso              FOR TESTING RAISING cx_static_check.
+    METHODS quarter_and_day       FOR TESTING RAISING cx_static_check.
+    METHODS month_and_week_bounds FOR TESTING RAISING cx_static_check.
+    METHODS add_months            FOR TESTING RAISING cx_static_check.
+    METHODS years_between         FOR TESTING RAISING cx_static_check.
+    METHODS user_and_utc_now      FOR TESTING RAISING cx_static_check.
+    METHODS csv_separator         FOR TESTING RAISING cx_static_check.
+    METHODS csv_elementary_lines  FOR TESTING RAISING cx_static_check.
+    METHODS mimetype_without_dot  FOR TESTING RAISING cx_static_check.
+    METHODS describe_unknown_type FOR TESTING RAISING cx_static_check.
+    METHODS mail_without_recipient FOR TESTING RAISING cx_static_check.
+    METHODS numrange_quantity      FOR TESTING RAISING cx_static_check.
+
+ENDCLASS.
+
+
+CLASS ltcl_calendar_ext IMPLEMENTATION.
+
+  METHOD week_iso.
+    " Monday 30.12.2024 to Sunday 05.01.2025 is week 1 of 2025
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = zabaputil_cl_util_context=>cal_get_week( '20241231' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2025
+                                        act = zabaputil_cl_util_context=>cal_get_week_year( '20241231' ) ).
+    " Friday 01.01.2027 belongs to week 53 of 2026
+    cl_abap_unit_assert=>assert_equals( exp = 53
+                                        act = zabaputil_cl_util_context=>cal_get_week( '20270101' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2026
+                                        act = zabaputil_cl_util_context=>cal_get_week_year( '20270101' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 11
+                                        act = zabaputil_cl_util_context=>cal_get_week( '20240315' ) ).
+  ENDMETHOD.
+
+  METHOD quarter_and_day.
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = zabaputil_cl_util_context=>cal_get_quarter( '20240331' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = zabaputil_cl_util_context=>cal_get_quarter( '20240401' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 4
+                                        act = zabaputil_cl_util_context=>cal_get_quarter( '20241231' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = zabaputil_cl_util_context=>cal_get_day_of_year( '20240101' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 366
+                                        act = zabaputil_cl_util_context=>cal_get_day_of_year( '20241231' ) ).
+  ENDMETHOD.
+
+  METHOD month_and_week_bounds.
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20240201' )
+                                        act = zabaputil_cl_util_context=>cal_get_first_day_of_month( '20240215' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20240229' )
+                                        act = zabaputil_cl_util_context=>cal_get_last_day_of_month( '20240215' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20231231' )
+                                        act = zabaputil_cl_util_context=>cal_get_last_day_of_month( '20231201' ) ).
+    " Friday 15.03.2024: Monday 11th, Sunday 17th
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20240311' )
+                                        act = zabaputil_cl_util_context=>cal_get_first_day_of_week( '20240315' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20240317' )
+                                        act = zabaputil_cl_util_context=>cal_get_last_day_of_week( '20240315' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20240311' )
+                                        act = zabaputil_cl_util_context=>cal_get_first_day_of_week( '20240311' ) ).
+  ENDMETHOD.
+
+  METHOD add_months.
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20240229' )
+                                        act = zabaputil_cl_util_context=>cal_add_months( date   = '20240131'
+                                                                                         months = 1 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20250115' )
+                                        act = zabaputil_cl_util_context=>cal_add_months( date   = '20241115'
+                                                                                         months = 2 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20231130' )
+                                        act = zabaputil_cl_util_context=>cal_add_months( date   = '20240331'
+                                                                                         months = -4 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20240315' )
+                                        act = zabaputil_cl_util_context=>cal_add_months( date   = '20240315'
+                                                                                         months = 0 ) ).
+  ENDMETHOD.
+
+  METHOD years_between.
+    cl_abap_unit_assert=>assert_equals( exp = 0
+                                        act = zabaputil_cl_util_context=>cal_get_years_between( date_from = '20200229'
+                                                                                                date_to   = '20210228' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = zabaputil_cl_util_context=>cal_get_years_between( date_from = '20200229'
+                                                                                                date_to   = '20210301' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 34
+                                        act = zabaputil_cl_util_context=>cal_get_years_between( date_from = '19900615'
+                                                                                                date_to   = '20240615' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = -1
+                                        act = zabaputil_cl_util_context=>cal_get_years_between( date_from = '20240615'
+                                                                                                date_to   = '20230101' ) ).
+  ENDMETHOD.
+
+  METHOD user_and_utc_now.
+    DATA(ls_utc) = zabaputil_cl_util_context=>time_get_utc_now( ).
+    cl_abap_unit_assert=>assert_equals( exp = `UTC`
+                                        act = ls_utc-time_zone ).
+    cl_abap_unit_assert=>assert_not_initial( ls_utc-date ).
+    " the date and time of the UTC result are its time stamp
+    DATA(lv_stamp) = zabaputil_cl_util_context=>time_stampl_from_tz( date = ls_utc-date
+                                                                     time = ls_utc-time
+                                                                     tz   = `UTC` ).
+    " whole seconds - cut on a system, rounded by the transpiled runtime
+    DATA(lv_diff) = abs( ls_utc-timestampl - lv_stamp ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_diff < 1 ) ).
+    DATA(ls_user) = zabaputil_cl_util_context=>time_get_user_now( ).
+    cl_abap_unit_assert=>assert_not_initial( ls_user-date ).
+  ENDMETHOD.
+
+  METHOD csv_separator.
+    TYPES:
+      BEGIN OF ty_s_row,
+        name  TYPE string,
+        value TYPE string,
+      END OF ty_s_row.
+    DATA lt_tab TYPE STANDARD TABLE OF ty_s_row WITH EMPTY KEY.
+    FIELD-SYMBOLS <back> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>  TYPE any.
+    FIELD-SYMBOLS <cell> TYPE any.
+
+    lt_tab = VALUE #( ( name = `a` value = `1,5` )
+                      ( name = `b;c` value = `2` ) ).
+    DATA(lv_csv) = zabaputil_cl_util_context=>itab_get_csv_by_itab( val       = lt_tab
+                                                                    separator = `,` ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = |NAME,VALUE{ cl_abap_char_utilities=>cr_lf }a,"1,5"{ cl_abap_char_utilities=>cr_lf }b;c,2|
+        act = lv_csv ).
+    DATA(lr_back) = zabaputil_cl_util_context=>itab_get_itab_by_csv( val       = lv_csv
+                                                                     separator = `,` ).
+    ASSIGN lr_back->* TO <back>.
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lines( <back> ) ).
+    " not ASSIGN COMPONENT ... OF STRUCTURE <back>[ 1 ]: the 7.02 downport
+    " drops the component of that form
+    LOOP AT <back> ASSIGNING <row>.
+      EXIT.
+    ENDLOOP.
+    ASSIGN COMPONENT `VALUE` OF STRUCTURE <row> TO <cell>.
+    cl_abap_unit_assert=>assert_equals( exp = `1,5`
+                                        act = <cell> ).
+  ENDMETHOD.
+
+  METHOD csv_elementary_lines.
+    DATA(lt_lines) = VALUE string_table( ( `x` ) ( `y;z` ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = |TABLE_LINE{ cl_abap_char_utilities=>cr_lf }x{ cl_abap_char_utilities=>cr_lf }"y;z"|
+        act = zabaputil_cl_util_context=>itab_get_csv_by_itab( lt_lines ) ).
+  ENDMETHOD.
+
+  METHOD mimetype_without_dot.
+    cl_abap_unit_assert=>assert_equals( exp = `application/octet-stream`
+                                        act = zabaputil_cl_util_context=>file_get_mimetype( `pdf` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `application/pdf`
+                                        act = zabaputil_cl_util_context=>file_get_mimetype( `x.pdf` ) ).
+  ENDMETHOD.
+
+  METHOD numrange_quantity.
+    " no number range is asked for no number
+    TRY.
+        zabaputil_cl_util_context=>numrange_get( object   = `ZNONE`
+                                                 quantity = 0 ).
+        cl_abap_unit_assert=>fail( `quantity 0 must raise` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( exp = `*quantity*`
+                                             act = lx->get_text( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD mail_without_recipient.
+    " a list of only separators is no recipient - refused before anything
+    " is built or sent
+    TRY.
+        zabaputil_cl_util_context=>mail_send( to      = ` ; , `
+                                              subject = `x`
+                                              body    = `y` ).
+        cl_abap_unit_assert=>fail( `no recipient must raise` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( exp = `*no recipient*`
+                                             act = lx->get_text( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD describe_unknown_type.
+    TRY.
+        zabaputil_cl_util_context=>rtti_describe_by_name( `ZABAPUTIL_NO_SUCH_TYPE_X1` ).
+        cl_abap_unit_assert=>fail( `an unknown type must raise` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+    cl_abap_unit_assert=>assert_bound( zabaputil_cl_util_context=>rtti_describe_by_name( `STRING` ) ).
+  ENDMETHOD.
+
 
 ENDCLASS.

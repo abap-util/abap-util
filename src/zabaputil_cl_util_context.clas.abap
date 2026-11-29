@@ -2933,6 +2933,13 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Releases every lock of the current program and user (DEQUEUE_ALL,
+    "! on ABAP Cloud CL_ABAP_LOCK_OBJECT_FACTORY=>DEQUEUE_ALL). synchronous:
+    "! wait until the lock server has released them.
+    CLASS-METHODS lock_delete_all
+      IMPORTING
+        synchronous TYPE abap_bool DEFAULT abap_false.
+
     " ========== System Services ==========
 
     TYPES:
@@ -3000,14 +3007,26 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
-    "! Sends a mail to one recipient. result: the mail system accepted it;
-    "! a mail that cannot be built or handed over raises
-    "! zabaputil_cx_util_error. sender: the sender address - initial is the
-    "! current user on-premise and the configured default sender on ABAP
-    "! Cloud. with_commit: COMMIT WORK after sending on-premise (the
-    "! default, as before the parameter existed) - that commits the
-    "! caller's open work too; abap_false leaves it to the caller, and the
-    "! mail leaves with the caller's commit.
+    TYPES:
+      BEGIN OF ty_s_mail_attachment,
+        " the file name the recipient sees, with its extension
+        name      TYPE string,
+        " initial: from the extension of the name (file_get_mimetype)
+        mime_type TYPE string,
+        content   TYPE xstring,
+      END OF ty_s_mail_attachment,
+      ty_t_mail_attachment TYPE STANDARD TABLE OF ty_s_mail_attachment WITH EMPTY KEY.
+
+    "! Sends a mail. to: the recipient - several separated by `;` or `,`.
+    "! cc, bcc: copy and blind copy recipients, the same way. attachments:
+    "! files sent along. result: the mail system accepted it; a mail that
+    "! cannot be built or handed over raises zabaputil_cx_util_error.
+    "! sender: the sender address - initial is the current user on-premise
+    "! and the configured default sender on ABAP Cloud. with_commit: COMMIT
+    "! WORK after sending on-premise (the default, as before the parameter
+    "! existed) - that commits the caller's open work too; abap_false
+    "! leaves it to the caller, and the mail leaves with the caller's
+    "! commit.
     CLASS-METHODS mail_send
       IMPORTING
         !to           TYPE string
@@ -3016,6 +3035,9 @@ CLASS zabaputil_cl_util_context DEFINITION
         html          TYPE abap_bool DEFAULT abap_false
         sender        TYPE string OPTIONAL
         with_commit   TYPE abap_bool DEFAULT abap_true
+        cc            TYPE string OPTIONAL
+        bcc           TYPE string OPTIONAL
+        attachments   TYPE ty_t_mail_attachment OPTIONAL
       RETURNING
         VALUE(result) TYPE abap_bool.
 
@@ -3136,6 +3158,83 @@ CLASS zabaputil_cl_util_context DEFINITION
         !date         TYPE d
       RETURNING
         VALUE(result) TYPE abap_bool.
+
+    "! The ISO 8601 week of the date (1 to 53): weeks start on Monday, the
+    "! first week of a year is the one with its first Thursday - the
+    "! 31.12.2024 is in week 1 (of 2025), the 01.01.2027 in week 53 (of 2026).
+    CLASS-METHODS cal_get_week
+      IMPORTING
+        !date         TYPE d
+      RETURNING
+        VALUE(result) TYPE i.
+
+    "! The year the ISO 8601 week of the date belongs to (cal_get_week) -
+    "! around New Year not always the year of the date.
+    CLASS-METHODS cal_get_week_year
+      IMPORTING
+        !date         TYPE d
+      RETURNING
+        VALUE(result) TYPE i.
+
+    "! The quarter of the date, 1 to 4.
+    CLASS-METHODS cal_get_quarter
+      IMPORTING
+        !date         TYPE d
+      RETURNING
+        VALUE(result) TYPE i.
+
+    "! The number of the day in its year, 1 to 366.
+    CLASS-METHODS cal_get_day_of_year
+      IMPORTING
+        !date         TYPE d
+      RETURNING
+        VALUE(result) TYPE i.
+
+    CLASS-METHODS cal_get_first_day_of_month
+      IMPORTING
+        !date         TYPE d
+      RETURNING
+        VALUE(result) TYPE d.
+
+    CLASS-METHODS cal_get_last_day_of_month
+      IMPORTING
+        !date         TYPE d
+      RETURNING
+        VALUE(result) TYPE d.
+
+    "! The Monday of the date's week.
+    CLASS-METHODS cal_get_first_day_of_week
+      IMPORTING
+        !date         TYPE d
+      RETURNING
+        VALUE(result) TYPE d.
+
+    "! The Sunday of the date's week.
+    CLASS-METHODS cal_get_last_day_of_week
+      IMPORTING
+        !date         TYPE d
+      RETURNING
+        VALUE(result) TYPE d.
+
+    "! The date months later (earlier for a negative number). A day the
+    "! target month does not have becomes its last day: 31.01. + 1 month is
+    "! the 28th or 29th of February.
+    CLASS-METHODS cal_add_months
+      IMPORTING
+        !date         TYPE d
+        !months       TYPE i
+      RETURNING
+        VALUE(result) TYPE d.
+
+    "! The full years from date_from to date_to - an age. Born on the
+    "! 29.02.2020, the first year is not full on 28.02.2021, it is on
+    "! 01.03.2021. Negative when date_to is before date_from.
+    CLASS-METHODS cal_get_years_between
+      IMPORTING
+        !date_from    TYPE d
+        !date_to      TYPE d
+      RETURNING
+        VALUE(result) TYPE i.
 
     CLASS-METHODS cal_is_workday
       IMPORTING
@@ -3574,6 +3673,28 @@ CLASS zabaputil_cl_util_context DEFINITION
     CLASS-METHODS time_get_user_timezone
       RETURNING
         VALUE(result) TYPE string.
+
+    TYPES:
+      BEGIN OF ty_s_now,
+        date       TYPE d,
+        time       TYPE t,
+        time_zone  TYPE string,
+        timestampl TYPE timestampl,
+      END OF ty_s_now.
+
+    "! Now in the user's time zone (or in tz): the date and time the user
+    "! sees, not the system's - SY-DATUM and SY-UZEIT are the system time
+    "! zone's, on ABAP Cloud UTC. timestampl: the same moment in UTC.
+    CLASS-METHODS time_get_user_now
+      IMPORTING
+        tz            TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE ty_s_now.
+
+    "! Now in UTC, whatever the system's and the user's time zone.
+    CLASS-METHODS time_get_utc_now
+      RETURNING
+        VALUE(result) TYPE ty_s_now.
 
     "! tz: an SAP time zone key (TTZZ, at most six characters: `UTC`,
     "! `CET`, `EST`) - not an IANA name like Europe/Berlin. A zone that is
@@ -4652,6 +4773,19 @@ CLASS zabaputil_cl_util_context DEFINITION
     CLASS-METHODS user_format_derive
       RETURNING
         VALUE(result) TYPE ty_s_user_format.
+
+    " the time zone of the local date and time: SY-ZONLO, on ABAP Cloud the
+    " user's time zone
+    CLASS-METHODS time_get_zone_local
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " the addresses of a list separated by `;` or `,`, blanks trimmed
+    CLASS-METHODS mail_split_addresses
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE string_table.
 
     " dyn_call for a member that is an object: the object
     CLASS-METHODS dyn_call_obj
@@ -6391,8 +6525,9 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD time_get_date_by_stampl.
-    DATA(ls_sy) = context_get_sy( ).
-    CONVERT TIME STAMP val TIME ZONE ls_sy-zonlo INTO DATE result TIME DATA(lv_dummy).
+    DATA lv_tz TYPE c LENGTH 6.
+    lv_tz = time_get_zone_local( ).
+    CONVERT TIME STAMP val TIME ZONE lv_tz INTO DATE result TIME DATA(lv_dummy).
   ENDMETHOD.
 
   METHOD time_get_timestamp.
@@ -6404,8 +6539,9 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD time_get_time_by_stampl.
-    DATA(ls_sy) = context_get_sy( ).
-    CONVERT TIME STAMP val TIME ZONE ls_sy-zonlo INTO DATE DATA(lv_dummy) TIME result.
+    DATA lv_tz TYPE c LENGTH 6.
+    lv_tz = time_get_zone_local( ).
+    CONVERT TIME STAMP val TIME ZONE lv_tz INTO DATE DATA(lv_dummy) TIME result.
   ENDMETHOD.
 
   METHOD time_subtract_seconds.
@@ -8192,8 +8328,9 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   METHOD time_get_stampl_by_date_time.
 
-    DATA(ls_sy) = context_get_sy( ).
-    CONVERT DATE date TIME time INTO TIME STAMP result TIME ZONE ls_sy-zonlo.
+    DATA lv_tz TYPE c LENGTH 6.
+    lv_tz = time_get_zone_local( ).
+    CONVERT DATE date TIME time INTO TIME STAMP result TIME ZONE lv_tz.
 
   ENDMETHOD.
 
@@ -14802,6 +14939,42 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD lock_delete_all.
+
+    DATA lv_sync TYPE c LENGTH 1.
+    lv_sync = synchronous.
+
+    TRY.
+        IF check_abap_cloud( ) = abap_true.
+          dyn_call( class_name = `CL_ABAP_LOCK_OBJECT_FACTORY`
+                    name       = `DEQUEUE_ALL`
+                    t_param    = VALUE #( ( name  = `_SYNCHRONOUS`
+                                            kind  = cl_abap_objectdescr=>exporting
+                                            value = REF #( lv_sync ) ) ) ).
+        ELSE.
+          DATA(lv_fm) = `DEQUEUE_ALL`.
+          CALL FUNCTION lv_fm
+            EXPORTING
+              _synchron     = lv_sync
+            EXCEPTIONS
+              error_message = 1
+              OTHERS        = 2.
+          IF sy-subrc <> 0.
+            RAISE EXCEPTION TYPE zabaputil_cx_util_error
+              EXPORTING
+                val = |DEQUEUE_ALL failed (sy-subrc { sy-subrc })|.
+          ENDIF.
+        ENDIF.
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(lx_root).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = lx_root.
+    ENDTRY.
+
+  ENDMETHOD.
+
   METHOD lock_delete_entries.
 
     DATA lr_enq TYPE REF TO data.
@@ -15062,7 +15235,30 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   METHOD mail_send.
 
+    TYPES:
+      BEGIN OF ty_s_rcpt,
+        address TYPE string,
+        " T to, C copy, B blind copy
+        kind    TYPE c LENGTH 1,
+      END OF ty_s_rcpt.
+    DATA lt_rcpt TYPE STANDARD TABLE OF ty_s_rcpt WITH EMPTY KEY.
+
     DATA(lv_content_type) = COND string( WHEN html = abap_true THEN `text/html` ELSE `text/plain` ).
+
+    LOOP AT mail_split_addresses( to ) INTO DATA(lv_address_t).
+      INSERT VALUE #( address = lv_address_t kind = `T` ) INTO TABLE lt_rcpt.
+    ENDLOOP.
+    LOOP AT mail_split_addresses( cc ) INTO DATA(lv_address_c).
+      INSERT VALUE #( address = lv_address_c kind = `C` ) INTO TABLE lt_rcpt.
+    ENDLOOP.
+    LOOP AT mail_split_addresses( bcc ) INTO DATA(lv_address_b).
+      INSERT VALUE #( address = lv_address_b kind = `B` ) INTO TABLE lt_rcpt.
+    ENDLOOP.
+    IF lt_rcpt IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = `MAIL_SEND: no recipient`.
+    ENDIF.
 
     IF check_abap_cloud( ).
       " Cloud: CL_BCS_MAIL_MESSAGE - the body is a CL_BCS_MAIL_TEXTPART, and
@@ -15072,6 +15268,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
       FIELD-SYMBOLS <lt_status_c> TYPE ANY TABLE.
       FIELD-SYMBOLS <ls_status_c> TYPE any.
       FIELD-SYMBOLS <lv_status_c> TYPE any.
+      FIELD-SYMBOLS <lv_copy_c>   TYPE any.
 
       TRY.
           lo_mail_c = dyn_call_obj( class_name = `CL_BCS_MAIL_MESSAGE`
@@ -15084,9 +15281,30 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
                       name = `SET_SENDER`
                       arg  = sender ).
           ENDIF.
-          dyn_call( obj  = lo_mail_c
-                    name = `ADD_RECIPIENT`
-                    arg  = to ).
+          LOOP AT lt_rcpt INTO DATA(ls_rcpt_c).
+            DATA(lt_copy_c) = VALUE abap_parmbind_tab( ).
+            IF ls_rcpt_c-kind <> `T`.
+              " the kind of copy is a constant of the class
+              DATA(lv_const_c) = COND string( WHEN ls_rcpt_c-kind = `C`
+                                              THEN `CL_BCS_MAIL_MESSAGE=>CC`
+                                              ELSE `CL_BCS_MAIL_MESSAGE=>BCC` ).
+              ASSIGN (lv_const_c) TO <lv_copy_c>.
+              IF sy-subrc <> 0.
+                RAISE EXCEPTION TYPE zabaputil_cx_util_error
+                  EXPORTING
+                    val = |{ lv_const_c } is not available|.
+              ENDIF.
+              DATA(lv_copy_value_c) = CONV string( <lv_copy_c> ).
+              INSERT VALUE #( name  = `IV_COPY`
+                              kind  = cl_abap_objectdescr=>exporting
+                              value = REF #( lv_copy_value_c ) ) INTO TABLE lt_copy_c.
+            ENDIF.
+            dyn_call( obj      = lo_mail_c
+                      name     = `ADD_RECIPIENT`
+                      arg      = ls_rcpt_c-address
+                      arg_name = `IV_ADDRESS`
+                      t_param  = lt_copy_c ).
+          ENDLOOP.
           dyn_call( obj  = lo_mail_c
                     name = `SET_SUBJECT`
                     arg  = subject ).
@@ -15101,6 +15319,22 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
           dyn_call( obj  = lo_mail_c
                     name = `SET_MAIN`
                     arg  = lo_part_c ).
+
+          LOOP AT attachments INTO DATA(ls_att_c).
+            DATA(lv_att_type_c) = COND string( WHEN ls_att_c-mime_type IS NOT INITIAL THEN ls_att_c-mime_type
+                                               ELSE file_get_mimetype( ls_att_c-name ) ).
+            DATA(lo_att_c) = dyn_call_obj(
+                                 class_name = `CL_BCS_MAIL_BINARYPART`
+                                 name       = `CREATE_INSTANCE`
+                                 arg        = ls_att_c-content
+                                 arg_name   = `IV_CONTENT`
+                                 t_param    = VALUE #( kind = cl_abap_objectdescr=>exporting
+                                                       ( name = `IV_CONTENT_TYPE` value = REF #( lv_att_type_c ) )
+                                                       ( name = `IV_FILENAME`     value = REF #( ls_att_c-name ) ) ) ).
+            dyn_call( obj  = lo_mail_c
+                      name = `ADD_ATTACHMENT`
+                      arg  = lo_att_c ).
+          ENDLOOP.
 
           DATA(lo_descr_c) = CAST cl_abap_objectdescr( cl_abap_typedescr=>describe_by_object_ref( lo_mail_c ) ).
           DATA(lo_status_type_c) = lo_descr_c->get_method_parameter_type( p_method_name    = `SEND`
@@ -15128,63 +15362,68 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    " Standard ABAP: use CL_BCS
+    " Standard ABAP: CL_BCS - every call through dyn_call, which casts the
+    " object references to the interfaces the parameters are typed with
     DATA lo_mail      TYPE REF TO object.
     DATA lo_sender    TYPE REF TO object.
     DATA lo_recipient TYPE REF TO object.
     DATA lo_doc       TYPE REF TO object.
     DATA lr_body      TYPE REF TO data.
     DATA lr_line      TYPE REF TO data.
-    DATA lv_class     TYPE string.
+    DATA lr_hex       TYPE REF TO data.
+    DATA lr_hex_line  TYPE REF TO data.
     DATA lv_subject   TYPE c LENGTH 50.
     DATA lv_type      TYPE c LENGTH 3.
-    DATA lv_address   TYPE c LENGTH 241.
+    DATA lv_flag      TYPE c LENGTH 1 VALUE 'X'.
     FIELD-SYMBOLS <body>  TYPE STANDARD TABLE.
     FIELD-SYMBOLS <line>  TYPE any.
     FIELD-SYMBOLS <field> TYPE any.
+    FIELD-SYMBOLS <hex>   TYPE STANDARD TABLE.
 
     lv_subject = subject.
     lv_type    = COND #( WHEN html = abap_true THEN `HTM` ELSE `RAW` ).
 
     TRY.
-        " Create BCS instance
-        lv_class = `CL_BCS`.
-        CALL METHOD (lv_class)=>(`CREATE_PERSISTENT`)
-          RECEIVING
-            result = lo_mail.
+        lo_mail = dyn_call_obj( class_name = `CL_BCS`
+                                name       = `CREATE_PERSISTENT` ).
 
         " Sender
         IF sender IS INITIAL.
-          lv_class = `CL_SAPUSER_BCS`.
-          CALL METHOD (lv_class)=>(`CREATE`)
-            EXPORTING
-              i_user = sy-uname
-            RECEIVING
-              result = lo_sender.
+          lo_sender = dyn_call_obj( class_name = `CL_SAPUSER_BCS`
+                                    name       = `CREATE`
+                                    arg        = sy_get( )-uname ).
         ELSE.
-          lv_address = sender.
-          lv_class = `CL_CAM_ADDRESS_BCS`.
-          CALL METHOD (lv_class)=>(`CREATE_INTERNET_ADDRESS`)
-            EXPORTING
-              i_address_string = lv_address
-            RECEIVING
-              result           = lo_sender.
+          lo_sender = dyn_call_obj( class_name = `CL_CAM_ADDRESS_BCS`
+                                    name       = `CREATE_INTERNET_ADDRESS`
+                                    arg        = sender
+                                    arg_name   = `I_ADDRESS_STRING` ).
         ENDIF.
-        CALL METHOD lo_mail->(`SET_SENDER`)
-          EXPORTING
-            i_sender = lo_sender.
+        dyn_call( obj  = lo_mail
+                  name = `SET_SENDER`
+                  arg  = lo_sender ).
 
-        " Recipient
-        lv_address = to.
-        lv_class = `CL_CAM_ADDRESS_BCS`.
-        CALL METHOD (lv_class)=>(`CREATE_INTERNET_ADDRESS`)
-          EXPORTING
-            i_address_string = lv_address
-          RECEIVING
-            result           = lo_recipient.
-        CALL METHOD lo_mail->(`ADD_RECIPIENT`)
-          EXPORTING
-            i_recipient = lo_recipient.
+        " Recipients - a copy and a blind copy flagged
+        LOOP AT lt_rcpt INTO DATA(ls_rcpt).
+          lo_recipient = dyn_call_obj( class_name = `CL_CAM_ADDRESS_BCS`
+                                       name       = `CREATE_INTERNET_ADDRESS`
+                                       arg        = ls_rcpt-address
+                                       arg_name   = `I_ADDRESS_STRING` ).
+          DATA(lt_copy) = VALUE abap_parmbind_tab( ).
+          IF ls_rcpt-kind = `C`.
+            INSERT VALUE #( name  = `I_COPY`
+                            kind  = cl_abap_objectdescr=>exporting
+                            value = REF #( lv_flag ) ) INTO TABLE lt_copy.
+          ELSEIF ls_rcpt-kind = `B`.
+            INSERT VALUE #( name  = `I_BLIND_COPY`
+                            kind  = cl_abap_objectdescr=>exporting
+                            value = REF #( lv_flag ) ) INTO TABLE lt_copy.
+          ENDIF.
+          dyn_call( obj      = lo_mail
+                    name     = `ADD_RECIPIENT`
+                    arg      = lo_recipient
+                    arg_name = `I_RECIPIENT`
+                    t_param  = lt_copy ).
+        ENDLOOP.
 
         " the body as SOLI lines (CHAR255). HTML is one text: cut into
         " pieces of 255 with its line breaks kept as characters - one line
@@ -15213,38 +15452,71 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
           ENDDO.
         ENDLOOP.
 
-        " Create document
-        lv_class = `CL_DOCUMENT_BCS`.
-        CALL METHOD (lv_class)=>(`CREATE_DOCUMENT`)
-          EXPORTING
-            i_type    = lv_type
-            i_text    = <body>
-            i_subject = lv_subject
-          RECEIVING
-            result    = lo_doc.
+        lo_doc = dyn_call_obj( class_name = `CL_DOCUMENT_BCS`
+                               name       = `CREATE_DOCUMENT`
+                               t_param    = VALUE #( kind = cl_abap_objectdescr=>exporting
+                                                     ( name = `I_TYPE`    value = REF #( lv_type ) )
+                                                     ( name = `I_TEXT`    value = lr_body )
+                                                     ( name = `I_SUBJECT` value = REF #( lv_subject ) ) ) ).
 
-        CALL METHOD lo_mail->(`SET_DOCUMENT`)
-          EXPORTING
-            i_document = lo_doc.
+        " the attachments as SOLIX lines (RAW255), the type from the
+        " extension of the name - the document needs it to show the file
+        LOOP AT attachments INTO DATA(ls_att).
+          CREATE DATA lr_hex TYPE (`SOLIX_TAB`).
+          ASSIGN lr_hex->* TO <hex>.
+          CREATE DATA lr_hex_line TYPE (`SOLIX`).
+          ASSIGN lr_hex_line->* TO <line>.
+          ASSIGN COMPONENT `LINE` OF STRUCTURE <line> TO <field>.
+          DATA(lv_size) = xstrlen( ls_att-content ).
+          DATA(lv_off) = 0.
+          WHILE lv_off < lv_size.
+            DATA(lv_len) = nmin( val1 = 255
+                                 val2 = lv_size - lv_off ).
+            CLEAR <field>.
+            <field> = ls_att-content+lv_off(lv_len).
+            INSERT <line> INTO TABLE <hex>.
+            lv_off = lv_off + lv_len.
+          ENDWHILE.
+          DATA(lv_ext) = to_upper( substring_after( val = ls_att-name
+                                                    sub = `.`
+                                                    occ = -1 ) ).
+          DATA(lv_att_type) = COND string( WHEN lv_ext IS INITIAL OR strlen( lv_ext ) > 3 THEN `BIN` ELSE lv_ext ).
+          DATA(lv_att_name) = ls_att-name.
+          DATA(lv_att_size) = |{ lv_size }|.
+          dyn_call( obj     = lo_doc
+                    name    = `ADD_ATTACHMENT`
+                    t_param = VALUE #( kind = cl_abap_objectdescr=>exporting
+                                       ( name = `I_ATTACHMENT_TYPE`    value = REF #( lv_att_type ) )
+                                       ( name = `I_ATTACHMENT_SUBJECT` value = REF #( lv_att_name ) )
+                                       ( name = `I_ATTACHMENT_SIZE`    value = REF #( lv_att_size ) )
+                                       ( name = `I_ATT_CONTENT_HEX`    value = lr_hex ) ) ).
+        ENDLOOP.
+
+        dyn_call( obj  = lo_mail
+                  name = `SET_DOCUMENT`
+                  arg  = lo_doc ).
 
         " the document subject is CHAR50 - a longer one goes on the mail
         " itself, where the release has the method
         IF strlen( subject ) > 50.
           TRY.
-              CALL METHOD lo_mail->(`SET_MESSAGE_SUBJECT`)
-                EXPORTING
-                  ip_subject = subject.
-            CATCH cx_sy_dyn_call_error ##NO_HANDLER.
+              dyn_call( obj  = lo_mail
+                        name = `SET_MESSAGE_SUBJECT`
+                        arg  = subject ).
+            CATCH cx_root ##NO_HANDLER.
           ENDTRY.
         ENDIF.
 
-        CALL METHOD lo_mail->(`SET_SEND_IMMEDIATELY`)
-          EXPORTING
-            i_send_immediately = abap_true.
+        dyn_call( obj  = lo_mail
+                  name = `SET_SEND_IMMEDIATELY`
+                  arg  = lv_flag ).
 
-        CALL METHOD lo_mail->(`SEND`)
-          RECEIVING
-            result = result.
+        DATA(lr_sent) = dyn_call( obj  = lo_mail
+                                  name = `SEND` ).
+        IF lr_sent IS BOUND.
+          ASSIGN lr_sent->* TO <field>.
+          result = <field>.
+        ENDIF.
         IF with_commit = abap_true.
           COMMIT WORK AND WAIT.
         ENDIF.
@@ -15254,6 +15526,21 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
           EXPORTING
             val = lx_mail.
     ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD mail_split_addresses.
+
+    DATA(lv_list) = translate( val  = CONV string( val )
+                               from = `,`
+                               to   = `;` ).
+    SPLIT lv_list AT `;` INTO TABLE DATA(lt_parts).
+    LOOP AT lt_parts INTO DATA(lv_part).
+      lv_part = condense( lv_part ).
+      IF lv_part IS NOT INITIAL.
+        INSERT lv_part INTO TABLE result.
+      ENDIF.
+    ENDLOOP.
 
   ENDMETHOD.
 
@@ -15792,7 +16079,8 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
         BEGIN OF ty_s_cloud_param,
           name  TYPE string,
           value TYPE REF TO data,
-        END OF ty_s_cloud_param,
+        END OF ty_s_cloud_param.
+      TYPES:
         BEGIN OF ty_s_table_mode,
           table_name TYPE string,
           mode       TYPE string,
@@ -15944,6 +16232,93 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     " 1900-01-01 was a Monday, so the day distance modulo 7 yields the weekday
     DATA(lv_days) = date - CONV d( `19000101` ).
     result = lv_days MOD 7 + 1.
+
+  ENDMETHOD.
+
+  METHOD cal_get_week.
+
+    " the Thursday of the date's week decides the year and the week
+    DATA(lv_thursday) = CONV d( date - cal_get_weekday( date ) + 4 ).
+    DATA(lv_jan1) = CONV d( |{ lv_thursday(4) }0101| ).
+    result = ( lv_thursday - lv_jan1 ) DIV 7 + 1.
+
+  ENDMETHOD.
+
+  METHOD cal_get_week_year.
+
+    DATA(lv_thursday) = CONV d( date - cal_get_weekday( date ) + 4 ).
+    result = lv_thursday(4).
+
+  ENDMETHOD.
+
+  METHOD cal_get_quarter.
+
+    result = ( CONV i( date+4(2) ) - 1 ) DIV 3 + 1.
+
+  ENDMETHOD.
+
+  METHOD cal_get_day_of_year.
+
+    result = date - CONV d( |{ date(4) }0101| ) + 1.
+
+  ENDMETHOD.
+
+  METHOD cal_get_first_day_of_month.
+
+    result = |{ date(6) }01|.
+
+  ENDMETHOD.
+
+  METHOD cal_get_last_day_of_month.
+
+    " the first of the next month, one day back
+    DATA(lv_next) = CONV d( |{ date(6) }28| ).
+    lv_next = lv_next + 4.
+    result = |{ lv_next(6) }01|.
+    result = result - 1.
+
+  ENDMETHOD.
+
+  METHOD cal_get_first_day_of_week.
+
+    result = date - cal_get_weekday( date ) + 1.
+
+  ENDMETHOD.
+
+  METHOD cal_get_last_day_of_week.
+
+    result = date - cal_get_weekday( date ) + 7.
+
+  ENDMETHOD.
+
+  METHOD cal_add_months.
+
+    DATA(lv_index) = CONV i( date(4) ) * 12 + CONV i( date+4(2) ) - 1 + months.
+    DATA(lv_year) = lv_index DIV 12.
+    DATA(lv_month) = lv_index MOD 12 + 1.
+    DATA(lv_first) = CONV d( |{ lv_year WIDTH = 4 ALIGN = RIGHT PAD = `0` }{ lv_month WIDTH = 2 ALIGN = RIGHT PAD = `0` }01| ).
+    DATA(lv_last) = cal_get_last_day_of_month( lv_first ).
+    IF date+6(2) > lv_last+6(2).
+      result = lv_last.
+    ELSE.
+      result = |{ lv_first(6) }{ date+6(2) }|.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD cal_get_years_between.
+
+    IF date_to < date_from.
+      result = 0 - cal_get_years_between( date_from = date_to
+                                          date_to   = date_from ).
+      RETURN.
+    ENDIF.
+    result = CONV i( date_to(4) ) - CONV i( date_from(4) ).
+    " not yet the day of the year: one year less. The anniversary of the
+    " 29th of February in a year without one is the 1st of March
+    IF date_to+4(4) < date_from+4(4).
+      result = result - 1.
+    ENDIF.
 
   ENDMETHOD.
 
@@ -17923,16 +18298,47 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD time_get_zone_local.
+
+    " SY-ZONLO where the system has it; on ABAP Cloud it is no released
+    " field - the user's time zone of the context API
+    result = context_get_sy( )-zonlo.
+    IF result IS INITIAL AND check_abap_cloud( ) = abap_true.
+      result = time_get_user_timezone( ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD time_get_user_now.
+
+    DATA(lv_stamp) = time_get_timestampl( ).
+    DATA(lv_tz) = COND string( WHEN tz IS NOT INITIAL THEN tz ELSE time_get_user_timezone( ) ).
+    IF lv_tz IS INITIAL.
+      lv_tz = `UTC`.
+    ENDIF.
+    time_stampl_to_tz( EXPORTING val  = lv_stamp
+                                 tz   = lv_tz
+                       IMPORTING date = result-date
+                                 time = result-time ).
+    result-time_zone = lv_tz.
+    result-timestampl = lv_stamp.
+
+  ENDMETHOD.
+
+  METHOD time_get_utc_now.
+
+    result = time_get_user_now( `UTC` ).
+
+  ENDMETHOD.
+
   METHOD time_get_user_timezone.
 
-    DATA lv_class TYPE string.
     FIELD-SYMBOLS <zonlo> TYPE any.
 
     TRY.
-        lv_class = `CL_ABAP_CONTEXT_INFO`.
-        CALL METHOD (lv_class)=>(`GET_USER_TIME_ZONE`)
-          RECEIVING
-            rv_time_zone = result.
+        " by dyn_call - the name of the returning parameter is not ours to
+        " assume
+        result = context_info_call( `GET_USER_TIME_ZONE` ).
       CATCH cx_root.
         ASSIGN (`SY-ZONLO`) TO <zonlo>.
         IF sy-subrc = 0.
