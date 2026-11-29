@@ -640,7 +640,7 @@ DATA(lt_codepoints) = zabaputil_cl_util_context=>c_get_codepoints( `A` ). " => 6
 ```
 
 ###### PDF
-PDF files written in plain ABAP (`src/pdf/`): no Adobe Document Services, no spool, no form. The only system calls are the byte conversion and the deflate of the context class, so the same source runs on NW 7.02, Standard ABAP and ABAP Cloud.
+PDF files written in plain ABAP (`src/01/`): no Adobe Document Services, no spool, no form. The only system calls are the byte conversion and the deflate of the context class, so the same source runs on NW 7.02, Standard ABAP and ABAP Cloud.
 
 ```abap
 " Draw at fixed positions - coordinates in mm from the top left corner
