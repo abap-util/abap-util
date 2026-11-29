@@ -842,6 +842,10 @@ DATA(lv_plant) = zabaputil_cl_util_context=>param_get_user_default( `WRK` ).
 " Background job status (table TBTCO)
 DATA(lv_status) = zabaputil_cl_util_context=>job_get_status( jobname = `ZMY_JOB`  jobcount = lv_jobcount ).
 
+" The job list (SM37) and the number range intervals (SNRO) - select-options, newest jobs first
+DATA(lt_jobs)      = zabaputil_cl_util_context=>job_search( t_status = VALUE #( ( sign = `I` option = `EQ` low = `A` ) )  date_from = sy-datum ).
+DATA(lt_intervals) = zabaputil_cl_util_context=>numrange_get_intervals( t_object = VALUE #( ( sign = `I` option = `CP` low = `Z*` ) ) ).
+
 " Generic DB access by table name
 DATA(lv_exists) = zabaputil_cl_util_context=>db_check_table_exists( `T000` ).
 DATA(lr_rows)   = zabaputil_cl_util_context=>db_select_by_name( tabname = `T000`  max_rows = 10 ).

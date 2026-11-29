@@ -8671,3 +8671,42 @@ CLASS ltcl_sys_admin IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+
+"! ================================================================
+"! JOB LIST, NUMBER RANGE INTERVALS
+"! ================================================================
+CLASS ltcl_sys_lists DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+    METHODS jobs_answer      FOR TESTING RAISING cx_static_check.
+    METHODS intervals_answer FOR TESTING RAISING cx_static_check.
+
+ENDCLASS.
+
+
+CLASS ltcl_sys_lists IMPLEMENTATION.
+
+  METHOD jobs_answer.
+    " a job name nobody has: no row
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>job_search(
+                                                 t_name    = VALUE #( ( sign = `I` option = `EQ` low = `ZABAPUTIL_NONE` ) )
+                                                 date_from = '20260101'
+                                                 date_to   = '20261231' ) ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+        " ABAP Cloud, or a runtime without the table
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD intervals_answer.
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>numrange_get_intervals(
+                                                 t_object = VALUE #( ( sign = `I` option = `EQ` low = `ZABAPUTIL0` ) ) ) ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+        " ABAP Cloud, or a runtime without the table
+    ENDTRY.
+  ENDMETHOD.
+
+ENDCLASS.
