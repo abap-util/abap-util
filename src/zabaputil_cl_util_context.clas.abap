@@ -1543,6 +1543,34 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! The documentation of a repository object (DOCU_GET) as one string,
+    "! lines joined as longtext_read joins them; SAPscript tags and
+    "! symbols stay in the text. Empty when there is none in that language.
+    "! Standard ABAP only.
+    "! @parameter id     | document class: `DE` data element, `NA` message
+    "!                     (object: message class padded to 20 characters,
+    "!                     then the number - see docu_get_msg_object),
+    "!                     `CL` class or interface, `RE` report, `FU`
+    "!                     function module, `DT` table
+    "! @parameter object | the object name
+    "! @parameter langu  | SAP or ISO language
+    CLASS-METHODS docu_read
+      IMPORTING
+        id            TYPE clike
+        object        TYPE clike
+        langu         TYPE clike DEFAULT sy-langu
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The DOCU_GET object name of a message long text: the message class
+    "! padded to 20 characters, then the three-digit number.
+    CLASS-METHODS docu_get_msg_object
+      IMPORTING
+        msgid         TYPE clike
+        msgno         TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
     " ========== RFC ==========
 
     "! Calls a function module by name, locally or via RFC, with its parameters
@@ -2881,6 +2909,31 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! May the user display the contents of a table - the check SE16 makes:
+    "! S_TABU_DIS for the authorization group of the table (TDDAT, `&NC&`
+    "! when it has none), and where that fails S_TABU_NAM for the table by
+    "! name, both with activity 03. A name that is not a plain table name
+    "! (anything but A-Z, 0-9, _ and /, i.e. a join, an alias or a subquery
+    "! put into FROM) is refused before any check. On ABAP Cloud the answer
+    "! is abap_true for every plain name: there are no table authorization
+    "! objects there, access is decided by the release state of the object.
+    CLASS-METHODS auth_check_table_display
+      IMPORTING
+        tabname       TYPE clike
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! May the user start a transaction - S_TCODE for the code, the check
+    "! the SAP GUI makes when a code is typed into the command field. The
+    "! additional object a transaction may carry (SE93, TSTCA) is not
+    "! checked; that check belongs to the transaction itself. Standard ABAP
+    "! only - there are no transaction codes on ABAP Cloud.
+    CLASS-METHODS auth_check_tcode
+      IMPORTING
+        tcode         TYPE clike
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
     "! The text of a message with its variables. langu: the language of
     "! the text on-premise (read from T100); on ABAP Cloud the text is the
     "! one of the logon language whatever langu says. A message that has
@@ -3595,18 +3648,26 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! check_auth = abap_true: raises zabaputil_cx_util_error unless the user
+    "! may display the table (auth_check_table_display) - for a caller that
+    "! reads a table the user names, as a table browser does. Off by default,
+    "! so an application reading its own tables keeps working for users who
+    "! have no table display authorization.
     CLASS-METHODS db_select_by_name
       IMPORTING
         tabname       TYPE clike
         where         TYPE clike OPTIONAL
         max_rows      TYPE i DEFAULT 0
+        check_auth    TYPE abap_bool DEFAULT abap_false
       RETURNING
         VALUE(result) TYPE REF TO data.
 
+    "! check_auth: as for db_select_by_name
     CLASS-METHODS db_count_by_name
       IMPORTING
         tabname       TYPE clike
         where         TYPE clike OPTIONAL
+        check_auth    TYPE abap_bool DEFAULT abap_false
       RETURNING
         VALUE(result) TYPE i.
 
@@ -3621,6 +3682,39 @@ CLASS zabaputil_cl_util_context DEFINITION
       IMPORTING
         jobname       TYPE clike
         jobcount      TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    TYPES:
+      BEGIN OF ty_s_job_log,
+        date    TYPE d,
+        time    TYPE t,
+        msgtype TYPE string,
+        msgid   TYPE string,
+        msgno   TYPE string,
+        text    TYPE string,
+      END OF ty_s_job_log.
+    TYPES ty_t_job_log TYPE STANDARD TABLE OF ty_s_job_log WITH EMPTY KEY.
+
+    "! The job log of a background job (BP_JOBLOG_READ), oldest entry first.
+    "! A job without a log, a job that does not exist and a log the user may
+    "! not read (the function module checks S_BTCH_ADM / S_BTCH_JOB itself)
+    "! give an empty table, as job_get_status gives an empty status. Standard
+    "! ABAP only.
+    CLASS-METHODS job_get_log
+      IMPORTING
+        jobname       TYPE clike
+        jobcount      TYPE clike
+      RETURNING
+        VALUE(result) TYPE ty_t_job_log.
+
+    "! The current value of a profile parameter, as RZ11 shows it
+    "! (CL_SPFL_PROFILE_PARAMETER=>GET_VALUE, named dynamically). Empty for
+    "! a parameter that does not exist and where the class is not there -
+    "! older releases and ABAP Cloud.
+    CLASS-METHODS param_get_profile
+      IMPORTING
+        name          TYPE clike
       RETURNING
         VALUE(result) TYPE string.
 
@@ -14394,6 +14488,83 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+
+  METHOD auth_check_table_display.
+
+    DATA lv_object TYPE c LENGTH 10.
+    DATA lv_table  TYPE c LENGTH 30.
+    DATA lv_group  TYPE c LENGTH 4.
+    DATA lv_actvt  TYPE c LENGTH 2 VALUE '03'.
+    DATA lv_tab    TYPE string.
+
+    " the name goes into FROM ( ... ) as it is - anything but a plain name
+    " (a join, an alias, a subquery) would read other tables under the
+    " authorization group of a name TDDAT does not know
+    DATA(lv_name) = to_upper( c_trim( tabname ) ).
+    IF lv_name IS INITIAL OR strlen( lv_name ) > 30.
+      RETURN.
+    ENDIF.
+    IF NOT lv_name CO `ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_/`.
+      RETURN.
+    ENDIF.
+
+    IF check_abap_cloud( ).
+      result = abap_true.
+      RETURN.
+    ENDIF.
+
+    lv_table = lv_name.
+    TRY.
+        lv_tab = `TDDAT`.
+        SELECT SINGLE cclass FROM (lv_tab) WHERE tabname = @lv_table INTO @lv_group.
+        IF sy-subrc <> 0.
+          CLEAR lv_group.
+        ENDIF.
+      CATCH cx_root.
+        CLEAR lv_group.
+    ENDTRY.
+    IF lv_group IS INITIAL.
+      lv_group = `&NC&`.
+    ENDIF.
+
+    lv_object = `S_TABU_DIS`.
+    AUTHORITY-CHECK OBJECT lv_object
+      ID 'DICBERCLS' FIELD lv_group
+      ID 'ACTVT' FIELD lv_actvt.
+    IF sy-subrc = 0.
+      result = abap_true.
+      RETURN.
+    ENDIF.
+
+    lv_object = `S_TABU_NAM`.
+    AUTHORITY-CHECK OBJECT lv_object
+      ID 'ACTVT' FIELD lv_actvt
+      ID 'TABLE' FIELD lv_table.
+    result = xsdbool( sy-subrc = 0 ).
+
+  ENDMETHOD.
+
+
+  METHOD auth_check_tcode.
+
+    DATA lv_object TYPE c LENGTH 10.
+    DATA lv_tcode  TYPE c LENGTH 20.
+
+    x_raise_on_cloud( `auth_check_tcode` ).
+
+    DATA(lv_name) = to_upper( c_trim( tcode ) ).
+    IF lv_name IS INITIAL OR strlen( lv_name ) > 20.
+      RETURN.
+    ENDIF.
+
+    lv_tcode  = lv_name.
+    lv_object = `S_TCODE`.
+    AUTHORITY-CHECK OBJECT lv_object
+      ID 'TCD' FIELD lv_tcode.
+    result = xsdbool( sy-subrc = 0 ).
+
+  ENDMETHOD.
+
   METHOD text_get.
 
     DATA lv_msgid TYPE c LENGTH 20.
@@ -17961,6 +18132,12 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     DATA(lv_tab) = to_upper( c_trim( tabname ) ).
     DATA(lv_where) = CONV string( where ).
 
+    IF check_auth = abap_true AND auth_check_table_display( lv_tab ) = abap_false.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |DB_NO_AUTHORIZATION - no display authorization for table { lv_tab }|.
+    ENDIF.
+
     result = rtti_create_tab_by_name( lv_tab ).
     FIELD-SYMBOLS <tab> TYPE STANDARD TABLE.
     ASSIGN result->* TO <tab>.
@@ -17992,6 +18169,12 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
     DATA(lv_tab) = to_upper( c_trim( tabname ) ).
     DATA(lv_where) = CONV string( where ).
+
+    IF check_auth = abap_true AND auth_check_table_display( lv_tab ) = abap_false.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |DB_NO_AUTHORIZATION - no display authorization for table { lv_tab }|.
+    ENDIF.
 
     TRY.
         SELECT COUNT(*) FROM (lv_tab) WHERE (lv_where) INTO @result.
@@ -18037,6 +18220,151 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
         IF sy-subrc <> 0.
           CLEAR result.
         ENDIF.
+      CATCH cx_root.
+        CLEAR result.
+    ENDTRY.
+
+  ENDMETHOD.
+
+
+  METHOD job_get_log.
+
+    DATA lr_log      TYPE REF TO data.
+    DATA lv_jobname  TYPE c LENGTH 32.
+    DATA lv_jobcount TYPE c LENGTH 8.
+    FIELD-SYMBOLS <log>   TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>   TYPE any.
+    FIELD-SYMBOLS <field> TYPE any.
+
+    x_raise_on_cloud( `job_get_log` ).
+
+    lv_jobname  = to_upper( c_trim( jobname ) ).
+    lv_jobcount = c_trim( jobcount ).
+    IF lv_jobname IS INITIAL OR lv_jobcount IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        CREATE DATA lr_log TYPE STANDARD TABLE OF (`TBTC5`).
+        ASSIGN lr_log->* TO <log>.
+
+        DATA(lv_fm) = `BP_JOBLOG_READ`.
+        CALL FUNCTION lv_fm
+          EXPORTING
+            jobcount      = lv_jobcount
+            jobname       = lv_jobname
+          TABLES
+            joblogtbl     = <log>
+          EXCEPTIONS
+            error_message = 1
+            OTHERS        = 2.
+        IF sy-subrc <> 0.
+          RETURN.
+        ENDIF.
+
+        LOOP AT <log> ASSIGNING <row>.
+          DATA(ls_entry) = VALUE ty_s_job_log( ).
+          UNASSIGN <field>.
+          ASSIGN COMPONENT `ENTERDATE` OF STRUCTURE <row> TO <field>.
+          IF <field> IS ASSIGNED.
+            ls_entry-date = <field>.
+          ENDIF.
+          UNASSIGN <field>.
+          ASSIGN COMPONENT `ENTERTIME` OF STRUCTURE <row> TO <field>.
+          IF <field> IS ASSIGNED.
+            ls_entry-time = <field>.
+          ENDIF.
+          UNASSIGN <field>.
+          ASSIGN COMPONENT `MSGTYPE` OF STRUCTURE <row> TO <field>.
+          IF <field> IS ASSIGNED.
+            ls_entry-msgtype = <field>.
+          ENDIF.
+          UNASSIGN <field>.
+          ASSIGN COMPONENT `MSGID` OF STRUCTURE <row> TO <field>.
+          IF <field> IS ASSIGNED.
+            ls_entry-msgid = <field>.
+          ENDIF.
+          UNASSIGN <field>.
+          ASSIGN COMPONENT `MSGNO` OF STRUCTURE <row> TO <field>.
+          IF <field> IS ASSIGNED.
+            ls_entry-msgno = <field>.
+          ENDIF.
+          UNASSIGN <field>.
+          ASSIGN COMPONENT `TEXT` OF STRUCTURE <row> TO <field>.
+          IF <field> IS ASSIGNED.
+            ls_entry-text = c_trim( CONV string( <field> ) ).
+          ENDIF.
+          INSERT ls_entry INTO TABLE result.
+        ENDLOOP.
+
+      CATCH cx_root.
+        CLEAR result.
+    ENDTRY.
+
+  ENDMETHOD.
+
+
+  METHOD param_get_profile.
+
+    DATA lt_param TYPE abap_parmbind_tab.
+    DATA lv_class TYPE string VALUE `CL_SPFL_PROFILE_PARAMETER`.
+    DATA lv_rc    TYPE string.
+    FIELD-SYMBOLS <value> TYPE any.
+    FIELD-SYMBOLS <rc>    TYPE any.
+
+    DATA(lv_name) = c_trim( name ).
+    IF lv_name IS INITIAL.
+      RETURN.
+    ENDIF.
+    " describe_by_name raises a classic exception for an unknown name -
+    " older releases and ABAP Cloud do not have the class
+    IF rtti_check_class_exists( lv_class ) = abap_false.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        DATA(lr_name) = sys_method_param( type_name = lv_class
+                                          method    = `GET_VALUE`
+                                          parameter = `NAME`
+                                          value     = lv_name ).
+        DATA(lr_value) = sys_method_param( type_name = lv_class
+                                           method    = `GET_VALUE`
+                                           parameter = `VALUE` ).
+        INSERT VALUE #( name  = `NAME`
+                        kind  = cl_abap_objectdescr=>exporting
+                        value = lr_name ) INTO TABLE lt_param.
+        INSERT VALUE #( name  = `VALUE`
+                        kind  = cl_abap_objectdescr=>importing
+                        value = lr_value ) INTO TABLE lt_param.
+
+        " the return code, where the release has one: 0 - the parameter exists
+        TRY.
+            lv_rc = sys_method_returning( type_name = lv_class
+                                          method    = `GET_VALUE` ).
+          CATCH zabaputil_cx_util_error.
+            CLEAR lv_rc.
+        ENDTRY.
+        IF lv_rc IS NOT INITIAL.
+          DATA(lr_rc) = sys_method_param( type_name = lv_class
+                                          method    = `GET_VALUE`
+                                          parameter = lv_rc ).
+          INSERT VALUE #( name  = lv_rc
+                          kind  = cl_abap_objectdescr=>receiving
+                          value = lr_rc ) INTO TABLE lt_param.
+        ENDIF.
+
+        CALL METHOD (lv_class)=>(`GET_VALUE`)
+          PARAMETER-TABLE lt_param.
+
+        IF lr_rc IS BOUND.
+          ASSIGN lr_rc->* TO <rc>.
+          IF <rc> <> 0.
+            RETURN.
+          ENDIF.
+        ENDIF.
+        ASSIGN lr_value->* TO <value>.
+        result = c_trim( CONV string( <value> ) ).
+
       CATCH cx_root.
         CLEAR result.
     ENDTRY.
@@ -19624,6 +19952,80 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
           result = result && cv_char_util_newline && ls_line-line.
       ENDCASE.
     ENDLOOP.
+
+  ENDMETHOD.
+
+
+  METHOD docu_read.
+
+    DATA lr_lines  TYPE REF TO data.
+    DATA lv_id     TYPE c LENGTH 2.
+    DATA lv_object TYPE c LENGTH 60.
+    DATA lv_langu  TYPE c LENGTH 1.
+    DATA lt_line   TYPE ty_t_longtext_line.
+    FIELD-SYMBOLS <lines> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <line>  TYPE any.
+    FIELD-SYMBOLS <field> TYPE any.
+
+    x_raise_on_cloud( `docu_read` ).
+
+    lv_id = to_upper( c_trim( id ) ).
+    " no c_trim: the object of a message long text has blanks inside
+    lv_object = to_upper( object ).
+    lv_langu  = sys_langu( langu ).
+    IF lv_id IS INITIAL OR lv_object IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        CREATE DATA lr_lines TYPE STANDARD TABLE OF (`TLINE`).
+        ASSIGN lr_lines->* TO <lines>.
+
+        DATA(lv_fm) = `DOCU_GET`.
+        CALL FUNCTION lv_fm
+          EXPORTING
+            id                = lv_id
+            langu             = lv_langu
+            object            = lv_object
+          TABLES
+            line              = <lines>
+          EXCEPTIONS
+            no_docu_on_screen = 1
+            no_docu_self_def  = 2
+            no_docu_temp      = 3
+            ret_code          = 4
+            error_message     = 5
+            OTHERS            = 6.
+        IF sy-subrc <> 0.
+          RETURN.
+        ENDIF.
+
+        LOOP AT <lines> ASSIGNING <line>.
+          DATA(ls_line) = VALUE ty_s_longtext_line( ).
+          ASSIGN COMPONENT `TDFORMAT` OF STRUCTURE <line> TO <field>.
+          ls_line-format = c_trim( CONV string( <field> ) ).
+          ASSIGN COMPONENT `TDLINE` OF STRUCTURE <line> TO <field>.
+          ls_line-line = <field>.
+          INSERT ls_line INTO TABLE lt_line.
+        ENDLOOP.
+        result = longtext_from_lines( lt_line ).
+
+      CATCH cx_root.
+        CLEAR result.
+    ENDTRY.
+
+  ENDMETHOD.
+
+
+  METHOD docu_get_msg_object.
+
+    DATA lv_object TYPE c LENGTH 23.
+    DATA lv_no     TYPE n LENGTH 3.
+
+    lv_no = c_trim( msgno ).
+    lv_object(20) = to_upper( c_trim( msgid ) ).
+    lv_object+20(3) = lv_no.
+    result = lv_object.
 
   ENDMETHOD.
 
