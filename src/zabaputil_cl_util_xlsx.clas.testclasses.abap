@@ -1445,6 +1445,7 @@ CLASS ltcl_read_more DEFINITION FINAL
     METHODS names_and_tables     FOR TESTING RAISING cx_static_check.
     METHODS table_by_name        FOR TESTING RAISING cx_static_check.
     METHODS text_notations       FOR TESTING RAISING cx_static_check.
+    METHODS invalid_dates_and_times FOR TESTING RAISING cx_static_check.
     METHODS cell_formats         FOR TESTING RAISING cx_static_check.
 
 ENDCLASS.
@@ -1749,10 +1750,51 @@ CLASS ltcl_read_more IMPLEMENTATION.
                                         act = lt_back[ 2 ]-date ).
     cl_abap_unit_assert=>assert_equals( exp = `20241201`
                                         act = lt_back[ 3 ]-date ).
-    " day first by default
+    " day first by default: 03/15/2024 is no day then - month 15 - and is
+    " refused instead of being stored as 20241503
+    TRY.
+        zabaputil_cl_util_xlsx=>factory_by_xlsx( lv_file )->get_table( IMPORTING result = lt_back ).
+        cl_abap_unit_assert=>fail( `03/15/2024 read day first must raise` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+    lv_file = ltcl_file=>pack(
+        `<row r="1"><c r="A1" t="inlineStr"><is><t>amount</t></is></c><c r="B1" t="inlineStr"><is><t>date</t></is></c></row>`
+     && `<row r="2"><c r="A2" t="inlineStr"><is><t>1</t></is></c><c r="B2" t="inlineStr"><is><t>3/1/24</t></is></c></row>` ).
     zabaputil_cl_util_xlsx=>factory_by_xlsx( lv_file )->get_table( IMPORTING result = lt_back ).
     cl_abap_unit_assert=>assert_equals( exp = `20240103`
-                                        act = lt_back[ 2 ]-date ).
+                                        act = lt_back[ 1 ]-date ).
+  ENDMETHOD.
+
+  METHOD invalid_dates_and_times.
+    TYPES:
+      BEGIN OF ty_s_dt,
+        date TYPE d,
+        time TYPE t,
+      END OF ty_s_dt.
+    DATA lt_back TYPE STANDARD TABLE OF ty_s_dt WITH EMPTY KEY.
+
+    " times without the leading zero of the hour
+    DATA(lv_file) = ltcl_file=>pack(
+        `<row r="1"><c r="A1" t="inlineStr"><is><t>date</t></is></c><c r="B1" t="inlineStr"><is><t>time</t></is></c></row>`
+     && `<row r="2"><c r="A2" t="inlineStr"><is><t>29.02.2024</t></is></c><c r="B2" t="inlineStr"><is><t>9:30</t></is></c></row>`
+     && `<row r="3"><c r="A3" t="inlineStr"><is><t>01.03.2024</t></is></c><c r="B3" t="inlineStr"><is><t>9:05:07</t></is></c></row>` ).
+    zabaputil_cl_util_xlsx=>factory_by_xlsx( lv_file )->get_table( IMPORTING result = lt_back ).
+    cl_abap_unit_assert=>assert_equals( exp = `20240229`
+                                        act = lt_back[ 1 ]-date ).
+    cl_abap_unit_assert=>assert_equals( exp = `093000`
+                                        act = lt_back[ 1 ]-time ).
+    cl_abap_unit_assert=>assert_equals( exp = `090507`
+                                        act = lt_back[ 2 ]-time ).
+
+    " the 31st of February is no day
+    lv_file = ltcl_file=>pack(
+        `<row r="1"><c r="A1" t="inlineStr"><is><t>date</t></is></c></row>`
+     && `<row r="2"><c r="A2" t="inlineStr"><is><t>31.02.2024</t></is></c></row>` ).
+    TRY.
+        zabaputil_cl_util_xlsx=>factory_by_xlsx( lv_file )->get_table( IMPORTING result = lt_back ).
+        cl_abap_unit_assert=>fail( `31.02.2024 must raise` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
   ENDMETHOD.
 
 ENDCLASS.
