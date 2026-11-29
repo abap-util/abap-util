@@ -839,10 +839,8 @@ ENDIF.
 DATA lt_return   TYPE bapirettab.
 DATA lv_is_error TYPE abap_bool.
 
-zabaputil_cl_util_context=>bapi_set_material( EXPORTING iv_matnr = `MAT-1`     " MATERIAL_LONG on S/4HANA
-                                              CHANGING  cs_data  = ls_item ).
 TRY.
-    CALL FUNCTION 'BAPI_GOODSMVT_CREATE' ... TABLES return = lt_bapi_return.
+    CALL FUNCTION 'BAPI_USER_CHANGE' ... TABLES return = lt_bapi_return.
     zabaputil_cl_util_context=>bapi_msg_add_table( EXPORTING it_table   = lt_bapi_return  " PROTT, MESG, BAPIRET1/2, ...
                                                    CHANGING  ct_bapiret = lt_return ).
   CATCH cx_root INTO DATA(lx).
@@ -856,9 +854,12 @@ zabaputil_cl_util_context=>bapi_finish( EXPORTING iv_commit   = abap_true
                                                   cv_is_error = lv_is_error ).
 
 " further: bapi_msg_add_sy (after EXCEPTIONS error_message), bapi_msg_add_text,
-" bapi_msg_add_bapiret2, bapi_check_is_error, bapi_refresh_buffers (delivery,
-" HU, serial number buffers), bapi_call_function (module by name, e.g. EWM)
-DATA(lv_vbeln) = zabaputil_cl_util_context=>conv_alpha_in( `80001234` ).   " 0080001234
+" bapi_msg_add_bapiret2, bapi_check_is_error, bapi_call_function (module by
+" name, for one that may not exist in every system)
+DATA(lv_number) = zabaputil_cl_util_context=>conv_alpha_in( `80001234` ).   " 0080001234
+
+" helpers that know a logistics module (material number fields of a BAPI
+" structure, delivery and HU buffers) are in business-api, not here
 ```
 
 ###### MIME Repository, Spool & Forms
