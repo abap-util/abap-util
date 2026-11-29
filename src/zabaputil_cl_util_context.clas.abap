@@ -1700,23 +1700,6 @@ CLASS zabaputil_cl_util_context DEFINITION
       CHANGING
         ct_bapiret TYPE ANY TABLE.
 
-    "! Fills a material number into a BAPI structure: into &lt;field&gt;_LONG
-    "! where the structure has it (S/4HANA, 40 characters), else into &lt;field&gt;
-    CLASS-METHODS bapi_set_material
-      IMPORTING
-        iv_matnr TYPE clike
-        iv_field TYPE clike DEFAULT 'MATERIAL'
-      CHANGING
-        cs_data  TYPE any.
-
-    "! Resets the buffers of the logistics function modules, so that several
-    "! postings in one session do not see stale data. Nothing happens where
-    "! a module does not exist (ABAP Cloud).
-    "! @parameter iv_area | DELIVERY, HU, SERIAL or ALL
-    CLASS-METHODS bapi_refresh_buffers
-      IMPORTING
-        iv_area TYPE clike DEFAULT 'ALL'.
-
     "! A document or object number in the internal format: a number padded
     "! with leading zeros to iv_length, anything else unchanged - the
     "! conversion exit ALPHA (input) with a variable length, without the
@@ -8254,9 +8237,8 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     IF sy-subrc <> 0.
       RETURN.
     ENDIF.
-    " a class or an interface of that name is no data type - the kind, not
-    " IS INSTANCE OF, which the 7.02 downport cannot express
-    IF lo_type->kind = cl_abap_typedescr=>kind_class OR lo_type->kind = cl_abap_typedescr=>kind_intf.
+    " a class or an interface of that name is no data type
+    IF lo_type IS NOT INSTANCE OF cl_abap_datadescr.
       RETURN.
     ENDIF.
     DATA(data_desc) = CAST cl_abap_datadescr( lo_type ).
@@ -19394,9 +19376,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
     TRY.
         IF max_rows > 0.
-          " INTO and UP TO ahead of WHERE: the 702 downport moves INTO in front of
-          " WHERE but leaves a trailing UP TO behind, which no release parses
-          SELECT * FROM (lv_tab) INTO TABLE @<tab> UP TO @max_rows ROWS WHERE (lv_where).
+          SELECT * FROM (lv_tab) WHERE (lv_where) INTO TABLE @<tab> UP TO @max_rows ROWS.
         ELSE.
           SELECT * FROM (lv_tab) WHERE (lv_where) INTO TABLE @<tab>.
         ENDIF.
@@ -22792,51 +22772,6 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   ENDMETHOD.
 
-  METHOD bapi_set_material.
-
-    DATA(lv_field) = to_upper( iv_field ).
-    DATA(lr_value) = bapi_assign_component( iv_names = |{ lv_field }_LONG { lv_field }|
-                                            is_data  = cs_data ).
-    IF lr_value IS BOUND.
-      FIELD-SYMBOLS <lv_value> TYPE any.
-      ASSIGN lr_value->* TO <lv_value>.
-      <lv_value> = iv_matnr.
-    ENDIF.
-
-  ENDMETHOD.
-
-  METHOD bapi_refresh_buffers.
-
-    DATA lv_fm TYPE c LENGTH 30.
-
-    DATA(lv_area) = to_upper( iv_area ).
-    DATA(lt_fm) = VALUE string_table( ).
-
-    IF lv_area = `HU` OR lv_area = `DELIVERY` OR lv_area = `ALL`.
-      INSERT `HU_PACKING_REFRESH` INTO TABLE lt_fm.
-    ENDIF.
-    IF lv_area = `DELIVERY` OR lv_area = `ALL`.
-      INSERT `LE_DELIVERY_REFRESH_BUFFER` INTO TABLE lt_fm.
-    ENDIF.
-    IF lv_area = `SERIAL` OR lv_area = `DELIVERY` OR lv_area = `ALL`.
-      INSERT `SERIAL_INTTAB_REFRESH` INTO TABLE lt_fm.
-    ENDIF.
-
-    " called by name, so the class compiles where the modules do not exist;
-    " a buffer that cannot be reset here is no error of the caller
-    LOOP AT lt_fm INTO DATA(lv_name).
-      lv_fm = lv_name.
-      TRY.
-          CALL FUNCTION lv_fm
-            EXCEPTIONS
-              error_message = 1
-              OTHERS        = 1.
-        CATCH cx_root ##NO_HANDLER.
-      ENDTRY.
-    ENDLOOP.
-
-  ENDMETHOD.
-
   METHOD conv_alpha_in.
 
     rv_result = condense( CONV string( iv_value ) ).
@@ -23277,11 +23212,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
     " the name of an IF_ABAP_BEHV=>T_FAIL_CAUSE value to its base value;
     " -1 for a name this release does not know, which the text keeps
-    " (the upper-case name in a variable first: the downport turns the
-    " SWITCH into a CASE, whose operand takes no built-in function on 7.02)
-    DATA lv_name TYPE string.
-    lv_name = to_upper( name ).
-    result = SWITCH i( lv_name
+    result = SWITCH i( to_upper( name )
       WHEN `UNSPECIFIC`      THEN 0
       WHEN `UNAUTHORIZED`    THEN 401
       WHEN `NOT_FOUND`       THEN 404

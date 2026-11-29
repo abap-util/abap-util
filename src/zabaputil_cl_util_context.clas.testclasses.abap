@@ -7309,9 +7309,6 @@ CLASS ltcl_bapi_ops DEFINITION FINAL
     METHODS msg_add_bapiret2_empty  FOR TESTING.
     METHODS msg_add_table_prott     FOR TESTING.
     METHODS msg_add_table_mesg      FOR TESTING.
-    METHODS set_material_short      FOR TESTING.
-    METHODS set_material_long       FOR TESTING.
-    METHODS set_material_none       FOR TESTING.
     METHODS alpha_in                FOR TESTING.
 
 ENDCLASS.
@@ -7513,53 +7510,6 @@ CLASS ltcl_bapi_ops IMPLEMENTATION.
                                         act = lt_ret[ 1 ]-number ).
     cl_abap_unit_assert=>assert_equals( exp = `a warning`
                                         act = lt_ret[ 1 ]-message ).
-
-  ENDMETHOD.
-
-  METHOD set_material_short.
-
-    TYPES:
-      BEGIN OF ty_s_item,
-        material TYPE c LENGTH 18,
-        plant    TYPE c LENGTH 4,
-      END OF ty_s_item.
-    DATA ls_item TYPE ty_s_item.
-
-    zabaputil_cl_util_context=>bapi_set_material( EXPORTING iv_matnr = `MAT-1`
-                                                  CHANGING  cs_data  = ls_item ).
-    cl_abap_unit_assert=>assert_equals( exp = `MAT-1`
-                                        act = ls_item-material ).
-
-  ENDMETHOD.
-
-  METHOD set_material_long.
-
-    TYPES:
-      BEGIN OF ty_s_item,
-        material      TYPE c LENGTH 18,
-        material_long TYPE c LENGTH 40,
-      END OF ty_s_item.
-    DATA ls_item TYPE ty_s_item.
-
-    zabaputil_cl_util_context=>bapi_set_material( EXPORTING iv_matnr = `A-MATERIAL-NUMBER-LONGER-THAN-18`
-                                                  CHANGING  cs_data  = ls_item ).
-    cl_abap_unit_assert=>assert_equals( exp = `A-MATERIAL-NUMBER-LONGER-THAN-18`
-                                        act = ls_item-material_long ).
-    cl_abap_unit_assert=>assert_initial( ls_item-material ).
-
-  ENDMETHOD.
-
-  METHOD set_material_none.
-
-    TYPES:
-      BEGIN OF ty_s_item,
-        plant TYPE c LENGTH 4,
-      END OF ty_s_item.
-    DATA ls_item TYPE ty_s_item.
-
-    zabaputil_cl_util_context=>bapi_set_material( EXPORTING iv_matnr = `MAT-1`
-                                                  CHANGING  cs_data  = ls_item ).
-    cl_abap_unit_assert=>assert_initial( ls_item ).
 
   ENDMETHOD.
 
