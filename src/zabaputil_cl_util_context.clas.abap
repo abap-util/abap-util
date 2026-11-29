@@ -3220,6 +3220,32 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_s_numrange.
 
+    TYPES:
+      BEGIN OF ty_s_numrange_interval,
+        object      TYPE string,
+        subobject   TYPE string,
+        "! the interval (NR_RANGE_NR)
+        interval    TYPE string,
+        toyear      TYPE string,
+        from_number TYPE string,
+        to_number   TYPE string,
+        "! the last number given
+        current     TYPE string,
+        "! numbers are given by the caller, not by the interval
+        external    TYPE abap_bool,
+      END OF ty_s_numrange_interval.
+    TYPES ty_t_numrange_interval TYPE STANDARD TABLE OF ty_s_numrange_interval WITH EMPTY KEY.
+
+    "! The intervals of number range objects with their current numbers
+    "! (NRIV) - what SNRO / SNUM show. t_object selects the objects as a
+    "! select-option. max_rows 0 reads all. Not on ABAP Cloud.
+    CLASS-METHODS numrange_get_intervals
+      IMPORTING
+        t_object      TYPE ty_t_range OPTIONAL
+        max_rows      TYPE i DEFAULT 500
+      RETURNING
+        VALUE(result) TYPE ty_t_numrange_interval.
+
     CLASS-METHODS changdoc_read
       IMPORTING
         objectclass   TYPE clike
@@ -3990,6 +4016,37 @@ CLASS zabaputil_cl_util_context DEFINITION
         jobcount      TYPE clike
       RETURNING
         VALUE(result) TYPE string.
+
+    TYPES:
+      BEGIN OF ty_s_job_info,
+        jobname    TYPE string,
+        jobcount   TYPE string,
+        "! P scheduled, S released, Y ready, R active, F finished, A cancelled, Z put active
+        status     TYPE string,
+        "! the user who scheduled the job
+        user       TYPE string,
+        start_date TYPE d,
+        start_time TYPE t,
+        end_date   TYPE d,
+        end_time   TYPE t,
+      END OF ty_s_job_info.
+    TYPES ty_t_job_info TYPE STANDARD TABLE OF ty_s_job_info WITH EMPTY KEY.
+
+    "! Background jobs (TBTCO), newest first - the list SM37 shows. The
+    "! ranges select by job name, user and status as select-options do;
+    "! date_from / date_to limit the start date (a job not started yet by
+    "! the date it was scheduled for). max_rows 0 reads all. Not on ABAP
+    "! Cloud (application jobs).
+    CLASS-METHODS job_search
+      IMPORTING
+        t_name        TYPE ty_t_range OPTIONAL
+        t_user        TYPE ty_t_range OPTIONAL
+        t_status      TYPE ty_t_range OPTIONAL
+        date_from     TYPE d OPTIONAL
+        date_to       TYPE d OPTIONAL
+        max_rows      TYPE i DEFAULT 500
+      RETURNING
+        VALUE(result) TYPE ty_t_job_info.
 
     TYPES:
       BEGIN OF ty_s_client,
@@ -16282,6 +16339,21 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     CLEAR result.
     CLEAR message.
     lv_function = c_trim_upper( val ).
+    " the name without a namespace in front (/ABC/ENQUEUE_EZOBJ): ENQUEUE_
+    " or DEQUEUE_ is read from there, the lock object keeps the namespace
+    DATA(lv_namespace) = ``.
+    DATA(lv_base) = lv_function.
+    IF strlen( lv_function ) > 1 AND lv_function(1) = `/`.
+      DATA(lv_ns_end) = find( val = lv_function
+                              sub = `/`
+                              off = 1 ).
+      IF lv_ns_end > 1.
+        lv_namespace = substring( val = lv_function
+                                  len = lv_ns_end + 1 ).
+        lv_base = substring( val = lv_function
+                             off = lv_ns_end + 1 ).
+      ENDIF.
+    ENDIF.
 
     IF check_abap_cloud( ) = abap_true.
       " the function modules are not released - the lock object API is.
@@ -16306,8 +16378,8 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
       FIELD-SYMBOLS <owner> TYPE any.
       CLEAR gv_lock_owner.
       TRY.
-          DATA(lv_lock_object) = substring( val = lv_function
-                                            off = 8 ).
+          DATA(lv_lock_object) = lv_namespace && substring( val = lv_base
+                                                            off = 8 ).
           LOOP AT t_param INTO ls_lock_param.
             DATA(lv_pname) = c_trim_upper( ls_lock_param-name ).
             CREATE DATA lr_value TYPE string.
@@ -16328,12 +16400,12 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
                               value = lr_value ) INTO TABLE lt_cloud_param.
             ENDIF.
           ENDLOOP.
-          IF lt_table_mode IS NOT INITIAL AND lv_function CP `ENQUEUE_*`.
+          IF lt_table_mode IS NOT INITIAL AND lv_base CP `ENQUEUE_*`.
             INSERT VALUE #( name  = `IT_TABLE_MODE`
                             kind  = cl_abap_objectdescr=>exporting
                             value = REF #( lt_table_mode ) ) INTO TABLE lt_extra.
           ENDIF.
-          IF lv_function CP `DEQUEUE_*`.
+          IF lv_base CP `DEQUEUE_*`.
             " _WAIT is a parameter of the enqueue only
             DELETE lt_extra WHERE name = `_WAIT`.
           ENDIF.
@@ -16341,7 +16413,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
                                         name       = `GET_INSTANCE`
                                         arg        = lv_lock_object ).
           dyn_call( obj      = lo_lock
-                    name     = COND #( WHEN lv_function CP `DEQUEUE_*` THEN `DEQUEUE` ELSE `ENQUEUE` )
+                    name     = COND #( WHEN lv_base CP `DEQUEUE_*` THEN `DEQUEUE` ELSE `ENQUEUE` )
                     arg      = lt_cloud_param
                     arg_name = `IT_PARAMETER`
                     t_param  = lt_extra ).
@@ -16400,7 +16472,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
         " every generated ENQUEUE_ module has FOREIGN_LOCK - the one
         " failure that means "someone else holds it"
-        IF lv_function CP `ENQUEUE_*`.
+        IF lv_base CP `ENQUEUE_*`.
           ls_exception-name  = `FOREIGN_LOCK`.
           ls_exception-value = 1.
           INSERT ls_exception INTO TABLE lt_exception.
@@ -23212,7 +23284,10 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
     " the name of an IF_ABAP_BEHV=>T_FAIL_CAUSE value to its base value;
     " -1 for a name this release does not know, which the text keeps
-    result = SWITCH i( to_upper( name )
+    " the name in a variable: a SWITCH on to_upper( ) becomes a CASE on it
+    " in the 7.02 downport, which 7.02 does not take
+    DATA(lv_cause) = to_upper( name ).
+    result = SWITCH i( lv_cause
       WHEN `UNSPECIFIC`      THEN 0
       WHEN `UNAUTHORIZED`    THEN 401
       WHEN `NOT_FOUND`       THEN 404
@@ -23954,6 +24029,139 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
         EXPORTING
           val = |job_event_raise: { lv_eventid } could not be raised (sy-subrc { lv_subrc })|.
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD job_search.
+
+    TYPES:
+      BEGIN OF ty_s_tbtco,
+        jobname   TYPE c LENGTH 32,
+        jobcount  TYPE c LENGTH 8,
+        status    TYPE c LENGTH 1,
+        sdluname  TYPE c LENGTH 12,
+        sdlstrtdt TYPE d,
+        sdlstrttm TYPE t,
+        strtdate  TYPE d,
+        strttime  TYPE t,
+        enddate   TYPE d,
+        endtime   TYPE t,
+      END OF ty_s_tbtco.
+    DATA lt_tbtco  TYPE STANDARD TABLE OF ty_s_tbtco WITH EMPTY KEY.
+    DATA lt_filter TYPE ty_t_filter_multi.
+
+    x_raise_on_cloud( `job_search` ).
+
+    INSERT VALUE #( name    = `JOBNAME`
+                    t_range = t_name ) INTO TABLE lt_filter.
+    INSERT VALUE #( name    = `SDLUNAME`
+                    t_range = t_user ) INTO TABLE lt_filter.
+    INSERT VALUE #( name    = `STATUS`
+                    t_range = t_status ) INTO TABLE lt_filter.
+    DATA(lv_where) = filter_get_sql_where( lt_filter ).
+    " the date a job started, or for one not started the date it is due -
+    " compared on the scheduled date, which every job has
+    IF date_from IS NOT INITIAL.
+      DATA(lv_from) = |SDLSTRTDT >= { filter_sql_quote( CONV string( date_from ) ) }|.
+      lv_where = COND #( WHEN lv_where IS INITIAL THEN lv_from ELSE |( { lv_where } ) AND { lv_from }| ).
+    ENDIF.
+    IF date_to IS NOT INITIAL.
+      DATA(lv_to) = |SDLSTRTDT <= { filter_sql_quote( CONV string( date_to ) ) }|.
+      lv_where = COND #( WHEN lv_where IS INITIAL THEN lv_to ELSE |( { lv_where } ) AND { lv_to }| ).
+    ENDIF.
+
+    TRY.
+        DATA(lv_tab) = `TBTCO`.
+        IF max_rows > 0.
+          SELECT jobname, jobcount, status, sdluname, sdlstrtdt, sdlstrttm, strtdate, strttime, enddate, endtime
+            FROM (lv_tab)
+            WHERE (lv_where)
+            ORDER BY sdlstrtdt DESCENDING, sdlstrttm DESCENDING, jobname, jobcount
+            INTO CORRESPONDING FIELDS OF TABLE @lt_tbtco
+            UP TO @max_rows ROWS.
+        ELSE.
+          SELECT jobname, jobcount, status, sdluname, sdlstrtdt, sdlstrttm, strtdate, strttime, enddate, endtime
+            FROM (lv_tab)
+            WHERE (lv_where)
+            ORDER BY sdlstrtdt DESCENDING, sdlstrttm DESCENDING, jobname, jobcount
+            INTO CORRESPONDING FIELDS OF TABLE @lt_tbtco.
+        ENDIF.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    LOOP AT lt_tbtco INTO DATA(ls_tbtco).
+      " a job that has not started shows the time it is due
+      INSERT VALUE #( jobname    = c_trim( CONV string( ls_tbtco-jobname ) )
+                      jobcount   = c_trim( CONV string( ls_tbtco-jobcount ) )
+                      status     = ls_tbtco-status
+                      user       = c_trim( CONV string( ls_tbtco-sdluname ) )
+                      start_date = COND #( WHEN ls_tbtco-strtdate IS NOT INITIAL THEN ls_tbtco-strtdate
+                                           ELSE ls_tbtco-sdlstrtdt )
+                      start_time = COND #( WHEN ls_tbtco-strtdate IS NOT INITIAL THEN ls_tbtco-strttime
+                                           ELSE ls_tbtco-sdlstrttm )
+                      end_date   = ls_tbtco-enddate
+                      end_time   = ls_tbtco-endtime ) INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD numrange_get_intervals.
+
+    TYPES:
+      BEGIN OF ty_s_nriv,
+        object     TYPE c LENGTH 10,
+        subobject  TYPE c LENGTH 6,
+        nrrangenr  TYPE c LENGTH 2,
+        toyear     TYPE n LENGTH 4,
+        fromnumber TYPE c LENGTH 20,
+        tonumber   TYPE c LENGTH 20,
+        nrlevel    TYPE c LENGTH 20,
+        externind  TYPE c LENGTH 1,
+      END OF ty_s_nriv.
+    DATA lt_nriv   TYPE STANDARD TABLE OF ty_s_nriv WITH EMPTY KEY.
+    DATA lt_filter TYPE ty_t_filter_multi.
+
+    x_raise_on_cloud( `numrange_get_intervals` ).
+
+    INSERT VALUE #( name    = `OBJECT`
+                    t_range = t_object ) INTO TABLE lt_filter.
+    DATA(lv_where) = filter_get_sql_where( lt_filter ).
+
+    TRY.
+        DATA(lv_tab) = `NRIV`.
+        IF max_rows > 0.
+          SELECT object, subobject, nrrangenr, toyear, fromnumber, tonumber, nrlevel, externind
+            FROM (lv_tab)
+            WHERE (lv_where)
+            ORDER BY object, subobject, nrrangenr, toyear
+            INTO CORRESPONDING FIELDS OF TABLE @lt_nriv
+            UP TO @max_rows ROWS.
+        ELSE.
+          SELECT object, subobject, nrrangenr, toyear, fromnumber, tonumber, nrlevel, externind
+            FROM (lv_tab)
+            WHERE (lv_where)
+            ORDER BY object, subobject, nrrangenr, toyear
+            INTO CORRESPONDING FIELDS OF TABLE @lt_nriv.
+        ENDIF.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    LOOP AT lt_nriv INTO DATA(ls_nriv).
+      INSERT VALUE #( object      = c_trim( CONV string( ls_nriv-object ) )
+                      subobject   = c_trim( CONV string( ls_nriv-subobject ) )
+                      interval    = c_trim( CONV string( ls_nriv-nrrangenr ) )
+                      toyear      = COND #( WHEN ls_nriv-toyear IS NOT INITIAL THEN CONV string( ls_nriv-toyear ) )
+                      from_number = c_trim( CONV string( ls_nriv-fromnumber ) )
+                      to_number   = c_trim( CONV string( ls_nriv-tonumber ) )
+                      current     = c_trim( CONV string( ls_nriv-nrlevel ) )
+                      external    = xsdbool( ls_nriv-externind IS NOT INITIAL ) ) INTO TABLE result.
+    ENDLOOP.
 
   ENDMETHOD.
 
