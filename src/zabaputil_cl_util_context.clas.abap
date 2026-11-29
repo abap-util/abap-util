@@ -501,15 +501,21 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO data.
 
+    "! separator: the character between the cells, `;` as before the
+    "! parameter existed (`,` or a tab for files of other locales)
     CLASS-METHODS itab_get_itab_by_csv
       IMPORTING
         val           TYPE string
+        separator     TYPE string DEFAULT `;`
       RETURNING
         VALUE(result) TYPE REF TO data.
 
+    "! separator as in itab_get_itab_by_csv. A table of elementary lines
+    "! (string_table) is one column TABLE_LINE
     CLASS-METHODS itab_get_csv_by_itab
       IMPORTING
         val           TYPE any
+        separator     TYPE string DEFAULT `;`
       RETURNING
         VALUE(result) TYPE string.
 
@@ -2150,9 +2156,27 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_stack.
 
+    "! The id of the tenant (ABAP Cloud) - empty on a system without
+    "! tenants
     CLASS-METHODS context_get_tenant
       RETURNING
         VALUE(result) TYPE string.
+
+    TYPES:
+      BEGIN OF ty_s_tenant,
+        id                TYPE string,
+        guid              TYPE string,
+        subaccount_id     TYPE string,
+        global_account_id TYPE string,
+        ui_url            TYPE string,
+      END OF ty_s_tenant.
+
+    "! The tenant of the system (ABAP Cloud): id, GUID (36 characters),
+    "! subaccount and global account and the URL of its launchpad - empty
+    "! on a system without tenants
+    CLASS-METHODS context_get_tenant_info
+      RETURNING
+        VALUE(result) TYPE ty_s_tenant.
 
     CLASS-METHODS context_get_sy
       RETURNING
@@ -3318,6 +3342,7 @@ CLASS zabaputil_cl_util_context DEFINITION
         timezone       TYPE string,
         date_format    TYPE string,
         decimal_format TYPE string,
+        alias          TYPE string,
       END OF ty_s_user_info.
 
     CLASS-METHODS c_escape_html
@@ -4281,6 +4306,12 @@ CLASS zabaputil_cl_util_context DEFINITION
         parameter  TYPE string,
         typename   TYPE string,
         optional   TYPE abap_bool,
+        " a built-in type without a DDIC name: its ABAP type id, internal
+        " length in bytes and decimals (RFC_FUNINT-EXID, -INTLENGTH,
+        " -DECIMALS)
+        exid       TYPE string,
+        intlength  TYPE i,
+        decimals   TYPE i,
       END OF ty_s_fm_param.
     TYPES ty_t_fm_param TYPE STANDARD TABLE OF ty_s_fm_param WITH EMPTY KEY.
 
@@ -4601,6 +4632,27 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO data.
 
+    " a method of CL_ABAP_CONTEXT_INFO without parameters, or for the user
+    " uname in its one importing parameter - raises where it has none
+    CLASS-METHODS context_info_call
+      IMPORTING
+        method        TYPE clike
+        uname         TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
+
+    TYPES:
+      BEGIN OF ty_s_user_format,
+        date_format    TYPE string,
+        decimal_format TYPE string,
+      END OF ty_s_user_format.
+
+    " the current user's date and decimal format (USR01-DATFM, -DCPFM keys)
+    " from what DATE = USER and NUMBER = USER write
+    CLASS-METHODS user_format_derive
+      RETURNING
+        VALUE(result) TYPE ty_s_user_format.
+
     " dyn_call for a member that is an object: the object
     CLASS-METHODS dyn_call_obj
       IMPORTING
@@ -4703,8 +4755,10 @@ CLASS zabaputil_cl_util_context DEFINITION
         with_commit TYPE abap_bool.
 
     " the first of the comma-separated attributes or methods (without a
-    " parameter) obj has, as text - initial when it has none of them
-    CLASS-METHODS bal_cloud_attr
+    " parameter) obj has, as text - initial when it has none of them. The
+    " getters of the released APIs differ by release: an attribute in one,
+    " a GET_ method in another
+    CLASS-METHODS dyn_text
       IMPORTING
         obj           TYPE REF TO object
         names         TYPE clike
@@ -5676,8 +5730,28 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     " the component per column, empty for a column without text
     DATA lt_names TYPE string_table.
 
+    IF cl_abap_typedescr=>describe_by_data( val )->kind <> cl_abap_typedescr=>kind_table.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = `ITAB_GET_CSV_BY_ITAB: val is no table`.
+    ENDIF.
     ASSIGN val TO <tab>.
     DATA(tab) = CAST cl_abap_tabledescr( cl_abap_typedescr=>describe_by_data( <tab> ) ).
+
+    " a table of elementary lines (string_table) has no components: one
+    " column TABLE_LINE, as conv_get_xlsx_by_itab writes it - the cast to a
+    " structure descriptor was a runtime error
+    IF tab->get_table_line_type( )->kind = cl_abap_typedescr=>kind_elem.
+      INSERT csv_escape_cell( val       = `TABLE_LINE`
+                              separator = separator ) INTO TABLE lt_lines.
+      LOOP AT <tab> ASSIGNING <row>.
+        INSERT csv_escape_cell( val       = |{ <row> }|
+                                separator = separator ) INTO TABLE lt_lines.
+      ENDLOOP.
+      result = concat_lines_of( table = lt_lines
+                                sep   = cv_char_util_cr_lf ).
+      RETURN.
+    ENDIF.
 
     DATA(struc) = CAST cl_abap_structdescr( tab->get_table_line_type( ) ).
 
@@ -5690,12 +5764,13 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     " reference has no text - in a string template it is a runtime error,
     " so its cell stays empty
     LOOP AT struc->get_included_view( ) REFERENCE INTO DATA(lr_comp).
-      INSERT csv_escape_cell( lr_comp->name ) INTO TABLE lt_cells.
+      INSERT csv_escape_cell( val       = lr_comp->name
+                              separator = separator ) INTO TABLE lt_cells.
       INSERT COND string( WHEN lr_comp->type->kind = cl_abap_typedescr=>kind_elem
                           THEN lr_comp->name ) INTO TABLE lt_names.
     ENDLOOP.
     INSERT concat_lines_of( table = lt_cells
-                            sep   = `;` ) INTO TABLE lt_lines.
+                            sep   = separator ) INTO TABLE lt_lines.
 
     LOOP AT <tab> ASSIGNING <row>.
 
@@ -5708,10 +5783,11 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
         ASSIGN COMPONENT lr_name->* OF STRUCTURE <row> TO <field>.
         " the value as it is - a separator, a quote or a line break inside
         " it is quoted, not replaced
-        INSERT csv_escape_cell( |{ <field> }| ) INTO TABLE lt_cells.
+        INSERT csv_escape_cell( val       = |{ <field> }|
+                                separator = separator ) INTO TABLE lt_cells.
       ENDLOOP.
       INSERT concat_lines_of( table = lt_cells
-                              sep   = `;` ) INTO TABLE lt_lines.
+                              sep   = separator ) INTO TABLE lt_lines.
     ENDLOOP.
 
     result = concat_lines_of( table = lt_lines
@@ -5725,7 +5801,8 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     DATA lt_names TYPE string_table.
     FIELD-SYMBOLS <field> TYPE any.
 
-    DATA(lt_rows) = csv_split_rows( csv_strip_bom( val ) ).
+    DATA(lt_rows) = csv_split_rows( val       = csv_strip_bom( val )
+                                    separator = separator ).
     " no row, no header to build a table from
     IF lt_rows IS INITIAL.
       RETURN.
@@ -10411,14 +10488,69 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   METHOD context_get_tenant.
 
-    "DATA(tenant_info) = xco_cp=>current->tenant( ).
-    "DATA(account_id) = tenant_info->get_global_account_id( ).
+    result = context_get_tenant_info( )-id.
 
-    " not implemented: the result was silently empty, which reads like
-    " a success - the XCO calls above are the template
-    RAISE EXCEPTION TYPE zabaputil_cx_util_error
-      EXPORTING
-        val = `CONTEXT_GET_TENANT is not implemented`.
+  ENDMETHOD.
+
+  METHOD context_get_tenant_info.
+
+    " XCO_CP=>CURRENT->TENANT( ) - unbound on a system without tenants
+    " (on-premise), the result is empty there
+    IF check_abap_cloud( ) = abap_false.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        DATA(lo_tenant) = dyn_call_obj( obj  = dyn_static( `XCO_CP=>CURRENT` )
+                                        name = `TENANT` ).
+      CATCH cx_root.
+        RETURN.
+    ENDTRY.
+    IF lo_tenant IS NOT BOUND.
+      RETURN.
+    ENDIF.
+
+    result-id = dyn_text( obj   = lo_tenant
+                          names = `GET_ID` ).
+    TRY.
+        result-subaccount_id = dyn_text( obj   = dyn_call_obj( obj  = lo_tenant
+                                                               name = `GET_SUBACCOUNT_ID` )
+                                         names = `AS_STRING` ).
+      CATCH cx_root ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        result-global_account_id = dyn_text( obj   = dyn_call_obj( obj  = lo_tenant
+                                                                   name = `GET_GLOBAL_ACCOUNT_ID` )
+                                             names = `AS_STRING` ).
+      CATCH cx_root ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        DATA(lo_c36) = dyn_call_obj( obj  = dyn_static( `XCO_CP_UUID=>FORMAT` )
+                                     name = `C36` ).
+        DATA(lo_guid) = dyn_call_obj( obj  = dyn_call_obj( obj  = lo_tenant
+                                                           name = `GET_GUID` )
+                                      name = `AS`
+                                      arg  = lo_c36 ).
+        result-guid = dyn_text( obj   = lo_guid
+                                names = `VALUE` ).
+      CATCH cx_root ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        DATA(lo_ui) = dyn_call_obj( obj  = dyn_static( `XCO_CP_TENANT=>URL_TYPE` )
+                                    name = `UI` ).
+        DATA(lo_url) = dyn_call_obj( obj  = lo_tenant
+                                     name = `GET_URL`
+                                     arg  = lo_ui ).
+        IF lo_url IS BOUND.
+          DATA(lv_port) = dyn_text( obj   = lo_url
+                                    names = `GET_PORT` ).
+          result-ui_url = |{ dyn_text( obj   = lo_url
+                                       names = `GET_PROTOCOL` ) }://{ dyn_text( obj   = lo_url
+                                                                                names = `GET_HOST` ) }|
+                       && COND string( WHEN lv_port IS NOT INITIAL AND lv_port <> `0` THEN |:{ lv_port }| ).
+        ENDIF.
+      CATCH cx_root ##NO_HANDLER.
+    ENDTRY.
 
   ENDMETHOD.
 
@@ -10441,58 +10573,82 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
       FIELD-SYMBOLS <format> TYPE any.
       FIELD-SYMBOLS <format2> TYPE any.
 
-      "1 format source
-      DATA(lv_assign) = `XCO_CP_CALL_STACK=>LINE_NUMBER_FLAVOR->SOURCE`.
-      ASSIGN (lv_assign) TO <format>.
+      TRY.
+          "1 format source
+          DATA(lv_assign) = `XCO_CP_CALL_STACK=>LINE_NUMBER_FLAVOR->SOURCE`.
+          ASSIGN (lv_assign) TO <format>.
+          IF sy-subrc <> 0.
+            RAISE EXCEPTION TYPE zabaputil_cx_util_error
+              EXPORTING
+                val = |{ lv_assign } is not available|.
+          ENDIF.
 
-      lv_assign = `XCO_CP_CALL_STACK=>FORMAT`.
-      ASSIGN (lv_assign) TO <format2>.
-      format_obj2 = <format2>.
+          lv_assign = `XCO_CP_CALL_STACK=>FORMAT`.
+          ASSIGN (lv_assign) TO <format2>.
+          IF sy-subrc <> 0.
+            RAISE EXCEPTION TYPE zabaputil_cx_util_error
+              EXPORTING
+                val = |{ lv_assign } is not available|.
+          ENDIF.
+          format_obj2 = <format2>.
 
-      CALL METHOD format_obj2->(`IF_XCO_CP_CS_FORMAT_FACTORY~ADT`)
-        RECEIVING
-          ro_adt = format_obj3.
+          CALL METHOD format_obj2->(`IF_XCO_CP_CS_FORMAT_FACTORY~ADT`)
+            RECEIVING
+              ro_adt = format_obj3.
 
-      CALL METHOD format_obj3->(`WITH_LINE_NUMBER_FLAVOR`)
-        EXPORTING
-          io_line_number_flavor = <format>
-        RECEIVING
-          ro_me                 = format_source.
+          " an interface method - by its bare name only where the class has an
+          " alias for it
+          format_source = dyn_call_obj( obj  = format_obj3
+                                        name = `WITH_LINE_NUMBER_FLAVOR`
+                                        arg  = <format> ).
 
-      lv_xco_cp = `XCO_CP`.
-      ASSIGN (lv_xco_cp)=>(`CURRENT`) TO <current>.
-      current_obj = <current>.
+          lv_xco_cp = `XCO_CP`.
+          ASSIGN (lv_xco_cp)=>(`CURRENT`) TO <current>.
+          current_obj = <current>.
 
-      ASSIGN current_obj->(`IF_XCO_CP_STD_CURRENT~CALL_STACK`) TO <call_stack>.
-      stack = <call_stack>.
+          ASSIGN current_obj->(`IF_XCO_CP_STD_CURRENT~CALL_STACK`) TO <call_stack>.
+          stack = <call_stack>.
 
-      CALL METHOD stack->(`IF_XCO_CP_STD_CUR_API_CLL_STCK~FULL`)
-        RECEIVING
-          ro_full = full_stack.
+          CALL METHOD stack->(`IF_XCO_CP_STD_CUR_API_CLL_STCK~FULL`)
+            RECEIVING
+              ro_full = full_stack.
 
-      DATA r TYPE REF TO data.
-      CREATE DATA r TYPE REF TO (`IF_XCO_CS_FORMAT`).
-      ASSIGN r->* TO <any>.
-      <any> ?= format_source.
+          DATA r TYPE REF TO data.
+          CREATE DATA r TYPE REF TO (`IF_XCO_CS_FORMAT`).
+          ASSIGN r->* TO <any>.
+          <any> ?= format_source.
 
-      CALL METHOD full_stack->(`IF_XCO_CP_CALL_STACK~AS_TEXT`)
-        EXPORTING
-          io_format = <any>
-        RECEIVING
-          ro_text   = text_obj.
+          CALL METHOD full_stack->(`IF_XCO_CP_CALL_STACK~AS_TEXT`)
+            EXPORTING
+              io_format = <any>
+            RECEIVING
+              ro_text   = text_obj.
 
-      CALL METHOD text_obj->(`IF_XCO_TEXT~GET_LINES`)
-        RECEIVING
-          ro_lines = ro_lines.
+          CALL METHOD text_obj->(`IF_XCO_TEXT~GET_LINES`)
+            RECEIVING
+              ro_lines = ro_lines.
 
-      FIELD-SYMBOLS <lt_lines> TYPE string_table.
-      ASSIGN ro_lines->(`IF_XCO_STRINGS~VALUE`) TO <lt_lines>.
+          FIELD-SYMBOLS <lt_lines> TYPE string_table.
+          ASSIGN ro_lines->(`IF_XCO_STRINGS~VALUE`) TO <lt_lines>.
 
-      LOOP AT <lt_lines> INTO DATA(text).
-        DATA(ls_stack) = VALUE ty_s_stack( ).
-        SPLIT text AT ` ` INTO ls_stack-class ls_stack-include ls_stack-method.
-        INSERT ls_stack INTO TABLE result.
-      ENDLOOP.
+          IF <lt_lines> IS NOT ASSIGNED.
+            RAISE EXCEPTION TYPE zabaputil_cx_util_error
+              EXPORTING
+                val = `XCO call stack: no lines`.
+          ENDIF.
+          LOOP AT <lt_lines> INTO DATA(text).
+            DATA(ls_stack) = VALUE ty_s_stack( ).
+            SPLIT text AT ` ` INTO ls_stack-class ls_stack-include ls_stack-method.
+            INSERT ls_stack INTO TABLE result.
+          ENDLOOP.
+
+        CATCH zabaputil_cx_util_error INTO DATA(lx_cloud).
+          RAISE EXCEPTION lx_cloud.
+        CATCH cx_root INTO DATA(lx_cloud_root).
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = lx_cloud_root.
+      ENDTRY.
 
       DELETE result INDEX 1.
 
@@ -12206,19 +12362,19 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
                                             header_only = abap_true ).
           LOOP AT lt_logs_s INTO DATA(lo_log_s).
             DATA(ls_hdr_c) = VALUE ty_s_bal_header( ).
-            ls_hdr_c-log_handle = bal_cloud_attr( obj   = lo_log_s
+            ls_hdr_c-log_handle = dyn_text( obj   = lo_log_s
                                                   names = `GET_HANDLE` ).
             DATA(lo_header_s) = dyn_call_obj( obj  = lo_log_s
                                               name = `GET_HEADER` ).
-            ls_hdr_c-object = bal_cloud_attr( obj   = lo_header_s
+            ls_hdr_c-object = dyn_text( obj   = lo_header_s
                                               names = `OBJECT,GET_OBJECT` ).
-            ls_hdr_c-subobject = bal_cloud_attr( obj   = lo_header_s
+            ls_hdr_c-subobject = dyn_text( obj   = lo_header_s
                                                  names = `SUBOBJECT,GET_SUBOBJECT` ).
-            ls_hdr_c-external_id = bal_cloud_attr( obj   = lo_header_s
+            ls_hdr_c-external_id = dyn_text( obj   = lo_header_s
                                                    names = `EXTERNAL_ID,GET_EXTERNAL_ID` ).
-            ls_hdr_c-user = bal_cloud_attr( obj   = lo_header_s
+            ls_hdr_c-user = dyn_text( obj   = lo_header_s
                                             names = `CREATE_USER,USER_NAME,USER_ID,GET_CREATE_USER` ).
-            DATA(lv_stamp_s) = bal_cloud_stamp( bal_cloud_attr( obj   = lo_header_s
+            DATA(lv_stamp_s) = bal_cloud_stamp( dyn_text( obj   = lo_header_s
                                                                 names = `CREATE_TIMESTAMP,TIMESTAMP,GET_CREATE_TIMESTAMP` ) ).
             IF lv_stamp_s IS NOT INITIAL.
               CONVERT TIME STAMP lv_stamp_s TIME ZONE `UTC`
@@ -12429,23 +12585,23 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
               " the getters are attributes of the released interfaces -
               " a method of the same purpose is the fallback
               DATA(ls_msg) = VALUE ty_s_msg(
-                  text = bal_cloud_attr( obj   = lo_item
+                  text = dyn_text( obj   = lo_item
                                          names = `GET_MESSAGE_TEXT` )
-                  type = bal_cloud_attr( obj   = lo_item
+                  type = dyn_text( obj   = lo_item
                                          names = `SEVERITY,GET_SEVERITY` )
-                  id   = bal_cloud_attr( obj   = lo_item
+                  id   = dyn_text( obj   = lo_item
                                          names = `ID,MESSAGE_ID,GET_MESSAGE_ID` )
-                  no   = bal_cloud_attr( obj   = lo_item
+                  no   = dyn_text( obj   = lo_item
                                          names = `NUMBER,MESSAGE_NUMBER,GET_MESSAGE_NUMBER` )
-                  v1   = bal_cloud_attr( obj   = lo_item
+                  v1   = dyn_text( obj   = lo_item
                                          names = `VARIABLE_1,GET_MESSAGE_VARIABLE_1` )
-                  v2   = bal_cloud_attr( obj   = lo_item
+                  v2   = dyn_text( obj   = lo_item
                                          names = `VARIABLE_2,GET_MESSAGE_VARIABLE_2` )
-                  v3   = bal_cloud_attr( obj   = lo_item
+                  v3   = dyn_text( obj   = lo_item
                                          names = `VARIABLE_3,GET_MESSAGE_VARIABLE_3` )
-                  v4   = bal_cloud_attr( obj   = lo_item
+                  v4   = dyn_text( obj   = lo_item
                                          names = `VARIABLE_4,GET_MESSAGE_VARIABLE_4` )
-                  timestampl = bal_cloud_stamp( bal_cloud_attr( obj   = lo_item
+                  timestampl = bal_cloud_stamp( dyn_text( obj   = lo_item
                                                                 names = `TIMESTAMP,GET_TIMESTAMP` ) ) ).
               IF ls_msg-no CO `0123456789` AND ls_msg-no IS NOT INITIAL.
                 ls_msg-no = |{ CONV i( ls_msg-no ) WIDTH = 3 ALIGN = RIGHT PAD = `0` }|.
@@ -12575,7 +12731,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
                           with_commit          = with_commit
                           second_db_connection = second_db_connection
                           assign_to_job        = assign_to_job ).
-          result = bal_cloud_attr( obj   = lo_log
+          result = dyn_text( obj   = lo_log
                                    names = `GET_HANDLE` ).
 
         CATCH cx_root INTO DATA(lx_create_c).
@@ -12687,7 +12843,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
                           with_commit          = with_commit
                           second_db_connection = second_db_connection
                           assign_to_job        = assign_to_job ).
-          result = bal_cloud_attr( obj   = lo_log
+          result = dyn_text( obj   = lo_log
                                    names = `GET_HANDLE` ).
 
         CATCH cx_root INTO DATA(lx_update_c).
@@ -13226,6 +13382,11 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   METHOD tr_release.
 
+    " a request number as the modules type it - a CLIKE actual of another
+    " length or a string is a type conflict of the dynamic call
+    DATA lv_trkorr_c TYPE c LENGTH 20.
+    lv_trkorr_c = trkorr.
+
     " Release a transport request via the released CTS REST API
     " (CL_CTS_REST_API_FACTORY). Works on standard ABAP and ABAP Cloud.
     TRY.
@@ -13240,7 +13401,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
         CALL METHOD lo_api->(`RELEASE`)
           EXPORTING
-            iv_trkorr       = trkorr
+            iv_trkorr       = lv_trkorr_c
             iv_ignore_locks = ignore_locks.
 
       CATCH cx_root INTO DATA(x).
@@ -13252,6 +13413,13 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD tr_copy_objects.
+
+    " a request number as the modules type it - a CLIKE actual of another
+    " length or a string is a type conflict of the dynamic call
+    DATA lv_source_c TYPE c LENGTH 20.
+    lv_source_c = source.
+    DATA lv_dest_c TYPE c LENGTH 20.
+    lv_dest_c = destination.
 
     " Copying objects between requests relies on the classic transport
     " functions (TR_COPY_COMM) which are not released on ABAP Cloud.
@@ -13280,7 +13448,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
         lv_fm = `TR_READ_REQUEST_WITH_TASKS`.
         CALL FUNCTION lv_fm
           EXPORTING
-            iv_trkorr          = source
+            iv_trkorr          = lv_source_c
           IMPORTING
             et_request_headers = <headers>
           EXCEPTIONS
@@ -13306,7 +13474,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
             EXPORTING
               wi_dialog                = abap_false
               wi_trkorr_from           = <trkorr>
-              wi_trkorr_to             = destination
+              wi_trkorr_to             = lv_dest_c
               wi_without_documentation = abap_false
             EXCEPTIONS
               error_message            = 1
@@ -13330,6 +13498,11 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD tr_import.
+
+    " a request number as the modules type it - a CLIKE actual of another
+    " length or a string is a type conflict of the dynamic call
+    DATA lv_trkorr_c TYPE c LENGTH 20.
+    lv_trkorr_c = trkorr.
 
     " Importing transports via TMS (TMS_MGR_*) is not available on ABAP Cloud.
     IF check_abap_cloud( ).
@@ -13383,7 +13556,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
         CALL FUNCTION lv_fm
           EXPORTING
             iv_system                  = lv_system
-            iv_request                 = trkorr
+            iv_request                 = lv_trkorr_c
             iv_client                  = lv_client
             iv_ignore_cvers            = ignore_version
           IMPORTING
@@ -13412,6 +13585,11 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD tr_check_status.
+
+    " a request number as the modules type it - a CLIKE actual of another
+    " length or a string is a type conflict of the dynamic call
+    DATA lv_trkorr_c TYPE c LENGTH 20.
+    lv_trkorr_c = trkorr.
 
     " Reading the transport log (TR_READ_GLOBAL_INFO_OF_REQUEST) is not
     " available on ABAP Cloud.
@@ -13452,7 +13630,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
         lv_fm = `TR_READ_GLOBAL_INFO_OF_REQUEST`.
         CALL FUNCTION lv_fm
           EXPORTING
-            iv_trkorr     = trkorr
+            iv_trkorr     = lv_trkorr_c
             is_settings   = <settings>
           IMPORTING
             es_cofile     = <cofile>
@@ -13907,7 +14085,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   ENDMETHOD.
 
-  METHOD bal_cloud_attr.
+  METHOD dyn_text.
 
     FIELD-SYMBOLS <value> TYPE any.
 
@@ -17607,8 +17785,9 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
     DATA(lv_name) = to_lower( c_trim( val ) ).
     SPLIT lv_name AT `.` INTO TABLE DATA(lt_parts).
-    " no name, no extension - an empty name splits into no part at all
-    IF lt_parts IS INITIAL.
+    " no name, no extension - an empty name splits into no part at all, a
+    " name without a dot into one: `pdf` is a file called pdf, not a PDF
+    IF lines( lt_parts ) < 2.
       result = `application/octet-stream`.
       RETURN.
     ENDIF.
@@ -17691,8 +17870,14 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     ENDLOOP.
 
     TRY.
-        DATA(lv_tab) = `T002`.
-        SELECT SINGLE laiso FROM (lv_tab) WHERE spras = @lv_sap INTO @result.
+        " the released view on ABAP Cloud, where T002 cannot be read
+        IF check_abap_cloud( ) = abap_true.
+          DATA(lv_view) = `I_LANGUAGE`.
+          SELECT SINGLE languageisocode FROM (lv_view) WHERE language = @lv_sap INTO @result.
+        ELSE.
+          DATA(lv_tab) = `T002`.
+          SELECT SINGLE laiso FROM (lv_tab) WHERE spras = @lv_sap INTO @result.
+        ENDIF.
         IF sy-subrc = 0.
           result = to_lower( result ).
         ELSE.
@@ -17720,9 +17905,15 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     ENDLOOP.
 
     TRY.
-        DATA(lv_tab) = `T002`.
         DATA(lv_laiso) = to_upper( lv_iso ).
-        SELECT SINGLE spras FROM (lv_tab) WHERE laiso = @lv_laiso INTO @result.
+        " the released view on ABAP Cloud, where T002 cannot be read
+        IF check_abap_cloud( ) = abap_true.
+          DATA(lv_view) = `I_LANGUAGE`.
+          SELECT SINGLE language FROM (lv_view) WHERE languageisocode = @lv_laiso INTO @result.
+        ELSE.
+          DATA(lv_tab) = `T002`.
+          SELECT SINGLE spras FROM (lv_tab) WHERE laiso = @lv_laiso INTO @result.
+        ENDIF.
         IF sy-subrc <> 0.
           CLEAR result.
         ENDIF.
@@ -17796,6 +17987,69 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD context_info_call.
+
+    DATA lt_param TYPE abap_parmbind_tab.
+    FIELD-SYMBOLS <method> TYPE abap_methdescr.
+    FIELD-SYMBOLS <value>  TYPE any.
+
+    DATA(lv_class) = `CL_ABAP_CONTEXT_INFO`.
+    DATA(lv_user) = CONV string( uname ).
+    IF lv_user IS NOT INITIAL.
+      DATA(lo_class) = CAST cl_abap_classdescr( rtti_describe_by_name( lv_class ) ).
+      ASSIGN lo_class->methods[ name = to_upper( method ) ] TO <method>.
+      IF sy-subrc = 0.
+        LOOP AT <method>-parameters INTO DATA(ls_param)
+             WHERE parm_kind = cl_abap_objectdescr=>importing.
+          INSERT VALUE #( name  = ls_param-name
+                          kind  = cl_abap_objectdescr=>exporting
+                          value = REF #( lv_user ) ) INTO TABLE lt_param.
+          EXIT.
+        ENDLOOP.
+      ENDIF.
+      IF lt_param IS INITIAL.
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = |{ lv_class }=>{ method } answers for the current user only|.
+      ENDIF.
+    ENDIF.
+    DATA(lr_value) = dyn_call( class_name = lv_class
+                               name       = method
+                               t_param    = lt_param ).
+    IF lr_value IS BOUND.
+      ASSIGN lr_value->* TO <value>.
+      result = condense( CONV string( <value> ) ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD user_format_derive.
+
+    " the 31st of December and 1234567.89 as the user's formatting writes
+    " them, read back to the keys of the user master (USR01-DATFM, -DCPFM)
+    DATA lv_date   TYPE d VALUE '20231231'.
+    DATA lv_number TYPE p LENGTH 8 DECIMALS 2 VALUE '1234567.89'.
+
+    DATA(lv_text) = |{ lv_date DATE = USER }|.
+    IF strlen( lv_text ) >= 10.
+      IF lv_text(4) = `2023`.
+        result-date_format = SWITCH #( lv_text+4(1) WHEN `.` THEN `4` WHEN `/` THEN `5` WHEN `-` THEN `6` ).
+      ELSEIF lv_text(2) = `31`.
+        result-date_format = `1`.
+      ELSEIF lv_text(2) = `12`.
+        result-date_format = SWITCH #( lv_text+2(1) WHEN `/` THEN `2` WHEN `-` THEN `3` ).
+      ENDIF.
+    ENDIF.
+
+    lv_text = |{ lv_number NUMBER = USER }|.
+    IF lv_text CS `,89`.
+      result-decimal_format = COND #( WHEN lv_text CS `.` THEN ` ` ELSE `Y` ).
+    ELSEIF lv_text CS `.89`.
+      result-decimal_format = `X`.
+    ENDIF.
+
+  ENDMETHOD.
+
   METHOD context_get_user_info.
 
     DATA lv_class TYPE string.
@@ -17814,37 +18068,51 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
     IF check_abap_cloud( ) = abap_true.
 
+      " CL_ABAP_CONTEXT_INFO - for another user where the method takes one
+      DATA(lv_other) = COND string( WHEN lv_current = abap_false THEN lv_uname ).
+      TRY.
+          result-name_formatted = context_info_call( method = `GET_USER_FORMATTED_NAME`
+                                                     uname  = lv_other ).
+        CATCH cx_root ##NO_HANDLER.
+      ENDTRY.
+      TRY.
+          result-alias = context_info_call( method = `GET_USER_ALIAS`
+                                            uname  = lv_other ).
+        CATCH cx_root ##NO_HANDLER.
+      ENDTRY.
       IF lv_current = abap_false.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
-          EXPORTING
-            val = |CONTEXT_GET_USER_INFO: on ABAP Cloud only for the current user, not { lv_uname }|.
+        TRY.
+            result-langu = context_info_call( method = `GET_USER_LANGUAGE_ABAP_FORMAT`
+                                              uname  = lv_other ).
+          CATCH cx_root ##NO_HANDLER.
+        ENDTRY.
+        TRY.
+            result-timezone = context_info_call( method = `GET_USER_TIME_ZONE`
+                                                 uname  = lv_other ).
+          CATCH cx_root ##NO_HANDLER.
+        ENDTRY.
+      ELSE.
+        " there is no released reader of the user's formats - the formats
+        " are what the user's formatting writes
+        DATA(ls_format) = user_format_derive( ).
+        result-date_format    = ls_format-date_format.
+        result-decimal_format = ls_format-decimal_format.
       ENDIF.
-
-      lv_class = `CL_ABAP_CONTEXT_INFO`.
-      TRY.
-          CALL METHOD (lv_class)=>(`GET_USER_FORMATTED_NAME`)
-            RECEIVING
-              rv_formatted_name = result-name_formatted.
-        CATCH cx_root ##NO_HANDLER.
-      ENDTRY.
-      TRY.
-          CALL METHOD (lv_class)=>(`GET_USER_DATE_FORMAT`)
-            RECEIVING
-              rv_date_format = result-date_format.
-        CATCH cx_root ##NO_HANDLER.
-      ENDTRY.
-      TRY.
-          CALL METHOD (lv_class)=>(`GET_USER_DECIMAL_FORMAT`)
-            RECEIVING
-              rv_decimal_format = result-decimal_format.
-        CATCH cx_root ##NO_HANDLER.
-      ENDTRY.
 
     ELSE.
 
       TRY.
           lv_tab = `USER_ADDR`.
           SELECT SINGLE name_textc FROM (lv_tab) WHERE bname = @lv_uname INTO @result-name_formatted.
+        CATCH cx_root ##NO_HANDLER.
+      ENDTRY.
+
+      " the alias (SU01, internet user) - USREFUS
+      TRY.
+          DATA lv_alias TYPE c LENGTH 40.
+          lv_tab = `USREFUS`.
+          SELECT SINGLE useralias FROM (lv_tab) WHERE bname = @lv_uname INTO @lv_alias.
+          result-alias = condense( lv_alias ).
         CATCH cx_root ##NO_HANDLER.
       ENDTRY.
 
@@ -20091,13 +20359,26 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
       ELSEIF lv_tabname IS NOT INITIAL.
         ls_param-typename = lv_tabname.
       ELSE.
-        " a built-in type: EXID is the ABAP type id
+        " a built-in type: EXID is the ABAP type id - C, N, D, T, P, X keep
+        " their length (sys_fm_create_param), a string for them was a type
+        " conflict of the dynamic call
         ASSIGN COMPONENT `EXID` OF STRUCTURE <param> TO <field>.
-        CASE CONV string( <field> ).
+        ls_param-exid = <field>.
+        ASSIGN COMPONENT `INTLENGTH` OF STRUCTURE <param> TO <field>.
+        IF sy-subrc = 0.
+          ls_param-intlength = <field>.
+        ENDIF.
+        ASSIGN COMPONENT `DECIMALS` OF STRUCTURE <param> TO <field>.
+        IF sy-subrc = 0.
+          ls_param-decimals = <field>.
+        ENDIF.
+        CASE ls_param-exid.
           WHEN `y`.
             ls_param-typename = `XSTRING`.
           WHEN `I`.
             ls_param-typename = `INT4`.
+          WHEN `C` OR `N` OR `D` OR `T` OR `P` OR `X` OR `F`.
+            " no name - sys_fm_create_param builds the type
           WHEN OTHERS.
             ls_param-typename = `STRING`.
         ENDCASE.
@@ -20109,6 +20390,39 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD sys_fm_create_param.
+
+    DATA lo_elem TYPE REF TO cl_abap_elemdescr.
+
+    IF param-typename IS INITIAL AND param-exid IS NOT INITIAL.
+      DATA(lv_chars) = COND i( WHEN param-intlength > 0 THEN param-intlength / cv_char_util_charsize ELSE 1 ).
+      DATA(lv_bytes) = COND i( WHEN param-intlength > 0 THEN param-intlength ELSE 1 ).
+      CASE param-exid.
+        WHEN `C`.
+          lo_elem = cl_abap_elemdescr=>get_c( lv_chars ).
+        WHEN `N`.
+          lo_elem = cl_abap_elemdescr=>get_n( lv_chars ).
+        WHEN `D`.
+          lo_elem = cl_abap_elemdescr=>get_d( ).
+        WHEN `T`.
+          lo_elem = cl_abap_elemdescr=>get_t( ).
+        WHEN `P`.
+          lo_elem = cl_abap_elemdescr=>get_p( p_length   = lv_bytes
+                                              p_decimals = param-decimals ).
+        WHEN `X`.
+          lo_elem = cl_abap_elemdescr=>get_x( lv_bytes ).
+        WHEN `F`.
+          lo_elem = cl_abap_elemdescr=>get_f( ).
+      ENDCASE.
+      IF lo_elem IS BOUND.
+        IF param-paramclass = `T`.
+          DATA(lo_table) = cl_abap_tabledescr=>create( lo_elem ).
+          CREATE DATA result TYPE HANDLE lo_table.
+        ELSE.
+          CREATE DATA result TYPE HANDLE lo_elem.
+        ENDIF.
+        RETURN.
+      ENDIF.
+    ENDIF.
 
     IF param-paramclass = `T`.
       CREATE DATA result TYPE STANDARD TABLE OF (param-typename).

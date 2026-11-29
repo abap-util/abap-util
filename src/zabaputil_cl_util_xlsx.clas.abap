@@ -1701,6 +1701,13 @@ CLASS zabaputil_cl_util_xlsx DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    " YYYYMMDD is a day of the calendar: month 1 to 12, day within it
+    CLASS-METHODS date_is_valid
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
     "! a valid component name out of a header text
     CLASS-METHODS name_by_header
       IMPORTING
@@ -6884,7 +6891,10 @@ CLASS zabaputil_cl_util_xlsx IMPLEMENTATION.
               lv_number = digits_only( lv_number ).
             ENDIF.
         ENDCASE.
-        IF strlen( lv_number ) <> 8 OR lv_number CN cv_digits.
+        " eight digits are no date yet - `31.02.2024` gave 20240231, which a
+        " date field takes as it is
+        IF strlen( lv_number ) <> 8 OR lv_number CN cv_digits
+            OR ( lv_number <> `00000000` AND date_is_valid( lv_number ) = abap_false ).
           RAISE EXCEPTION TYPE zabaputil_cx_util_error
             EXPORTING
               val = |XLSX_CELL_TYPE - cell { lv_address }: { lv_value } is no date|.
@@ -6913,10 +6923,28 @@ CLASS zabaputil_cl_util_xlsx IMPLEMENTATION.
             lv_number = |{ two_digits( lv_seconds DIV 3600 ) }{ two_digits( lv_seconds MOD 3600 DIV 60 ) }|
                      && |{ two_digits( lv_seconds MOD 60 ) }|.
           WHEN OTHERS.
-            " 10:30:00, 10:30, 103000
-            lv_number = digits_only( lv_value ).
-            IF strlen( lv_number ) = 4.
-              lv_number = lv_number && `00`.
+            " 10:30:00, 10:30, 9:30, 103000 - with colons each part is a
+            " number of its own, so an hour without its leading zero is read
+            IF lv_value CS `:`.
+              SPLIT condense( lv_value ) AT `:` INTO TABLE DATA(lt_time_part).
+              CLEAR lv_number.
+              LOOP AT lt_time_part INTO DATA(lv_time_part) TO 3.
+                lv_time_part = digits_only( substring_before( val = lv_time_part && `.`
+                                                              sub = `.` ) ).
+                IF lv_time_part IS INITIAL OR strlen( lv_time_part ) > 2.
+                  CLEAR lv_number.
+                  EXIT.
+                ENDIF.
+                lv_number = lv_number && two_digits( CONV i( lv_time_part ) ).
+              ENDLOOP.
+              IF strlen( lv_number ) = 4.
+                lv_number = lv_number && `00`.
+              ENDIF.
+            ELSE.
+              lv_number = digits_only( lv_value ).
+              IF strlen( lv_number ) = 4.
+                lv_number = lv_number && `00`.
+              ENDIF.
             ENDIF.
         ENDCASE.
         IF strlen( lv_number ) <> 6 OR lv_number CN cv_digits.
@@ -7153,6 +7181,27 @@ CLASS zabaputil_cl_util_xlsx IMPLEMENTATION.
       ENDIF.
       lv_pos = lv_pos + 1.
     ENDWHILE.
+
+  ENDMETHOD.
+
+  METHOD date_is_valid.
+
+    IF strlen( val ) <> 8 OR val CN cv_digits.
+      RETURN.
+    ENDIF.
+    DATA(lv_year)  = CONV i( val(4) ).
+    DATA(lv_month) = CONV i( val+4(2) ).
+    DATA(lv_day)   = CONV i( val+6(2) ).
+    IF lv_year < 1 OR lv_month < 1 OR lv_month > 12 OR lv_day < 1.
+      RETURN.
+    ENDIF.
+    DATA(lv_max) = SWITCH i( lv_month
+                             WHEN 4 OR 6 OR 9 OR 11 THEN 30
+                             WHEN 2 THEN COND #( WHEN ( lv_year MOD 4 = 0 AND lv_year MOD 100 <> 0 )
+                                                      OR lv_year MOD 400 = 0
+                                                 THEN 29 ELSE 28 )
+                             ELSE 31 ).
+    result = xsdbool( lv_day <= lv_max ).
 
   ENDMETHOD.
 
