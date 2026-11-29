@@ -62,7 +62,9 @@ jobs:
     - name: Rename to ${{ inputs.namespace }}
       run: |
         sed "s|znamespace_|$PREFIX|g; s|ZNAMESPACE_|$(printf '%s' "$PREFIX" | tr '[:lower:]' '[:upper:]')|g" .github/abaplint/rename.jsonc > .github/abaplint/rename_run.jsonc
-        npx abaplint .github/abaplint/rename_run.jsonc --rename
+        # pinned on its own: from 2.120.122 on the renamed files no longer land
+        # under .github/abaplint/output, and the next step finds no src folder
+        npx --yes @abaplint/cli@2.120.120 .github/abaplint/rename_run.jsonc --rename
 
     - name: Assemble branch content
       run: |

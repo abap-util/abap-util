@@ -13,8 +13,7 @@
   "homepage": "https://abap-util.github.io/docs/",
   "scripts": {
     "cleanup": "rm -rf .github/abaplint/output",
-    "syfixes": "find . -type f -name '*.abap' -exec sed -i -e 's/ RAISE EXCEPTION TYPE cx_sy_itab_line_not_found/ ASSERT 1 = 0/g' {} + ",
-    "downport": "abaplint --fix .github/abaplint/abap_702.jsonc && npm run syfixes",
+    "downport": "abaplint --fix .github/abaplint/abap_702.jsonc",
     "auto_transpile": "rm -rf node/output node/downport && cp -r src node/downport && abap_transpile ./node/setup/abap_transpile.json",
     "unit": "node node/output/index.mjs",
     "rename": "abaplint .github/abaplint/rename.jsonc --rename",
@@ -24,7 +23,7 @@
     "test": "npm run check && npm run auto_transpile && npm run unit"
   },
   "devDependencies": {
-    "@abaplint/cli": "^2.120.120",
+    "@abaplint/cli": "^2.120.125",
     "@abaplint/database-sqlite": "^2.14.12",
     "@abaplint/runtime": "^2.14.15",
     "@abaplint/transpiler-cli": "^2.14.15"
