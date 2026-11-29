@@ -8189,3 +8189,114 @@ CLASS ltcl_text_by_user IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+
+CLASS ltcl_sys_auth_docu DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+    METHODS table_name_not_plain   FOR TESTING RAISING cx_static_check.
+    METHODS select_check_auth_name FOR TESTING RAISING cx_static_check.
+    METHODS count_check_auth_name  FOR TESTING RAISING cx_static_check.
+    METHODS tcode_empty            FOR TESTING RAISING cx_static_check.
+    METHODS job_log_unknown        FOR TESTING RAISING cx_static_check.
+    METHODS profile_param_unknown  FOR TESTING RAISING cx_static_check.
+    METHODS docu_empty             FOR TESTING RAISING cx_static_check.
+    METHODS docu_unknown           FOR TESTING RAISING cx_static_check.
+    METHODS docu_msg_object        FOR TESTING RAISING cx_static_check.
+
+ENDCLASS.
+
+
+CLASS ltcl_sys_auth_docu IMPLEMENTATION.
+
+  METHOD table_name_not_plain.
+    " refused before any check, on every system - FROM ( ... ) takes the name as it is
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>auth_check_table_display( `` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>auth_check_table_display( `T100 AS A` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>auth_check_table_display( `T100 JOIN USR02` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>auth_check_table_display( `T100,USR02` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>auth_check_table_display( `( SELECT * FROM USR02 )` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>auth_check_table_display(
+        `A234567890123456789012345678901` ) ).
+  ENDMETHOD.
+
+  METHOD select_check_auth_name.
+    TRY.
+        zabaputil_cl_util_context=>db_select_by_name( tabname    = `T100 AS A`
+                                                      check_auth = abap_true ).
+        cl_abap_unit_assert=>fail( `no exception for a name that is not plain` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `*DB_NO_AUTHORIZATION*` ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD count_check_auth_name.
+    TRY.
+        zabaputil_cl_util_context=>db_count_by_name( tabname    = `T100 JOIN USR02`
+                                                     check_auth = abap_true ).
+        cl_abap_unit_assert=>fail( `no exception for a name that is not plain` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `*DB_NO_AUTHORIZATION*` ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD tcode_empty.
+    TRY.
+        cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>auth_check_tcode( `` ) ).
+        cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>check_abap_cloud( ) ).
+      CATCH zabaputil_cx_util_error.
+        " ABAP Cloud has no transaction codes
+        cl_abap_unit_assert=>assert_true( zabaputil_cl_util_context=>check_abap_cloud( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD job_log_unknown.
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>job_get_log( jobname  = ``
+                                                                                     jobcount = `` ) ).
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>job_get_log(
+                                                 jobname  = `ZABAPUTIL_NO_SUCH_JOB`
+                                                 jobcount = `99999999` ) ).
+      CATCH zabaputil_cx_util_error.
+        cl_abap_unit_assert=>assert_true( zabaputil_cl_util_context=>check_abap_cloud( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD profile_param_unknown.
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>param_get_profile( `` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>param_get_profile( `zabaputil/no_such_parameter` ) ).
+  ENDMETHOD.
+
+  METHOD docu_empty.
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>docu_read( id     = ``
+                                                                                   object = `` ) ).
+      CATCH zabaputil_cx_util_error.
+        cl_abap_unit_assert=>assert_true( zabaputil_cl_util_context=>check_abap_cloud( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD docu_unknown.
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>docu_read(
+                                                 id     = `DE`
+                                                 object = `ZABAPUTIL_NO_SUCH_ELEMENT` ) ).
+      CATCH zabaputil_cx_util_error.
+        cl_abap_unit_assert=>assert_true( zabaputil_cl_util_context=>check_abap_cloud( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD docu_msg_object.
+    " DOCU_GET object of a message long text: class padded to 20, number of 3 digits
+    cl_abap_unit_assert=>assert_equals( exp = `ZTEST               001`
+                                        act = zabaputil_cl_util_context=>docu_get_msg_object( msgid = `ztest`
+                                                                                              msgno = `1` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `00                  123`
+                                        act = zabaputil_cl_util_context=>docu_get_msg_object( msgid = `00`
+                                                                                              msgno = `123` ) ).
+  ENDMETHOD.
+
+ENDCLASS.
