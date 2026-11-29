@@ -8072,9 +8072,8 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     IF sy-subrc <> 0.
       RETURN.
     ENDIF.
-    " a class or an interface of that name is no data type - the kind, not
-    " IS INSTANCE OF, which the 7.02 downport cannot express
-    IF lo_type->kind = cl_abap_typedescr=>kind_class OR lo_type->kind = cl_abap_typedescr=>kind_intf.
+    " a class or an interface of that name is no data type
+    IF lo_type IS NOT INSTANCE OF cl_abap_datadescr.
       RETURN.
     ENDIF.
     DATA(data_desc) = CAST cl_abap_datadescr( lo_type ).
@@ -19124,9 +19123,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
     TRY.
         IF max_rows > 0.
-          " INTO and UP TO ahead of WHERE: the 702 downport moves INTO in front of
-          " WHERE but leaves a trailing UP TO behind, which no release parses
-          SELECT * FROM (lv_tab) INTO TABLE @<tab> UP TO @max_rows ROWS WHERE (lv_where).
+          SELECT * FROM (lv_tab) WHERE (lv_where) INTO TABLE @<tab> UP TO @max_rows ROWS.
         ELSE.
           SELECT * FROM (lv_tab) WHERE (lv_where) INTO TABLE @<tab>.
         ENDIF.
@@ -22885,11 +22882,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
     " the name of an IF_ABAP_BEHV=>T_FAIL_CAUSE value to its base value;
     " -1 for a name this release does not know, which the text keeps
-    " (the upper-case name in a variable first: the downport turns the
-    " SWITCH into a CASE, whose operand takes no built-in function on 7.02)
-    DATA lv_name TYPE string.
-    lv_name = to_upper( name ).
-    result = SWITCH i( lv_name
+    result = SWITCH i( to_upper( name )
       WHEN `UNSPECIFIC`      THEN 0
       WHEN `UNAUTHORIZED`    THEN 401
       WHEN `NOT_FOUND`       THEN 404

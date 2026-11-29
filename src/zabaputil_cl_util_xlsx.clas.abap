@@ -4230,16 +4230,8 @@ CLASS zabaputil_cl_util_xlsx IMPLEMENTATION.
 
     ls_xf-numfmt = id.
     IF code IS NOT INITIAL.
-      " a format of the caller: a custom one, named from 164 on. Looked
-      " up in a loop: line_index( ) of a row that is not there comes out
-      " of the 7.02 downport as the index of an earlier read
-      DATA(lv_index) = 0.
-      LOOP AT mt_numfmt INTO DATA(lv_code).
-        IF lv_code = code.
-          lv_index = sy-tabix.
-          EXIT.
-        ENDIF.
-      ENDLOOP.
+      " a format of the caller: a custom one, named from 164 on
+      DATA(lv_index) = line_index( mt_numfmt[ table_line = code ] ).
       IF lv_index = 0.
         INSERT code INTO TABLE mt_numfmt.
         lv_index = lines( mt_numfmt ).
@@ -4552,12 +4544,8 @@ CLASS zabaputil_cl_util_xlsx IMPLEMENTATION.
     IF totals = abap_true.
       lv_totals = ` totalsRowCount="1"`.
     ENDIF.
-    " one piece per INSERT, here and wherever a part is put together: the
-    " 7.02 downport writes the operands of a `&&` in an INSERT on one line,
-    " and a line of more than 255 characters is cut on import
     INSERT |{ cv_xml_head }<table xmlns="{ cs_ns-main }" id="{ id }" name="{ name }" displayName="{ name }"|
-           INTO TABLE lt_xml.
-    INSERT | ref="{ range }"{ lv_totals }>| INTO TABLE lt_xml.
+        && | ref="{ range }"{ lv_totals }>| INTO TABLE lt_xml.
     IF filter IS NOT INITIAL.
       INSERT |<autoFilter ref="{ filter }"/>| INTO TABLE lt_xml.
     ENDIF.
@@ -4594,8 +4582,7 @@ CLASS zabaputil_cl_util_xlsx IMPLEMENTATION.
     ENDIF.
     DATA(lv_style) = zabaputil_cl_util_context=>c_escape_xml( layout-table_style ).
     INSERT |</tableColumns><tableStyleInfo name="{ lv_style }" showFirstColumn="0" showLastColumn="0"|
-           INTO TABLE lt_xml.
-    INSERT | showRowStripes="{ lv_rows }" showColumnStripes="{ lv_columns }"/></table>| INTO TABLE lt_xml.
+        && | showRowStripes="{ lv_rows }" showColumnStripes="{ lv_columns }"/></table>| INTO TABLE lt_xml.
     result = concat_lines_of( lt_xml ).
 
   ENDMETHOD.
