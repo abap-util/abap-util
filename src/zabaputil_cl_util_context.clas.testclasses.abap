@@ -8710,3 +8710,30 @@ CLASS ltcl_sys_lists IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+
+"! ================================================================
+"! LOCK MODULE WITH A NAMESPACE
+"! ================================================================
+CLASS ltcl_lock_namespace DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+    METHODS unknown_module_named FOR TESTING RAISING cx_static_check.
+
+ENDCLASS.
+
+
+CLASS ltcl_lock_namespace IMPLEMENTATION.
+
+  METHOD unknown_module_named.
+    " a namespaced module no system has: no lock, no dump, a text with its name
+    zabaputil_cl_util_context=>lock_call_function( EXPORTING val     = `/ZABAPUT/ENQUEUE_EZNONE`
+                                                   IMPORTING result  = DATA(lv_result)
+                                                             message = DATA(lv_message) ).
+    cl_abap_unit_assert=>assert_false( lv_result ).
+    cl_abap_unit_assert=>assert_char_cp( act = lv_message
+                                         exp = `*/ZABAPUT/ENQUEUE_EZNONE*` ).
+  ENDMETHOD.
+
+ENDCLASS.

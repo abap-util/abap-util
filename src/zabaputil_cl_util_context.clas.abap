@@ -16339,6 +16339,21 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     CLEAR result.
     CLEAR message.
     lv_function = c_trim_upper( val ).
+    " the name without a namespace in front (/ABC/ENQUEUE_EZOBJ): ENQUEUE_
+    " or DEQUEUE_ is read from there, the lock object keeps the namespace
+    DATA(lv_namespace) = ``.
+    DATA(lv_base) = lv_function.
+    IF strlen( lv_function ) > 1 AND lv_function(1) = `/`.
+      DATA(lv_ns_end) = find( val = lv_function
+                              sub = `/`
+                              off = 1 ).
+      IF lv_ns_end > 1.
+        lv_namespace = substring( val = lv_function
+                                  len = lv_ns_end + 1 ).
+        lv_base = substring( val = lv_function
+                             off = lv_ns_end + 1 ).
+      ENDIF.
+    ENDIF.
 
     IF check_abap_cloud( ) = abap_true.
       " the function modules are not released - the lock object API is.
@@ -16363,8 +16378,8 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
       FIELD-SYMBOLS <owner> TYPE any.
       CLEAR gv_lock_owner.
       TRY.
-          DATA(lv_lock_object) = substring( val = lv_function
-                                            off = 8 ).
+          DATA(lv_lock_object) = lv_namespace && substring( val = lv_base
+                                                            off = 8 ).
           LOOP AT t_param INTO ls_lock_param.
             DATA(lv_pname) = c_trim_upper( ls_lock_param-name ).
             CREATE DATA lr_value TYPE string.
@@ -16385,12 +16400,12 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
                               value = lr_value ) INTO TABLE lt_cloud_param.
             ENDIF.
           ENDLOOP.
-          IF lt_table_mode IS NOT INITIAL AND lv_function CP `ENQUEUE_*`.
+          IF lt_table_mode IS NOT INITIAL AND lv_base CP `ENQUEUE_*`.
             INSERT VALUE #( name  = `IT_TABLE_MODE`
                             kind  = cl_abap_objectdescr=>exporting
                             value = REF #( lt_table_mode ) ) INTO TABLE lt_extra.
           ENDIF.
-          IF lv_function CP `DEQUEUE_*`.
+          IF lv_base CP `DEQUEUE_*`.
             " _WAIT is a parameter of the enqueue only
             DELETE lt_extra WHERE name = `_WAIT`.
           ENDIF.
@@ -16398,7 +16413,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
                                         name       = `GET_INSTANCE`
                                         arg        = lv_lock_object ).
           dyn_call( obj      = lo_lock
-                    name     = COND #( WHEN lv_function CP `DEQUEUE_*` THEN `DEQUEUE` ELSE `ENQUEUE` )
+                    name     = COND #( WHEN lv_base CP `DEQUEUE_*` THEN `DEQUEUE` ELSE `ENQUEUE` )
                     arg      = lt_cloud_param
                     arg_name = `IT_PARAMETER`
                     t_param  = lt_extra ).
@@ -16457,7 +16472,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
         " every generated ENQUEUE_ module has FOREIGN_LOCK - the one
         " failure that means "someone else holds it"
-        IF lv_function CP `ENQUEUE_*`.
+        IF lv_base CP `ENQUEUE_*`.
           ls_exception-name  = `FOREIGN_LOCK`.
           ls_exception-value = 1.
           INSERT ls_exception INTO TABLE lt_exception.
@@ -23269,7 +23284,10 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
     " the name of an IF_ABAP_BEHV=>T_FAIL_CAUSE value to its base value;
     " -1 for a name this release does not know, which the text keeps
-    result = SWITCH i( to_upper( name )
+    " the name in a variable: a SWITCH on to_upper( ) becomes a CASE on it
+    " in the 7.02 downport, which 7.02 does not take
+    DATA(lv_cause) = to_upper( name ).
+    result = SWITCH i( lv_cause
       WHEN `UNSPECIFIC`      THEN 0
       WHEN `UNAUTHORIZED`    THEN 401
       WHEN `NOT_FOUND`       THEN 404

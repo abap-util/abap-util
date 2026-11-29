@@ -387,7 +387,9 @@ CLASS zabaputil_cl_util_ai IMPLEMENTATION.
 
     INSERT VALUE #( n = `content-type`
                     v = `application/json` ) INTO TABLE result.
-    CASE to_upper( config-provider ).
+    " a variable, not to_upper( ) in the CASE - 7.02 takes no function there
+    DATA(lv_provider) = to_upper( config-provider ).
+    CASE lv_provider.
       WHEN cs_provider-anthropic.
         INSERT VALUE #( n = `anthropic-version`
                         v = cv_anthropic_version ) INTO TABLE result.
