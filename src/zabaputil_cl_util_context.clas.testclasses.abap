@@ -4244,10 +4244,41 @@ CLASS ltcl_cur_amounts DEFINITION FINAL
     METHODS to_internal_zero_decimals     FOR TESTING.
     METHODS roundtrip                     FOR TESTING.
     METHODS decimals_not_listed           FOR TESTING.
+    METHODS convert_same_currency         FOR TESTING.
+    METHODS convert_without_rate          FOR TESTING.
 
 ENDCLASS.
 
 CLASS ltcl_cur_amounts IMPLEMENTATION.
+
+  METHOD convert_same_currency.
+    " the same currency is no conversion - no rate is read, the amount stays
+    DATA lv_val TYPE decfloat34.
+    DATA lv_act TYPE decfloat34.
+    lv_val = `12.34`.
+    lv_act = zabaputil_cl_util_context=>currency_convert( val           = lv_val
+                                                          currency_from = `EUR`
+                                                          currency_to   = ` eur` ).
+    cl_abap_unit_assert=>assert_equals( exp = lv_val
+                                        act = lv_act ).
+  ENDMETHOD.
+
+  METHOD convert_without_rate.
+    " no rate - here: no TCURR and no function module, as in the transpiled
+    " runtime - raises instead of answering 0
+    DATA lv_act    TYPE decfloat34.
+    DATA lv_raised TYPE abap_bool.
+    TRY.
+        lv_act = zabaputil_cl_util_context=>currency_convert( val           = 1
+                                                              currency_from = `XYZ`
+                                                              currency_to   = `EUR` ).
+      CATCH zabaputil_cx_util_error.
+        lv_raised = abap_true.
+    ENDTRY.
+    cl_abap_unit_assert=>assert_equals( exp = abap_true
+                                        act = lv_raised ).
+    cl_abap_unit_assert=>assert_initial( lv_act ).
+  ENDMETHOD.
 
   METHOD decimals_not_listed.
     " what the system does not list - or no table to read, as in the

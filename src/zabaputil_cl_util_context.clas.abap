@@ -3931,6 +3931,22 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE decfloat34.
 
+    "! An amount in currency_from as an amount in currency_to, at the
+    "! exchange rate of rate_type on date (today when initial). Amounts as
+    "! the database keeps them (two decimals, as currency_get_decimals'
+    "! cur_amount_* counterparts expect). On premise CONVERT_TO_LOCAL_CURRENCY,
+    "! on ABAP Cloud CL_EXCHANGE_RATES=>CONVERT_TO_LOCAL_CURRENCY - both read
+    "! TCURR with its factors and derived rates. Raises when there is no rate.
+    CLASS-METHODS currency_convert
+      IMPORTING
+        val           TYPE decfloat34
+        currency_from TYPE clike
+        currency_to   TYPE clike
+        !date         TYPE d OPTIONAL
+        rate_type     TYPE clike DEFAULT `M`
+      RETURNING
+        VALUE(result) TYPE decfloat34.
+
     "! A value as the current user reads it: a date or a time in the
     "! user's format (DATE = USER, TIME = USER), a number with the user's
     "! separators (NUMBER = USER). With a currency the value is an amount
@@ -19118,6 +19134,78 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
       result = ( val * lv_factor_from + lv_add_from - lv_add_to ) / lv_factor_to.
 
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD currency_convert.
+
+    " the types the function module and the class declare: a dynamic call
+    " does not convert
+    DATA lv_from   TYPE c LENGTH 5.
+    DATA lv_to     TYPE c LENGTH 5.
+    DATA lv_type   TYPE c LENGTH 4.
+    DATA lv_date   TYPE d.
+    DATA lv_amount TYPE p LENGTH 16 DECIMALS 2.
+    DATA lv_result TYPE p LENGTH 16 DECIMALS 2.
+    DATA lv_name   TYPE string.
+
+    lv_from = to_upper( c_trim( currency_from ) ).
+    lv_to   = to_upper( c_trim( currency_to ) ).
+    IF lv_from = lv_to.
+      result = val.
+      RETURN.
+    ENDIF.
+
+    lv_type   = to_upper( c_trim( rate_type ) ).
+    lv_amount = val.
+    lv_date   = date.
+    IF lv_date IS INITIAL.
+      lv_date = time_get_date_by_stampl( time_get_timestampl( ) ).
+    ENDIF.
+
+    TRY.
+        IF check_abap_cloud( ) = abap_false.
+
+          lv_name = `CONVERT_TO_LOCAL_CURRENCY`.
+          CALL FUNCTION lv_name
+            EXPORTING
+              date             = lv_date
+              foreign_amount   = lv_amount
+              foreign_currency = lv_from
+              local_currency   = lv_to
+              type_of_rate     = lv_type
+            IMPORTING
+              local_amount     = lv_result
+            EXCEPTIONS
+              error_message    = 1
+              OTHERS           = 2.
+          IF sy-subrc <> 0.
+            x_raise( |CURRENCY_CONVERSION_FAILED: { lv_from } to { lv_to } on { lv_date }| ).
+          ENDIF.
+
+        ELSE.
+
+          lv_name = `CL_EXCHANGE_RATES`.
+          CALL METHOD (lv_name)=>(`CONVERT_TO_LOCAL_CURRENCY`)
+            EXPORTING
+              date             = lv_date
+              foreign_amount   = lv_amount
+              foreign_currency = lv_from
+              local_currency   = lv_to
+              rate_type        = lv_type
+            IMPORTING
+              local_amount     = lv_result.
+
+        ENDIF.
+      CATCH zabaputil_cx_util_error INTO DATA(lx_util).
+        RAISE EXCEPTION lx_util.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    result = lv_result.
 
   ENDMETHOD.
 
