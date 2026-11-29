@@ -1872,6 +1872,17 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE xstring.
 
+    "! Removes a GOS attachment (doc_id from gos_list) from a business
+    "! object and deletes its document. Only a document that is attached to
+    "! this object is touched - a doc_id from a user cannot name any other
+    "! SAPoffice document. Commits (BINARY_RELATION_DELETE_COMMIT). Standard
+    "! ABAP only.
+    CLASS-METHODS gos_delete
+      IMPORTING
+        object_type TYPE clike
+        object_key  TYPE clike
+        doc_id      TYPE clike.
+
     " ========== Deep Comparison ==========
 
     CLASS-METHODS data_equals
@@ -22237,6 +22248,83 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
                             ELSE lv_text && cv_char_util_newline && <field> ).
         ENDLOOP.
         result = conv_get_xstring_by_string( lv_text ).
+
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD gos_delete.
+
+    DATA lr_object_a TYPE REF TO data.
+    DATA lr_object_b TYPE REF TO data.
+    DATA lv_doc_id   TYPE c LENGTH 46.
+    DATA lv_reltype  TYPE c LENGTH 4 VALUE `ATTA`.
+    FIELD-SYMBOLS <object_a> TYPE any.
+    FIELD-SYMBOLS <object_b> TYPE any.
+    FIELD-SYMBOLS <field>    TYPE any.
+
+    x_raise_on_cloud( `gos_delete` ).
+
+    TRY.
+        " only what is attached to this object - doc_id may come from a user
+        DATA(lv_id) = c_trim( CONV string( doc_id ) ).
+        DATA(lt_attached) = gos_list( object_type = object_type
+                                      object_key  = object_key ).
+        IF lv_id IS INITIAL OR NOT line_exists( lt_attached[ doc_id = lv_id ] ).
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |gos_delete: document { lv_id } is not attached to { object_type } { object_key }|.
+        ENDIF.
+
+        " the document first, without a commit: the user may not be allowed
+        " to delete a document of somebody else's folder - the attachment
+        " is removed all the same, as GOS does it
+        DATA(lv_fm) = `SO_DOCUMENT_DELETE_API1`.
+        lv_doc_id = lv_id.
+        CALL FUNCTION lv_fm
+          EXPORTING
+            document_id   = lv_doc_id
+            unread_delete = abap_true
+          EXCEPTIONS
+            error_message = 1
+            OTHERS        = 1.
+        IF sy-subrc <> 0.
+          CLEAR sy-subrc.
+        ENDIF.
+
+        CREATE DATA lr_object_a TYPE (`BORIDENT`).
+        ASSIGN lr_object_a->* TO <object_a>.
+        ASSIGN COMPONENT `OBJKEY` OF STRUCTURE <object_a> TO <field>.
+        <field> = object_key.
+        ASSIGN COMPONENT `OBJTYPE` OF STRUCTURE <object_a> TO <field>.
+        <field> = object_type.
+        CREATE DATA lr_object_b TYPE (`BORIDENT`).
+        ASSIGN lr_object_b->* TO <object_b>.
+        ASSIGN COMPONENT `OBJKEY` OF STRUCTURE <object_b> TO <field>.
+        <field> = lv_id.
+        ASSIGN COMPONENT `OBJTYPE` OF STRUCTURE <object_b> TO <field>.
+        <field> = `MESSAGE`.
+
+        lv_fm = `BINARY_RELATION_DELETE_COMMIT`.
+        CALL FUNCTION lv_fm
+          EXPORTING
+            obj_rolea     = <object_a>
+            obj_roleb     = <object_b>
+            relationtype  = lv_reltype
+          EXCEPTIONS
+            error_message = 1
+            OTHERS        = 1.
+        IF sy-subrc <> 0.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |gos_delete: document { lv_id } could not be removed from { object_type } { object_key }|.
+        ENDIF.
 
       CATCH zabaputil_cx_util_error INTO DATA(lx).
         RAISE EXCEPTION lx.

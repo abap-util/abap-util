@@ -893,6 +893,7 @@ DATA(lv_doc_id) = zabaputil_cl_util_context=>gos_attach( object_type = `BUS2012`
                                                          file_name   = `offer.pdf`  content = lv_pdf ).
 DATA(lt_files)  = zabaputil_cl_util_context=>gos_list( object_type = `BUS2012`  object_key = lv_ebeln ).
 DATA(lv_file)   = zabaputil_cl_util_context=>gos_read( lt_files[ 1 ]-doc_id ).
+zabaputil_cl_util_context=>gos_delete( object_type = `BUS2012`  object_key = lv_ebeln  doc_id = lt_files[ 1 ]-doc_id ).
 ```
 
 The long text, RFC, MIME, spool, form, variant, AMC and GOS methods need Standard ABAP; on ABAP Cloud they raise `zabaputil_cx_util_error` (`rfc_ping` and `rfc_check_destination` take a BTP destination there).
