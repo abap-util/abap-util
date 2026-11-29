@@ -572,6 +572,19 @@ DATA(lv_got_it) = zabaputil_cl_util_context=>lock_set_wait( val = `ZMY_LOCK_OBJE
 
 " Read current lock entries
 DATA(lt_locks) = zabaputil_cl_util_context=>lock_read( lock_object = `ZMY_LOCK_OBJECT` ).
+
+" A module name from a request: check it is the lock module of an active lock object first
+IF zabaputil_cl_util_context=>lock_check_function( lv_module ) = abap_true.
+  zabaputil_cl_util_context=>lock_call_function( EXPORTING val     = lv_module
+                                                           t_param = lt_param
+                                                 IMPORTING result  = DATA(lv_ok)
+                                                           message = DATA(lv_why) ).  " `...: locked by JDOE`
+ENDIF.
+
+" Value lists of a lock display: lock objects with their tables, clients, users
+DATA(lt_objects) = zabaputil_cl_util_context=>lock_get_objects( t_name = VALUE #( ( sign = `I` option = `CP` low = `EZ*` ) ) ).
+DATA(lt_clients) = zabaputil_cl_util_context=>sys_get_clients( ).
+DATA(lt_users)   = zabaputil_cl_util_context=>user_get_list( max_rows = 200 ).
 ```
 
 ###### ZIP
@@ -750,12 +763,28 @@ zabaputil_cl_util_context=>tr_add_object(
     trkorr   = `DEVK900123`
     object   = `CLAS`
     obj_name = `ZCL_MY_CLASS` ).
+
+" Any requests: select-options on number, owner and text; released ones, tasks, transports of copies on request
+DATA(lt_found) = zabaputil_cl_util_context=>tr_get_requests( t_owner = VALUE #( ( sign = `I` option = `EQ` low = sy-uname ) )
+                                                             t_text  = VALUE #( ( sign = `I` option = `CP` low = `*invoice*` ) ) ).
+
+" Transport of copies: create, copy the objects, release, import into every system of the target
+DATA(lv_toc) = zabaputil_cl_util_context=>tr_create( text = `Copy of DEVK900123`  target = `/QAS_GROUP/` ).
+zabaputil_cl_util_context=>tr_copy_objects( source = `DEVK900123`  destination = lv_toc ).
+zabaputil_cl_util_context=>tr_release( lv_toc ).
+LOOP AT zabaputil_cl_util_context=>tr_get_target_systems( `/QAS_GROUP/` ) INTO DATA(lv_system).  " `QAS.100`
+  " destination: an RFC destination into the target system; wait while the request is not in its queue yet
+  DATA(lv_rc) = zabaputil_cl_util_context=>tr_import( trkorr           = lv_toc
+                                                      target_system    = lv_system
+                                                      destination      = lv_system
+                                                      max_wait_seconds = 30 ).
+ENDLOOP.
 ```
 
 ###### System Utilities
 ```abap
-" Authorization check
-IF zabaputil_cl_util_context=>auth_check( object = `S_TCODE`  field = `TCD`  value = `SE38` ) = abap_true.
+" Authorization check - an empty activity checks the field alone (objects without ACTVT)
+IF zabaputil_cl_util_context=>auth_check( object = `S_TCODE`  field = `TCD`  value = `SE38`  activity = `` ) = abap_true.
   " ...
 ENDIF.
 
@@ -769,6 +798,10 @@ DATA(lt_changes) = zabaputil_cl_util_context=>changdoc_read(
 
 " Submit a report as background job
 DATA(lv_job) = zabaputil_cl_util_context=>job_submit_report( report = `ZMY_REPORT`  variant = `DEFAULT` ).
+
+" ... at a time, every day; or wake the jobs waiting for an event
+DATA(ls_job) = zabaputil_cl_util_context=>job_submit( report = `ZMY_REPORT`  start_date = sy-datum  start_time = `220000`  period_days = 1 ).
+zabaputil_cl_util_context=>job_event_raise( `ZMY_EVENT` ).
 
 " Send an e-mail
 zabaputil_cl_util_context=>mail_send(
