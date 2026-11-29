@@ -1745,6 +1745,39 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE xstring.
 
+    TYPES:
+      BEGIN OF ty_s_printer,
+        "! the short name (4 characters) that SUBMIT ... TO SAP-SPOOL and
+        "! the spool parameters take
+        short_name  TYPE string,
+        "! the long name the user sees (SPAD)
+        name        TYPE string,
+        device_type TYPE string,
+        location    TYPE string,
+        "! the comment maintained in SPAD
+        message     TYPE string,
+      END OF ty_s_printer.
+    TYPES ty_t_printer TYPE STANDARD TABLE OF ty_s_printer WITH EMPTY KEY.
+
+    "! The output devices of the system (TSP03D) that are not locked in SPAD,
+    "! sorted by long name - the list behind the printer field of the SAP GUI
+    "! print dialog. t_name selects them by long name as a select-option.
+    "! max_rows 0 reads all. Not on ABAP Cloud.
+    CLASS-METHODS print_get_printers
+      IMPORTING
+        t_name        TYPE ty_t_range OPTIONAL
+        max_rows      TYPE i DEFAULT 500
+      RETURNING
+        VALUE(result) TYPE ty_t_printer.
+
+    "! The default output device of a user (USR01-SPLD, maintained in SU3),
+    "! as its long name; empty when the user has none. Not on ABAP Cloud.
+    CLASS-METHODS print_get_default_printer
+      IMPORTING
+        user          TYPE clike DEFAULT sy-uname
+      RETURNING
+        VALUE(result) TYPE string.
+
     "! Renders an Adobe form (PDF-based print form, SFP) to PDF. The components
     "! of `data` are passed to the form interface parameters of the same name.
     "! Standard ABAP only.
@@ -24162,6 +24195,91 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
                       current     = c_trim( CONV string( ls_nriv-nrlevel ) )
                       external    = xsdbool( ls_nriv-externind IS NOT INITIAL ) ) INTO TABLE result.
     ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD print_get_printers.
+
+    TYPES:
+      BEGIN OF ty_s_tsp03d,
+        padest     TYPE c LENGTH 4,
+        name       TYPE c LENGTH 30,
+        patype     TYPE c LENGTH 8,
+        pastandort TYPE c LENGTH 60,
+        pamsg      TYPE c LENGTH 60,
+      END OF ty_s_tsp03d.
+    DATA lt_tsp03d TYPE STANDARD TABLE OF ty_s_tsp03d WITH EMPTY KEY.
+    DATA lt_filter TYPE ty_t_filter_multi.
+
+    x_raise_on_cloud( `print_get_printers` ).
+
+    INSERT VALUE #( name    = `NAME`
+                    t_range = t_name ) INTO TABLE lt_filter.
+    DATA(lv_where) = filter_get_sql_where( lt_filter ).
+    " locked devices (SPAD, "Lock printer in system") are not offered
+    lv_where = COND #( WHEN lv_where IS INITIAL THEN `PADISABLED = ' '`
+                       ELSE |( { lv_where } ) AND PADISABLED = ' '| ).
+
+    TRY.
+        DATA(lv_tab) = `TSP03D`.
+        IF max_rows > 0.
+          SELECT padest, name, patype, pastandort, pamsg
+            FROM (lv_tab)
+            WHERE (lv_where)
+            ORDER BY name
+            INTO CORRESPONDING FIELDS OF TABLE @lt_tsp03d
+            UP TO @max_rows ROWS.
+        ELSE.
+          SELECT padest, name, patype, pastandort, pamsg
+            FROM (lv_tab)
+            WHERE (lv_where)
+            ORDER BY name
+            INTO CORRESPONDING FIELDS OF TABLE @lt_tsp03d.
+        ENDIF.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    LOOP AT lt_tsp03d INTO DATA(ls_tsp03d).
+      INSERT VALUE #( short_name  = c_trim( CONV string( ls_tsp03d-padest ) )
+                      name        = c_trim( CONV string( ls_tsp03d-name ) )
+                      device_type = c_trim( CONV string( ls_tsp03d-patype ) )
+                      location    = c_trim( CONV string( ls_tsp03d-pastandort ) )
+                      message     = c_trim( CONV string( ls_tsp03d-pamsg ) ) ) INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD print_get_default_printer.
+
+    DATA lv_spld TYPE c LENGTH 4.
+    DATA lv_name TYPE c LENGTH 30.
+
+    x_raise_on_cloud( `print_get_default_printer` ).
+
+    DATA(lv_user) = to_upper( c_trim( user ) ).
+    TRY.
+        DATA(lv_tab) = `USR01`.
+        SELECT SINGLE spld FROM (lv_tab) WHERE bname = @lv_user INTO @lv_spld.
+        IF lv_spld IS INITIAL.
+          RETURN.
+        ENDIF.
+        " USR01 keeps the short name, the user knows the long one
+        lv_tab = `TSP03D`.
+        SELECT SINGLE name FROM (lv_tab) WHERE padest = @lv_spld INTO @lv_name.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    IF lv_name IS INITIAL.
+      result = c_trim( CONV string( lv_spld ) ).
+    ELSE.
+      result = c_trim( CONV string( lv_name ) ).
+    ENDIF.
 
   ENDMETHOD.
 

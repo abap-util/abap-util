@@ -846,6 +846,10 @@ DATA(lv_status) = zabaputil_cl_util_context=>job_get_status( jobname = `ZMY_JOB`
 DATA(lt_jobs)      = zabaputil_cl_util_context=>job_search( t_status = VALUE #( ( sign = `I` option = `EQ` low = `A` ) )  date_from = sy-datum ).
 DATA(lt_intervals) = zabaputil_cl_util_context=>numrange_get_intervals( t_object = VALUE #( ( sign = `I` option = `CP` low = `Z*` ) ) ).
 
+" Output devices for a print dialog (TSP03D, locked ones left out) and the user's default (SU3)
+DATA(lt_printers) = zabaputil_cl_util_context=>print_get_printers( ).
+DATA(lv_printer)  = zabaputil_cl_util_context=>print_get_default_printer( ).
+
 " Generic DB access by table name
 DATA(lv_exists) = zabaputil_cl_util_context=>db_check_table_exists( `T000` ).
 DATA(lr_rows)   = zabaputil_cl_util_context=>db_select_by_name( tabname = `T000`  max_rows = 10 ).
