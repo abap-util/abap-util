@@ -8682,6 +8682,8 @@ CLASS ltcl_sys_lists DEFINITION FINAL
   PRIVATE SECTION.
     METHODS jobs_answer      FOR TESTING RAISING cx_static_check.
     METHODS intervals_answer FOR TESTING RAISING cx_static_check.
+    METHODS printers_answer  FOR TESTING RAISING cx_static_check.
+    METHODS default_printer  FOR TESTING RAISING cx_static_check.
 
 ENDCLASS.
 
@@ -8704,6 +8706,24 @@ CLASS ltcl_sys_lists IMPLEMENTATION.
     TRY.
         cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>numrange_get_intervals(
                                                  t_object = VALUE #( ( sign = `I` option = `EQ` low = `ZABAPUTIL0` ) ) ) ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+        " ABAP Cloud, or a runtime without the table
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD printers_answer.
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>print_get_printers(
+                                                 t_name = VALUE #( ( sign = `I` option = `EQ` low = `ZABAPUTIL_NONE` ) ) ) ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+        " ABAP Cloud, or a runtime without the table
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD default_printer.
+    " a user nobody has: no printer
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>print_get_default_printer( `ZABAPUTIL_NONE` ) ).
       CATCH zabaputil_cx_util_error ##NO_HANDLER.
         " ABAP Cloud, or a runtime without the table
     ENDTRY.

@@ -640,7 +640,7 @@ DATA(lt_codepoints) = zabaputil_cl_util_context=>c_get_codepoints( `A` ). " => 6
 ```
 
 ###### PDF
-PDF files written in plain ABAP (`src/pdf/`): no Adobe Document Services, no spool, no form. The only system calls are the byte conversion and the deflate of the context class, so the same source runs on NW 7.02, Standard ABAP and ABAP Cloud.
+PDF files written in plain ABAP (`src/01/`): no Adobe Document Services, no spool, no form. The only system calls are the byte conversion and the deflate of the context class, so the same source runs on NW 7.02, Standard ABAP and ABAP Cloud.
 
 ```abap
 " Draw at fixed positions - coordinates in mm from the top left corner
@@ -845,6 +845,10 @@ DATA(lv_status) = zabaputil_cl_util_context=>job_get_status( jobname = `ZMY_JOB`
 " The job list (SM37) and the number range intervals (SNRO) - select-options, newest jobs first
 DATA(lt_jobs)      = zabaputil_cl_util_context=>job_search( t_status = VALUE #( ( sign = `I` option = `EQ` low = `A` ) )  date_from = sy-datum ).
 DATA(lt_intervals) = zabaputil_cl_util_context=>numrange_get_intervals( t_object = VALUE #( ( sign = `I` option = `CP` low = `Z*` ) ) ).
+
+" Output devices for a print dialog (TSP03D, locked ones left out) and the user's default (SU3)
+DATA(lt_printers) = zabaputil_cl_util_context=>print_get_printers( ).
+DATA(lv_printer)  = zabaputil_cl_util_context=>print_get_default_printer( ).
 
 " Generic DB access by table name
 DATA(lv_exists) = zabaputil_cl_util_context=>db_check_table_exists( `T000` ).
