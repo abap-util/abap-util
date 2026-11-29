@@ -94,6 +94,7 @@ src/
 ├── zabaputil_cl_util_context.clas.abap   # THE master utility façade (strings, JSON, XML, RTTI,
 │                                         #   UUID, calendar, locks, BAL, transports, ...)
 ├── zabaputil_cl_util_http.clas.abap      # Unified HTTP abstraction (on-premise + cloud)
+├── zabaputil_cl_util_ai.clas.abap        # Language models: Claude, OpenAI-compatible, ABAP AI SDK (ISLM)
 ├── zabaputil_cl_util_db.clas.abap        # Key/value persistence (table zabaputil_t_91)
 ├── zabaputil_cl_util_log.clas.abap       # Logging
 ├── zabaputil_cl_util_msg.clas.abap       # Message handling

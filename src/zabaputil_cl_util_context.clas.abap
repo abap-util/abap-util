@@ -1855,6 +1855,17 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE xstring.
 
+    "! Removes a GOS attachment (doc_id from gos_list) from a business
+    "! object and deletes its document. Only a document that is attached to
+    "! this object is touched - a doc_id from a user cannot name any other
+    "! SAPoffice document. Commits (BINARY_RELATION_DELETE_COMMIT). Standard
+    "! ABAP only.
+    CLASS-METHODS gos_delete
+      IMPORTING
+        object_type TYPE clike
+        object_key  TYPE clike
+        doc_id      TYPE clike.
+
     " ========== Deep Comparison ==========
 
     CLASS-METHODS data_equals
@@ -2814,14 +2825,24 @@ CLASS zabaputil_cl_util_context DEFINITION
         source      TYPE clike
         destination TYPE clike.
 
+    "! Imports a request into a target system with TMS and returns the
+    "! return code of tp (0 ok, 4 warnings, 152 not in the import queue yet).
+    "! target_system: `SYSTEM` or `SYSTEM.CLIENT` (tr_get_target_systems).
+    "! destination: an RFC destination into the target system - the import
+    "! modules then run there, as a transport of copies needs it where the
+    "! domain controller cannot import into the target itself. max_wait_seconds:
+    "! a request that is not in the import queue yet (152) is tried again,
+    "! once a second, until it is or the time is up. Not on ABAP Cloud.
     CLASS-METHODS tr_import
       IMPORTING
-        trkorr         TYPE clike
-        target_system  TYPE clike
-        client         TYPE clike OPTIONAL
-        ignore_version TYPE abap_bool DEFAULT abap_true
+        trkorr           TYPE clike
+        target_system    TYPE clike
+        client           TYPE clike OPTIONAL
+        ignore_version   TYPE abap_bool DEFAULT abap_true
+        destination      TYPE clike OPTIONAL
+        max_wait_seconds TYPE i DEFAULT 0
       RETURNING
-        VALUE(result)  TYPE i.
+        VALUE(result)    TYPE i.
 
     CLASS-METHODS tr_check_status
       IMPORTING
@@ -2830,6 +2851,52 @@ CLASS zabaputil_cl_util_context DEFINITION
       EXPORTING
         imported TYPE abap_bool
         rc       TYPE i.
+
+    "! The systems a transport target stands for, each as `SYSTEM.CLIENT`
+    "! (`SYSTEM` where the target has no client) - the form tr_import takes.
+    "! A target that is no transport group is the one system itself; a
+    "! transport group (a name starting with `/`) is read from TCETARG in its
+    "! newest version. Not on ABAP Cloud.
+    CLASS-METHODS tr_get_target_systems
+      IMPORTING
+        target        TYPE clike
+      RETURNING
+        VALUE(result) TYPE string_table.
+
+    TYPES:
+      BEGIN OF ty_s_tr_header,
+        trkorr      TYPE string,
+        description TYPE string,
+        owner       TYPE string,
+        "! D modifiable, L locked, R / N released
+        status      TYPE string,
+        "! K workbench, W customizing, T transport of copies, ... (E070-TRFUNCTION)
+        type        TYPE string,
+        target      TYPE string,
+        "! the request of a task, empty for a request
+        parent      TYPE string,
+        date        TYPE d,
+        time        TYPE t,
+      END OF ty_s_tr_header.
+    TYPES ty_t_tr_header TYPE STANDARD TABLE OF ty_s_tr_header WITH EMPTY KEY.
+
+    "! Requests (and tasks) from E070 with their text from E07T - the logon
+    "! language, another one where it has none -, newest first. The ranges
+    "! select by number, owner and text as select-options do (`*` patterns
+    "! with CP). Modifiable ones only unless with_released, requests only
+    "! unless with_tasks, transports of copies (type T) only with
+    "! with_copies. max_rows 0 reads all. Not on ABAP Cloud.
+    CLASS-METHODS tr_get_requests
+      IMPORTING
+        t_trkorr      TYPE ty_t_range OPTIONAL
+        t_owner       TYPE ty_t_range OPTIONAL
+        t_text        TYPE ty_t_range OPTIONAL
+        with_released TYPE abap_bool DEFAULT abap_false
+        with_tasks    TYPE abap_bool DEFAULT abap_false
+        with_copies   TYPE abap_bool DEFAULT abap_false
+        max_rows      TYPE i DEFAULT 500
+      RETURNING
+        VALUE(result) TYPE ty_t_tr_header.
 
     " ========== Enqueue/Dequeue Locks ==========
 
@@ -2853,6 +2920,52 @@ CLASS zabaputil_cl_util_context DEFINITION
         owner_vb    TYPE string,
       END OF ty_s_lock.
     TYPES ty_t_lock TYPE STANDARD TABLE OF ty_s_lock WITH DEFAULT KEY.
+
+    " calls a lock module by name: result = it succeeded. subrc: 0, 1 for
+    " FOREIGN_LOCK of an ENQUEUE_ module, 4 for any other exception it
+    " raised, 99 when the call itself failed (no such module, a parameter
+    " it does not have). Each value is typed like the module's parameter
+    " (a STRING for a VBAK-VBELN parameter is a CALL_FUNCTION_CONFLICT_TYPE).
+    " ABAP Cloud: the lock object behind the name through
+    " CL_ABAP_LOCK_OBJECT_FACTORY, ENQUEUE or DEQUEUE with the values as
+    " parameters - CX_ABAP_FOREIGN_LOCK is subrc 1
+    CLASS-METHODS lock_call_function
+      IMPORTING
+        val     TYPE clike
+        t_param TYPE ty_t_lock_param OPTIONAL
+      EXPORTING
+        subrc   TYPE i
+        result  TYPE abap_bool
+        message TYPE string.
+
+    "! abap_true when val names the ENQUEUE_ or DEQUEUE_ module of an active
+    "! lock object (DD25L, aggregate type E) - namespaced names included
+    "! (`/ABC/ENQUEUE_EZOBJ`). A caller that takes the name from a request
+    "! checks it here before it calls the module. ABAP Cloud: the lock
+    "! object API knows the object.
+    CLASS-METHODS lock_check_function
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    TYPES:
+      BEGIN OF ty_s_lock_object,
+        "! the lock object (DD25L-VIEWNAME), ENQUEUE_<name> its module
+        name    TYPE string,
+        tabname TYPE string,
+      END OF ty_s_lock_object.
+    TYPES ty_t_lock_object TYPE STANDARD TABLE OF ty_s_lock_object WITH EMPTY KEY.
+
+    "! The active lock objects with their tables (DD25L, DD26S), one row per
+    "! table, sorted by name. t_name selects the lock objects as a
+    "! select-option. max_rows 0 reads all. Not on ABAP Cloud.
+    CLASS-METHODS lock_get_objects
+      IMPORTING
+        t_name        TYPE ty_t_range OPTIONAL
+        max_rows      TYPE i DEFAULT 500
+      RETURNING
+        VALUE(result) TYPE ty_t_lock_object.
 
     CLASS-METHODS lock_set
       IMPORTING
@@ -2940,6 +3053,9 @@ CLASS zabaputil_cl_util_context DEFINITION
       END OF ty_s_changdoc.
     TYPES ty_t_changdoc TYPE STANDARD TABLE OF ty_s_changdoc WITH EMPTY KEY.
 
+    "! AUTHORITY-CHECK of one field and the activity. activity initial
+    "! checks the field alone - for an object without ACTVT (S_ADMI_FCD,
+    "! S_TCODE), where naming ACTVT would always fail.
     CLASS-METHODS auth_check
       IMPORTING
         object        TYPE clike
@@ -3046,12 +3162,23 @@ CLASS zabaputil_cl_util_context DEFINITION
     "! takes. job_name: initial is JOB_<date><time>. A job that cannot be
     "! submitted or closed is deleted again and raises
     "! zabaputil_cx_util_error. Not on ABAP Cloud (application jobs).
+    "! start_date / start_time: the job starts then instead of at once
+    "! (start_immediate is then ignored); without either and without
+    "! start_immediate it is only scheduled. A period (minutes, hours, days,
+    "! weeks, months - more than one adds up) repeats it from its start.
     CLASS-METHODS job_submit
       IMPORTING
         report          TYPE clike
         variant         TYPE clike OPTIONAL
         start_immediate TYPE abap_bool DEFAULT abap_true
         job_name        TYPE clike OPTIONAL
+        start_date      TYPE d OPTIONAL
+        start_time      TYPE t OPTIONAL
+        period_minutes  TYPE i DEFAULT 0
+        period_hours    TYPE i DEFAULT 0
+        period_days     TYPE i DEFAULT 0
+        period_weeks    TYPE i DEFAULT 0
+        period_months   TYPE i DEFAULT 0
       RETURNING
         VALUE(result)   TYPE ty_s_job.
 
@@ -3865,6 +3992,45 @@ CLASS zabaputil_cl_util_context DEFINITION
         VALUE(result) TYPE string.
 
     TYPES:
+      BEGIN OF ty_s_client,
+        client TYPE string,
+        text   TYPE string,
+      END OF ty_s_client.
+    TYPES ty_t_client TYPE STANDARD TABLE OF ty_s_client WITH EMPTY KEY.
+
+    "! The clients of the system (T000) with their names. ABAP Cloud has one
+    "! client to a tenant: the current one, without a name.
+    CLASS-METHODS sys_get_clients
+      RETURNING
+        VALUE(result) TYPE ty_t_client.
+
+    TYPES:
+      BEGIN OF ty_s_user,
+        name      TYPE string,
+        full_name TYPE string,
+      END OF ty_s_user.
+    TYPES ty_t_user TYPE STANDARD TABLE OF ty_s_user WITH EMPTY KEY.
+
+    "! Users of the client (USR02) with their full names (USER_ADDR), sorted
+    "! by name. t_name selects them as a select-option; only_valid leaves out
+    "! locked users and those outside their validity. max_rows 0 reads all.
+    "! Not on ABAP Cloud.
+    CLASS-METHODS user_get_list
+      IMPORTING
+        t_name        TYPE ty_t_range OPTIONAL
+        only_valid    TYPE abap_bool DEFAULT abap_true
+        max_rows      TYPE i DEFAULT 200
+      RETURNING
+        VALUE(result) TYPE ty_t_user.
+
+    "! Raises a background event (SM64), which starts the jobs waiting for
+    "! it. param: the event parameter. Not on ABAP Cloud.
+    CLASS-METHODS job_event_raise
+      IMPORTING
+        eventid TYPE clike
+        param   TYPE clike OPTIONAL.
+
+    TYPES:
       BEGIN OF ty_s_job_log,
         date    TYPE d,
         time    TYPE t,
@@ -4424,6 +4590,20 @@ CLASS zabaputil_cl_util_context DEFINITION
       IMPORTING
         method TYPE clike.
 
+    " one import with TMS, in this system or through destination in the
+    " target system - the return code of tp (152: the request is not in the
+    " import queue yet)
+    CLASS-METHODS tr_import_call
+      IMPORTING
+        trkorr         TYPE clike
+        system         TYPE clike
+        client         TYPE clike
+        ignore_version TYPE abap_bool
+        destination    TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result)  TYPE i.
+
+
     CLASS-METHODS sys_fm_get_interface
       IMPORTING
         function      TYPE clike
@@ -4965,21 +5145,6 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_changdoc.
 
-    " calls a lock module by name: result = it succeeded. subrc: 0, 1 for
-    " FOREIGN_LOCK of an ENQUEUE_ module, 4 for any other exception it
-    " raised, 99 when the call itself failed (no such module, a parameter
-    " it does not have). Each value is typed like the module's parameter
-    " (a STRING for a VBAK-VBELN parameter is a CALL_FUNCTION_CONFLICT_TYPE).
-    " ABAP Cloud: the lock object behind the name through
-    " CL_ABAP_LOCK_OBJECT_FACTORY, ENQUEUE or DEQUEUE with the values as
-    " parameters - CX_ABAP_FOREIGN_LOCK is subrc 1
-    CLASS-METHODS lock_call_function
-      IMPORTING
-        val     TYPE clike
-        t_param TYPE ty_t_lock_param OPTIONAL
-      EXPORTING
-        subrc   TYPE i
-        result  TYPE abap_bool.
 
     " the importing parameters of a lock module that make the lock
     " argument (SEQG3-GARG), in their order: the client and the key
@@ -12317,39 +12482,89 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
     IF check_abap_cloud( ).
 
-*          data(lo_current_user) = xco_cp=>sy->user( ).
-*
-*    DATA(lo_kind_filter) = xco_cp_transport=>filter->kind( xco_cp_transport=>kind->task ).
-*    DATA(lo_owner_filter) = xco_cp_transport=>filter->owner( xco_cp_abap_sql=>constraint->equal( lo_current_user->name ) ).
-*    DATA(lo_status_filter) = xco_cp_transport=>filter->status( xco_cp_transport=>status->modifiable ).
-*    DATA(lo_type_filter) = xco_cp_transport=>filter->type( io_type = xco_cp_transport=>type->customizing_task ).
-*    DATA(lt_transports) = xco_cp_cts=>transports->where( VALUE #( ( lo_kind_filter )
-*                                                                  ( lo_owner_filter )
-*                                                                  ( lo_status_filter )
-*                                                                  ( lo_type_filter ) )
-*    )->resolve( xco_cp_transport=>resolution->request ).
-*
-*    LOOP AT lt_transports INTO DATA(lo_transport).
-*      DATA(lo_transport_request) = lo_transport->get_request( ).
-*
-*      DATA(prop) = lo_transport_request->properties( )->get( ).
-*
-*      DATA(tasks) = lo_transport_request->get_tasks( ).
-*
-*      LOOP AT tasks INTO DATA(task).
-*
-*        IF lo_current_user->name = task->properties( )->get_owner( )->name.
-*
-*          DATA(data) = VALUE ty_s_data( short_description = prop-short_description
-*                                        transport         = lo_transport_request->value
-*                                        task              = task->value ).
-*          APPEND data TO mt_data.
-*
-*        ENDIF.
-*
-*      ENDLOOP.
-*
-*    ENDLOOP.
+      " Cloud: XCO_CP_CTS=>TRANSPORTS->WHERE( task, owner, modifiable,
+      " customizing task )->RESOLVE( request ), then the tasks of each
+      " request that belong to the user - the rows bus_tr_add records on
+      DATA lt_filter_c TYPE STANDARD TABLE OF REF TO object WITH EMPTY KEY.
+      DATA lo_req_c    TYPE REF TO object.
+      DATA lo_task_c   TYPE REF TO object.
+      DATA lv_user_c   TYPE c LENGTH 12.
+      FIELD-SYMBOLS <lt_req_c>  TYPE ANY TABLE.
+      FIELD-SYMBOLS <lt_task_c> TYPE ANY TABLE.
+      FIELD-SYMBOLS <lo_any_c>  TYPE any.
+      FIELD-SYMBOLS <prop_c>    TYPE any.
+      FIELD-SYMBOLS <pcomp_c>   TYPE any.
+      FIELD-SYMBOLS <owner_c>   TYPE any.
+      TRY.
+          lv_user_c = sy-uname.
+          DATA(lo_filter_c) = dyn_static( `XCO_CP_TRANSPORT=>FILTER` ).
+          INSERT dyn_call_obj( obj  = lo_filter_c
+                               name = `KIND`
+                               arg  = dyn_call_obj( obj  = dyn_static( `XCO_CP_TRANSPORT=>KIND` )
+                                                    name = `TASK` ) ) INTO TABLE lt_filter_c.
+          INSERT dyn_call_obj( obj  = lo_filter_c
+                               name = `OWNER`
+                               arg  = dyn_call_obj( obj  = dyn_static( `XCO_CP_ABAP_SQL=>CONSTRAINT` )
+                                                    name = `EQUAL`
+                                                    arg  = lv_user_c ) ) INTO TABLE lt_filter_c.
+          INSERT dyn_call_obj( obj  = lo_filter_c
+                               name = `STATUS`
+                               arg  = dyn_call_obj( obj  = dyn_static( `XCO_CP_TRANSPORT=>STATUS` )
+                                                    name = `MODIFIABLE` ) ) INTO TABLE lt_filter_c.
+          INSERT dyn_call_obj( obj  = lo_filter_c
+                               name = `TYPE`
+                               arg  = dyn_call_obj( obj  = dyn_static( `XCO_CP_TRANSPORT=>TYPE` )
+                                                    name = `CUSTOMIZING_TASK` ) ) INTO TABLE lt_filter_c.
+
+          DATA(lr_req_c) = dyn_call( obj  = dyn_call_obj( obj  = dyn_static( `XCO_CP_CTS=>TRANSPORTS` )
+                                                          name = `WHERE`
+                                                          arg  = lt_filter_c )
+                                     name = `RESOLVE`
+                                     arg  = dyn_call_obj( obj  = dyn_static( `XCO_CP_TRANSPORT=>RESOLUTION` )
+                                                          name = `REQUEST` ) ).
+          ASSIGN lr_req_c->* TO <lt_req_c>.
+
+          LOOP AT <lt_req_c> ASSIGNING <lo_any_c>.
+            lo_req_c ?= <lo_any_c>.
+            DATA(ls_data_c) = VALUE ty_s_transport( ).
+            ls_data_c-transport = xco_text( dyn_call( obj  = lo_req_c
+                                                      name = `VALUE` ) ).
+            DATA(lr_prop_c) = dyn_call( obj  = dyn_call_obj( obj  = lo_req_c
+                                                             name = `PROPERTIES` )
+                                        name = `GET` ).
+            ASSIGN lr_prop_c->* TO <prop_c>.
+            ASSIGN COMPONENT `SHORT_DESCRIPTION` OF STRUCTURE <prop_c> TO <pcomp_c>.
+            IF sy-subrc = 0.
+              ls_data_c-short_description = <pcomp_c>.
+            ENDIF.
+
+            DATA(lr_task_c) = dyn_call( obj  = lo_req_c
+                                        name = `GET_TASKS` ).
+            ASSIGN lr_task_c->* TO <lt_task_c>.
+            LOOP AT <lt_task_c> ASSIGNING <lo_any_c>.
+              lo_task_c ?= <lo_any_c>.
+              " the owner is an object with the user name as attribute NAME
+              DATA(lr_owner_c) = dyn_call( obj  = dyn_call_obj( obj  = lo_task_c
+                                                                name = `PROPERTIES` )
+                                           name = `GET_OWNER` ).
+              ASSIGN lr_owner_c->* TO <owner_c>.
+              DATA lo_owner_c TYPE REF TO object.
+              lo_owner_c ?= <owner_c>.
+              ASSIGN lo_owner_c->(`NAME`) TO <pcomp_c>.
+              IF sy-subrc <> 0 OR <pcomp_c> <> lv_user_c.
+                CONTINUE.
+              ENDIF.
+              ls_data_c-task = xco_text( dyn_call( obj  = lo_task_c
+                                                   name = `VALUE` ) ).
+              INSERT ls_data_c INTO TABLE mt_data.
+            ENDLOOP.
+          ENDLOOP.
+
+        CATCH cx_root INTO DATA(lx_read_c).
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = lx_read_c.
+      ENDTRY.
 
     ELSE.
 
@@ -13618,10 +13833,10 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   METHOD tr_import.
 
-    " a request number as the modules type it - a CLIKE actual of another
-    " length or a string is a type conflict of the dynamic call
-    DATA lv_trkorr_c TYPE c LENGTH 20.
-    lv_trkorr_c = trkorr.
+    DATA lv_system  TYPE c LENGTH 10.
+    DATA lv_client  TYPE c LENGTH 3.
+    DATA lv_seconds TYPE i VALUE 1.
+    DATA lv_fm      TYPE string.
 
     " Importing transports via TMS (TMS_MGR_*) is not available on ABAP Cloud.
     IF check_abap_cloud( ).
@@ -13630,68 +13845,41 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
           val = `tr_import is not supported on ABAP Cloud`.
     ENDIF.
 
-    " Import a transport request into a target system via TMS. The target
-    " system may be given as `SYSTEM` or `SYSTEM.CLIENT`; an explicit client
-    " parameter takes precedence, otherwise the current client is used.
+    " The target system may be given as `SYSTEM` or `SYSTEM.CLIENT`; an
+    " explicit client parameter takes precedence, otherwise the current
+    " client is used.
+    SPLIT target_system AT `.` INTO lv_system lv_client.
+    IF lv_client IS INITIAL.
+      lv_client = COND #( WHEN client IS NOT INITIAL THEN client ELSE sy-mandt ).
+    ENDIF.
+
     TRY.
-
-        DATA lv_system  TYPE c LENGTH 8.
-        DATA lv_client  TYPE c LENGTH 3.
-        DATA lv_retcode TYPE c LENGTH 4.
-        DATA lr_exc     TYPE REF TO data.
-        FIELD-SYMBOLS <exc> TYPE any.
-        DATA lv_fm TYPE string.
-
-        SPLIT target_system AT `.` INTO lv_system lv_client.
-        IF lv_client IS INITIAL.
-          IF client IS NOT INITIAL.
-            lv_client = client.
-          ELSE.
-            lv_client = sy-mandt.
+        DATA(lv_tries) = max_wait_seconds.
+        DO.
+          result = tr_import_call( trkorr         = trkorr
+                                   system         = lv_system
+                                   client         = lv_client
+                                   ignore_version = ignore_version
+                                   destination    = destination ).
+          " 152: the request is not in the import queue of the target yet -
+          " a request released a moment ago reaches it after a while
+          IF result <> 152 OR lv_tries <= 0.
+            EXIT.
           ENDIF.
-        ENDIF.
-
-        CREATE DATA lr_exc TYPE (`STMSCALERT`).
-        ASSIGN lr_exc->* TO <exc>.
-
-        lv_fm = `TMS_MGR_REFRESH_IMPORT_QUEUES`.
-        CALL FUNCTION lv_fm
-          EXPORTING
-            iv_system    = lv_system
-            iv_monitor   = abap_true
-            iv_verbose   = abap_true
-          IMPORTING
-            es_exception = <exc>
-          EXCEPTIONS
-            error_message = 99
-            OTHERS        = 99.
-        IF sy-subrc = 99.
-          RAISE EXCEPTION TYPE zabaputil_cx_util_error
-            EXPORTING
-              val = `TMS_MGR_REFRESH_IMPORT_QUEUES failed`.
-        ENDIF.
-
-        lv_fm = `TMS_MGR_IMPORT_TR_REQUEST`.
-        CALL FUNCTION lv_fm
-          EXPORTING
-            iv_system                  = lv_system
-            iv_request                 = lv_trkorr_c
-            iv_client                  = lv_client
-            iv_ignore_cvers            = ignore_version
-          IMPORTING
-            ev_tp_ret_code             = lv_retcode
-          EXCEPTIONS
-            read_config_failed         = 1
-            table_of_requests_is_empty = 2
-            error_message              = 3
-            OTHERS                     = 3.
-        IF sy-subrc <> 0.
-          RAISE EXCEPTION TYPE zabaputil_cx_util_error
-            EXPORTING
-              val = `TMS_MGR_IMPORT_TR_REQUEST failed`.
-        ENDIF.
-
-        result = lv_retcode.
+          lv_tries = lv_tries - 1.
+          " WAIT UP TO is no statement of ABAP Cloud, where this class has
+          " to activate as well: the pause is a function module by name
+          TRY.
+              lv_fm = `ENQUE_SLEEP`.
+              CALL FUNCTION lv_fm
+                EXPORTING
+                  seconds       = lv_seconds
+                EXCEPTIONS
+                  error_message = 2
+                  OTHERS        = 1.
+            CATCH cx_root ##NO_HANDLER.
+          ENDTRY.
+        ENDDO.
 
       CATCH zabaputil_cx_util_error INTO DATA(lx_known).
         RAISE EXCEPTION lx_known.
@@ -15064,9 +15252,17 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     lv_value    = value.
     lv_activity = activity.
 
-    AUTHORITY-CHECK OBJECT lv_object
-      ID lv_field FIELD lv_value
-      ID 'ACTVT' FIELD lv_activity.
+    " an object without the field ACTVT (S_ADMI_FCD, S_TCODE) is checked
+    " with an empty activity - naming a field the object does not have is
+    " a failed check, never a granted one
+    IF lv_activity IS INITIAL.
+      AUTHORITY-CHECK OBJECT lv_object
+        ID lv_field FIELD lv_value.
+    ELSE.
+      AUTHORITY-CHECK OBJECT lv_object
+        ID lv_field FIELD lv_value
+        ID 'ACTVT' FIELD lv_activity.
+    ENDIF.
 
     result = xsdbool( sy-subrc = 0 ).
 
@@ -15600,25 +15796,61 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
         ENDIF.
 
         lv_fm = `JOB_CLOSE`.
-        IF start_immediate = abap_true.
-          CALL FUNCTION lv_fm
-            EXPORTING
-              jobcount  = lv_jobcount
-              jobname   = lv_jobname
-              strtimmed = abap_true
-            EXCEPTIONS
-              error_message = 1
-              OTHERS        = 1.
-        ELSE.
-          CALL FUNCTION lv_fm
-            EXPORTING
-              jobcount  = lv_jobcount
-              jobname   = lv_jobname
-            EXCEPTIONS
-              error_message = 1
-              OTHERS        = 1.
+        " only what is asked for goes to JOB_CLOSE, each value typed like
+        " its parameter (PRDDAYS is NUMC 3, the other periods NUMC 2)
+        DATA lt_close     TYPE abap_func_parmbind_tab.
+        DATA lt_close_exc TYPE abap_func_excpbind_tab.
+        DATA lr_close     TYPE REF TO data.
+        FIELD-SYMBOLS <close> TYPE any.
+        DATA(lt_close_if) = sys_fm_get_interface( lv_fm ).
+        DATA(lv_periodic) = xsdbool( period_minutes > 0 OR period_hours > 0 OR period_days > 0
+                                     OR period_weeks > 0 OR period_months > 0 ).
+        DATA(lv_at) = xsdbool( start_date IS NOT INITIAL OR start_time IS NOT INITIAL ).
+        TYPES:
+          BEGIN OF ty_s_close,
+            name  TYPE string,
+            value TYPE string,
+          END OF ty_s_close.
+        DATA lt_close_val TYPE STANDARD TABLE OF ty_s_close WITH EMPTY KEY.
+        INSERT VALUE #( name = `JOBCOUNT` value = lv_jobcount ) INTO TABLE lt_close_val.
+        INSERT VALUE #( name = `JOBNAME`  value = lv_jobname ) INTO TABLE lt_close_val.
+        IF lv_at = abap_true.
+          INSERT VALUE #( name  = `SDLSTRTDT`
+                          value = COND #( WHEN start_date IS NOT INITIAL THEN start_date ELSE sy-datum ) )
+                 INTO TABLE lt_close_val.
+          INSERT VALUE #( name = `SDLSTRTTM` value = start_time ) INTO TABLE lt_close_val.
+        ELSEIF start_immediate = abap_true.
+          INSERT VALUE #( name = `STRTIMMED` value = abap_true ) INTO TABLE lt_close_val.
         ENDIF.
-        IF sy-subrc <> 0.
+        IF lv_periodic = abap_true.
+          INSERT VALUE #( name = `PRDMINS`   value = period_minutes ) INTO TABLE lt_close_val.
+          INSERT VALUE #( name = `PRDHOURS`  value = period_hours ) INTO TABLE lt_close_val.
+          INSERT VALUE #( name = `PRDDAYS`   value = period_days ) INTO TABLE lt_close_val.
+          INSERT VALUE #( name = `PRDWEEKS`  value = period_weeks ) INTO TABLE lt_close_val.
+          INSERT VALUE #( name = `PRDMONTHS` value = period_months ) INTO TABLE lt_close_val.
+        ENDIF.
+        LOOP AT lt_close_val INTO DATA(ls_close_val).
+          DATA(ls_close_if) = VALUE ty_s_fm_param( ).
+          ASSIGN lt_close_if[ parameter = ls_close_val-name ] TO FIELD-SYMBOL(<close_if>).
+          IF sy-subrc = 0.
+            ls_close_if = <close_if>.
+          ELSE.
+            RAISE EXCEPTION TYPE zabaputil_cx_util_error
+              EXPORTING
+                val = |JOB_CLOSE has no parameter { ls_close_val-name }|.
+          ENDIF.
+          lr_close = sys_fm_create_param( ls_close_if ).
+          ASSIGN lr_close->* TO <close>.
+          <close> = ls_close_val-value.
+          INSERT VALUE #( name  = ls_close_val-name
+                          kind  = abap_func_exporting
+                          value = lr_close ) INTO TABLE lt_close.
+        ENDLOOP.
+        INSERT VALUE #( name = `ERROR_MESSAGE` value = 1 ) INTO TABLE lt_close_exc.
+        INSERT VALUE #( name = `OTHERS`        value = 1 ) INTO TABLE lt_close_exc.
+        IF sys_fm_call( function    = lv_fm
+                        t_param     = lt_close
+                        t_exception = lt_close_exc ) <> 0.
           RAISE EXCEPTION TYPE zabaputil_cx_util_error
             EXPORTING
               val = `JOB_CLOSE failed`.
@@ -16048,6 +16280,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
     CLEAR subrc.
     CLEAR result.
+    CLEAR message.
     lv_function = c_trim_upper( val ).
 
     IF check_abap_cloud( ) = abap_true.
@@ -16128,6 +16361,11 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
           ENDIF.
       ENDTRY.
       result = xsdbool( subrc = 0 ).
+      IF subrc = 1.
+        message = |{ lv_function }: locked by { gv_lock_owner }|.
+      ELSEIF subrc <> 0 AND lx_cloud IS BOUND.
+        message = |{ lv_function }: { lx_cloud->get_text( ) }|.
+      ENDIF.
       RETURN.
     ENDIF.
 
@@ -16181,10 +16419,25 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
         subrc = sy-subrc.
         result = xsdbool( subrc = 0 ).
+        " the kernel names the user holding the lock in the first message
+        " variable; any other failure has the message of the module
+        IF subrc = 1.
+          message = |{ lv_function }: locked by { sy-msgv1 }|.
+        ELSEIF subrc <> 0 AND sy-msgid IS NOT INITIAL.
+          message = |{ lv_function }: { text_get( msgid = sy-msgid
+                                                  msgno = sy-msgno
+                                                  v1    = sy-msgv1
+                                                  v2    = sy-msgv2
+                                                  v3    = sy-msgv3
+                                                  v4    = sy-msgv4 ) }|.
+        ELSEIF subrc <> 0.
+          message = |{ lv_function } failed (sy-subrc { subrc })|.
+        ENDIF.
 
-      CATCH cx_root.
+      CATCH cx_root INTO DATA(lx_call).
         subrc = 99.
         result = abap_false.
+        message = |{ lv_function }: { lx_call->get_text( ) }|.
     ENDTRY.
 
   ENDMETHOD.
@@ -22228,6 +22481,83 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD gos_delete.
+
+    DATA lr_object_a TYPE REF TO data.
+    DATA lr_object_b TYPE REF TO data.
+    DATA lv_doc_id   TYPE c LENGTH 46.
+    DATA lv_reltype  TYPE c LENGTH 4 VALUE `ATTA`.
+    FIELD-SYMBOLS <object_a> TYPE any.
+    FIELD-SYMBOLS <object_b> TYPE any.
+    FIELD-SYMBOLS <field>    TYPE any.
+
+    x_raise_on_cloud( `gos_delete` ).
+
+    TRY.
+        " only what is attached to this object - doc_id may come from a user
+        DATA(lv_id) = c_trim( CONV string( doc_id ) ).
+        DATA(lt_attached) = gos_list( object_type = object_type
+                                      object_key  = object_key ).
+        IF lv_id IS INITIAL OR NOT line_exists( lt_attached[ doc_id = lv_id ] ).
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |gos_delete: document { lv_id } is not attached to { object_type } { object_key }|.
+        ENDIF.
+
+        " the document first, without a commit: the user may not be allowed
+        " to delete a document of somebody else's folder - the attachment
+        " is removed all the same, as GOS does it
+        DATA(lv_fm) = `SO_DOCUMENT_DELETE_API1`.
+        lv_doc_id = lv_id.
+        CALL FUNCTION lv_fm
+          EXPORTING
+            document_id   = lv_doc_id
+            unread_delete = abap_true
+          EXCEPTIONS
+            error_message = 1
+            OTHERS        = 1.
+        IF sy-subrc <> 0.
+          CLEAR sy-subrc.
+        ENDIF.
+
+        CREATE DATA lr_object_a TYPE (`BORIDENT`).
+        ASSIGN lr_object_a->* TO <object_a>.
+        ASSIGN COMPONENT `OBJKEY` OF STRUCTURE <object_a> TO <field>.
+        <field> = object_key.
+        ASSIGN COMPONENT `OBJTYPE` OF STRUCTURE <object_a> TO <field>.
+        <field> = object_type.
+        CREATE DATA lr_object_b TYPE (`BORIDENT`).
+        ASSIGN lr_object_b->* TO <object_b>.
+        ASSIGN COMPONENT `OBJKEY` OF STRUCTURE <object_b> TO <field>.
+        <field> = lv_id.
+        ASSIGN COMPONENT `OBJTYPE` OF STRUCTURE <object_b> TO <field>.
+        <field> = `MESSAGE`.
+
+        lv_fm = `BINARY_RELATION_DELETE_COMMIT`.
+        CALL FUNCTION lv_fm
+          EXPORTING
+            obj_rolea     = <object_a>
+            obj_roleb     = <object_b>
+            relationtype  = lv_reltype
+          EXCEPTIONS
+            error_message = 1
+            OTHERS        = 1.
+        IF sy-subrc <> 0.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |gos_delete: document { lv_id } could not be removed from { object_type } { object_key }|.
+        ENDIF.
+
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
   METHOD sys_method_param.
 
     DATA(lo_descr) = CAST cl_abap_objectdescr( rtti_describe_by_name( type_name ) ).
@@ -23014,6 +23344,616 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
                        |nor CL_ABAP_CONV_IN_CE could convert here|
             previous = lx_first.
     ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD tr_get_target_systems.
+
+    TYPES:
+      BEGIN OF ty_s_target,
+        tarsystem TYPE c LENGTH 10,
+        tarclient TYPE c LENGTH 3,
+        version   TYPE n LENGTH 10,
+      END OF ty_s_target.
+    DATA lt_target TYPE STANDARD TABLE OF ty_s_target WITH EMPTY KEY.
+    DATA lv_group  TYPE c LENGTH 10.
+
+    DATA(lv_target) = c_trim_upper( target ).
+    IF lv_target IS INITIAL.
+      RETURN.
+    ENDIF.
+    IF lv_target(1) <> `/`.
+      INSERT lv_target INTO TABLE result.
+      RETURN.
+    ENDIF.
+
+    x_raise_on_cloud( `tr_get_target_systems` ).
+
+    lv_group = lv_target.
+    TRY.
+        DATA(lv_tab) = `TCETARG`.
+        SELECT tarsystem, tarclient, version
+          FROM (lv_tab)
+          WHERE targ_group = @lv_group
+          INTO CORRESPONDING FIELDS OF TABLE @lt_target.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    " the group in its newest version - the older ones are its history
+    SORT lt_target BY version DESCENDING.
+    DATA lv_version TYPE n LENGTH 10.
+    ASSIGN lt_target[ 1 ] TO FIELD-SYMBOL(<newest>).
+    IF sy-subrc = 0.
+      lv_version = <newest>-version.
+    ENDIF.
+    LOOP AT lt_target INTO DATA(ls_target) WHERE version = lv_version.
+      DATA(lv_system) = c_trim( CONV string( ls_target-tarsystem ) ).
+      IF ls_target-tarclient IS NOT INITIAL.
+        lv_system = |{ lv_system }.{ ls_target-tarclient }|.
+      ENDIF.
+      INSERT lv_system INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD tr_get_requests.
+
+    TYPES:
+      BEGIN OF ty_s_e070,
+        trkorr     TYPE c LENGTH 20,
+        trfunction TYPE c LENGTH 1,
+        trstatus   TYPE c LENGTH 1,
+        tarsystem  TYPE c LENGTH 10,
+        as4user    TYPE c LENGTH 12,
+        as4date    TYPE d,
+        as4time    TYPE t,
+        strkorr    TYPE c LENGTH 20,
+      END OF ty_s_e070.
+    TYPES:
+      BEGIN OF ty_s_e07t,
+        trkorr  TYPE c LENGTH 20,
+        langu   TYPE c LENGTH 1,
+        as4text TYPE c LENGTH 60,
+      END OF ty_s_e07t.
+    DATA lt_e070   TYPE STANDARD TABLE OF ty_s_e070 WITH EMPTY KEY.
+    DATA lt_e07t   TYPE STANDARD TABLE OF ty_s_e07t WITH EMPTY KEY.
+    DATA lt_part   TYPE STANDARD TABLE OF ty_s_e07t WITH EMPTY KEY.
+    DATA lt_filter TYPE ty_t_filter_multi.
+
+    x_raise_on_cloud( `tr_get_requests` ).
+
+    " number and owner go into the WHERE clause as select-options do; the
+    " text is filtered below - it is in E07T, not in E070
+    INSERT VALUE #( name    = `TRKORR`
+                    t_range = t_trkorr ) INTO TABLE lt_filter.
+    INSERT VALUE #( name    = `AS4USER`
+                    t_range = t_owner ) INTO TABLE lt_filter.
+    DATA(lv_where) = filter_get_sql_where( lt_filter ).
+    DATA(lv_more) = ``.
+    IF with_released = abap_false.
+      lv_more = `TRSTATUS IN ('D','L')`.
+    ENDIF.
+    IF with_tasks = abap_false.
+      lv_more = COND #( WHEN lv_more IS INITIAL THEN `STRKORR = ' '`
+                        ELSE |{ lv_more } AND STRKORR = ' '| ).
+    ENDIF.
+    IF with_copies = abap_false.
+      lv_more = COND #( WHEN lv_more IS INITIAL THEN `TRFUNCTION <> 'T'`
+                        ELSE |{ lv_more } AND TRFUNCTION <> 'T'| ).
+    ENDIF.
+    IF lv_more IS NOT INITIAL.
+      lv_where = COND #( WHEN lv_where IS INITIAL THEN lv_more
+                         ELSE |( { lv_where } ) AND { lv_more }| ).
+    ENDIF.
+
+    TRY.
+        DATA(lv_tab) = `E070`.
+        IF max_rows > 0.
+          SELECT trkorr, trfunction, trstatus, tarsystem, as4user, as4date, as4time, strkorr
+            FROM (lv_tab)
+            WHERE (lv_where)
+            ORDER BY as4date DESCENDING, as4time DESCENDING, trkorr DESCENDING
+            INTO CORRESPONDING FIELDS OF TABLE @lt_e070
+            UP TO @max_rows ROWS.
+        ELSE.
+          SELECT trkorr, trfunction, trstatus, tarsystem, as4user, as4date, as4time, strkorr
+            FROM (lv_tab)
+            WHERE (lv_where)
+            ORDER BY as4date DESCENDING, as4time DESCENDING, trkorr DESCENDING
+            INTO CORRESPONDING FIELDS OF TABLE @lt_e070.
+        ENDIF.
+
+        " the texts in one SELECT per 50 requests
+        DATA(lv_tab_text) = `E07T`.
+        DATA(lv_in) = ``.
+        DATA(lv_count) = 0.
+        LOOP AT lt_e070 INTO DATA(ls_e070).
+          lv_in = COND #( WHEN lv_in IS INITIAL THEN filter_sql_quote( ls_e070-trkorr )
+                          ELSE |{ lv_in },{ filter_sql_quote( ls_e070-trkorr ) }| ).
+          lv_count = lv_count + 1.
+          IF lv_count = 50 OR sy-tabix = lines( lt_e070 ).
+            DATA(lv_where_text) = |TRKORR IN ({ lv_in })|.
+            CLEAR lt_part.
+            SELECT trkorr, langu, as4text
+              FROM (lv_tab_text)
+              WHERE (lv_where_text)
+              INTO CORRESPONDING FIELDS OF TABLE @lt_part.
+            INSERT LINES OF lt_part INTO TABLE lt_e07t.
+            CLEAR lv_in.
+            lv_count = 0.
+          ENDIF.
+        ENDLOOP.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    LOOP AT lt_e070 INTO ls_e070.
+      DATA(ls_result) = VALUE ty_s_tr_header( trkorr = c_trim( CONV string( ls_e070-trkorr ) )
+                                              owner  = c_trim( CONV string( ls_e070-as4user ) )
+                                              status = ls_e070-trstatus
+                                              type   = ls_e070-trfunction
+                                              target = c_trim( CONV string( ls_e070-tarsystem ) )
+                                              parent = c_trim( CONV string( ls_e070-strkorr ) )
+                                              date   = ls_e070-as4date
+                                              time   = ls_e070-as4time ).
+      " the logon language wins, another one only fills a text still empty
+      LOOP AT lt_e07t INTO DATA(ls_e07t) WHERE trkorr = ls_e070-trkorr.
+        IF ls_result-description IS INITIAL OR ls_e07t-langu = sy-langu.
+          ls_result-description = c_trim( CONV string( ls_e07t-as4text ) ).
+        ENDIF.
+      ENDLOOP.
+      INSERT ls_result INTO TABLE result.
+    ENDLOOP.
+
+    IF t_text IS NOT INITIAL.
+      CLEAR lt_filter.
+      INSERT VALUE #( name    = `DESCRIPTION`
+                      t_range = t_text ) INTO TABLE lt_filter.
+      filter_itab( EXPORTING filter = lt_filter
+                   CHANGING  val    = result ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD tr_import_call.
+
+    DATA lv_system      TYPE c LENGTH 10.
+    DATA lv_client      TYPE c LENGTH 3.
+    DATA lv_trkorr      TYPE c LENGTH 20.
+    DATA lv_ignore      TYPE c LENGTH 1.
+    DATA lv_retcode     TYPE c LENGTH 4.
+    DATA lv_destination TYPE c LENGTH 32.
+    DATA lv_message     TYPE c LENGTH 200.
+    DATA lr_exc         TYPE REF TO data.
+    DATA lv_fm          TYPE string.
+    FIELD-SYMBOLS <exc> TYPE any.
+
+    lv_system      = system.
+    lv_client      = client.
+    lv_trkorr      = trkorr.
+    lv_ignore      = ignore_version.
+    lv_destination = destination.
+
+    CREATE DATA lr_exc TYPE (`STMSCALERT`).
+    ASSIGN lr_exc->* TO <exc>.
+
+    lv_fm = `TMS_MGR_REFRESH_IMPORT_QUEUES`.
+    IF lv_destination IS INITIAL.
+      CALL FUNCTION lv_fm
+        EXPORTING
+          iv_system     = lv_system
+          iv_monitor    = abap_true
+          iv_verbose    = abap_true
+        IMPORTING
+          es_exception  = <exc>
+        EXCEPTIONS
+          error_message = 99
+          OTHERS        = 99.
+    ELSE.
+      CALL FUNCTION lv_fm
+        DESTINATION lv_destination
+        EXPORTING
+          iv_system             = lv_system
+          iv_monitor            = abap_true
+          iv_verbose            = abap_true
+        IMPORTING
+          es_exception          = <exc>
+        EXCEPTIONS
+          system_failure        = 98 MESSAGE lv_message
+          communication_failure = 98 MESSAGE lv_message
+          OTHERS                = 99.
+    ENDIF.
+    IF sy-subrc = 98.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |{ lv_fm } through { lv_destination }: { lv_message }|.
+    ELSEIF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |{ lv_fm } failed|.
+    ENDIF.
+
+    lv_fm = `TMS_MGR_IMPORT_TR_REQUEST`.
+    IF lv_destination IS INITIAL.
+      CALL FUNCTION lv_fm
+        EXPORTING
+          iv_system                  = lv_system
+          iv_request                 = lv_trkorr
+          iv_client                  = lv_client
+          iv_ignore_cvers            = lv_ignore
+        IMPORTING
+          ev_tp_ret_code             = lv_retcode
+        EXCEPTIONS
+          read_config_failed         = 1
+          table_of_requests_is_empty = 2
+          error_message              = 3
+          OTHERS                     = 3.
+    ELSE.
+      CALL FUNCTION lv_fm
+        DESTINATION lv_destination
+        EXPORTING
+          iv_system                  = lv_system
+          iv_request                 = lv_trkorr
+          iv_client                  = lv_client
+          iv_ignore_cvers            = lv_ignore
+        IMPORTING
+          ev_tp_ret_code             = lv_retcode
+        EXCEPTIONS
+          read_config_failed         = 1
+          table_of_requests_is_empty = 2
+          system_failure             = 98 MESSAGE lv_message
+          communication_failure      = 98 MESSAGE lv_message
+          OTHERS                     = 3.
+    ENDIF.
+    IF sy-subrc = 98.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |{ lv_fm } through { lv_destination }: { lv_message }|.
+    ELSEIF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |{ lv_fm } failed|.
+    ENDIF.
+
+    result = lv_retcode.
+
+  ENDMETHOD.
+
+  METHOD lock_check_function.
+
+    DATA lv_view TYPE c LENGTH 16.
+    DATA lv_rest TYPE string.
+
+    DATA(lv_function) = c_trim_upper( val ).
+    DATA(lv_namespace) = ``.
+
+    " a namespace in front: /ABC/ENQUEUE_EZOBJ - the lock object is /ABC/EZOBJ
+    IF strlen( lv_function ) > 1 AND lv_function(1) = `/`.
+      DATA(lv_end) = find( val = lv_function
+                           sub = `/`
+                           off = 1 ).
+      IF lv_end <= 1.
+        RETURN.
+      ENDIF.
+      lv_namespace = substring( val = lv_function
+                                len = lv_end + 1 ).
+      lv_rest = substring( val = lv_function
+                           off = lv_end + 1 ).
+    ELSE.
+      lv_rest = lv_function.
+    ENDIF.
+
+    IF c_starts_with( val    = lv_rest
+                      prefix = `ENQUEUE_` ) = abap_true
+        OR c_starts_with( val    = lv_rest
+                          prefix = `DEQUEUE_` ) = abap_true.
+      lv_rest = substring( val = lv_rest
+                           off = 8 ).
+    ELSE.
+      RETURN.
+    ENDIF.
+
+    " a character set instead of a regex: PCRE is not on 7.02, POSIX not
+    " on ABAP Cloud
+    DATA(lv_name) = |{ lv_namespace }{ lv_rest }|.
+    IF lv_rest IS INITIAL
+        OR lv_name CN `ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_/`
+        OR strlen( lv_name ) > 16.
+      RETURN.
+    ENDIF.
+
+    IF check_abap_cloud( ) = abap_true.
+      TRY.
+          dyn_call_obj( class_name = `CL_ABAP_LOCK_OBJECT_FACTORY`
+                        name       = `GET_INSTANCE`
+                        arg        = lv_name ).
+          result = abap_true.
+        CATCH cx_root.
+          result = abap_false.
+      ENDTRY.
+      RETURN.
+    ENDIF.
+
+    lv_view = lv_name.
+    TRY.
+        DATA(lv_tab) = `DD25L`.
+        SELECT SINGLE viewname
+          FROM (lv_tab)
+          WHERE viewname = @lv_view
+            AND aggtype  = 'E'
+            AND as4local = 'A'
+          INTO @lv_view.
+        result = xsdbool( sy-subrc = 0 ).
+      CATCH cx_root.
+        result = abap_false.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD lock_get_objects.
+
+    TYPES:
+      BEGIN OF ty_s_dd25l,
+        viewname TYPE c LENGTH 16,
+      END OF ty_s_dd25l.
+    TYPES:
+      BEGIN OF ty_s_dd26s,
+        viewname TYPE c LENGTH 16,
+        tabname  TYPE c LENGTH 30,
+        tabpos   TYPE n LENGTH 4,
+      END OF ty_s_dd26s.
+    DATA lt_view   TYPE STANDARD TABLE OF ty_s_dd25l WITH EMPTY KEY.
+    DATA lt_table  TYPE STANDARD TABLE OF ty_s_dd26s WITH EMPTY KEY.
+    DATA lt_part   TYPE STANDARD TABLE OF ty_s_dd26s WITH EMPTY KEY.
+    DATA lt_filter TYPE ty_t_filter_multi.
+
+    x_raise_on_cloud( `lock_get_objects` ).
+
+    INSERT VALUE #( name    = `VIEWNAME`
+                    t_range = t_name ) INTO TABLE lt_filter.
+    DATA(lv_where) = filter_get_sql_where( lt_filter ).
+    lv_where = COND #( WHEN lv_where IS INITIAL THEN `AGGTYPE = 'E' AND AS4LOCAL = 'A'`
+                       ELSE |( { lv_where } ) AND AGGTYPE = 'E' AND AS4LOCAL = 'A'| ).
+
+    TRY.
+        DATA(lv_tab) = `DD25L`.
+        IF max_rows > 0.
+          SELECT viewname
+            FROM (lv_tab)
+            WHERE (lv_where)
+            ORDER BY viewname
+            INTO CORRESPONDING FIELDS OF TABLE @lt_view
+            UP TO @max_rows ROWS.
+        ELSE.
+          SELECT viewname
+            FROM (lv_tab)
+            WHERE (lv_where)
+            ORDER BY viewname
+            INTO CORRESPONDING FIELDS OF TABLE @lt_view.
+        ENDIF.
+
+        " the tables of the lock objects in one SELECT per 50 objects
+        DATA(lv_tab_table) = `DD26S`.
+        DATA(lv_in) = ``.
+        DATA(lv_count) = 0.
+        LOOP AT lt_view INTO DATA(ls_view).
+          lv_in = COND #( WHEN lv_in IS INITIAL THEN filter_sql_quote( ls_view-viewname )
+                          ELSE |{ lv_in },{ filter_sql_quote( ls_view-viewname ) }| ).
+          lv_count = lv_count + 1.
+          IF lv_count = 50 OR sy-tabix = lines( lt_view ).
+            DATA(lv_where_table) = |VIEWNAME IN ({ lv_in }) AND AS4LOCAL = 'A'|.
+            CLEAR lt_part.
+            SELECT viewname, tabname, tabpos
+              FROM (lv_tab_table)
+              WHERE (lv_where_table)
+              INTO CORRESPONDING FIELDS OF TABLE @lt_part.
+            INSERT LINES OF lt_part INTO TABLE lt_table.
+            CLEAR lv_in.
+            lv_count = 0.
+          ENDIF.
+        ENDLOOP.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    SORT lt_table BY viewname tabpos.
+    LOOP AT lt_view INTO ls_view.
+      DATA(lv_found) = abap_false.
+      LOOP AT lt_table INTO DATA(ls_table) WHERE viewname = ls_view-viewname.
+        INSERT VALUE #( name    = c_trim( CONV string( ls_view-viewname ) )
+                        tabname = c_trim( CONV string( ls_table-tabname ) ) ) INTO TABLE result.
+        lv_found = abap_true.
+      ENDLOOP.
+      IF lv_found = abap_false.
+        INSERT VALUE #( name = c_trim( CONV string( ls_view-viewname ) ) ) INTO TABLE result.
+      ENDIF.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD sys_get_clients.
+
+    TYPES:
+      BEGIN OF ty_s_t000,
+        mandt TYPE c LENGTH 3,
+        mtext TYPE c LENGTH 25,
+      END OF ty_s_t000.
+    DATA lt_t000 TYPE STANDARD TABLE OF ty_s_t000 WITH EMPTY KEY.
+
+    " one client to a tenant, and T000 is not released
+    IF check_abap_cloud( ) = abap_true.
+      INSERT VALUE #( client = sy-mandt ) INTO TABLE result.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        DATA(lv_tab) = `T000`.
+        SELECT mandt, mtext
+          FROM (lv_tab)
+          ORDER BY mandt
+          INTO CORRESPONDING FIELDS OF TABLE @lt_t000.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    LOOP AT lt_t000 INTO DATA(ls_t000).
+      INSERT VALUE #( client = ls_t000-mandt
+                      text   = c_trim( CONV string( ls_t000-mtext ) ) ) INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD user_get_list.
+
+    TYPES:
+      BEGIN OF ty_s_usr02,
+        bname TYPE c LENGTH 12,
+        gltgv TYPE d,
+        gltgb TYPE d,
+        uflag TYPE i,
+      END OF ty_s_usr02.
+    TYPES:
+      BEGIN OF ty_s_addr,
+        bname      TYPE c LENGTH 12,
+        name_textc TYPE c LENGTH 80,
+      END OF ty_s_addr.
+    DATA lt_usr02  TYPE STANDARD TABLE OF ty_s_usr02 WITH EMPTY KEY.
+    DATA lt_addr   TYPE STANDARD TABLE OF ty_s_addr WITH EMPTY KEY.
+    DATA lt_part   TYPE STANDARD TABLE OF ty_s_addr WITH EMPTY KEY.
+    DATA lt_filter TYPE ty_t_filter_multi.
+
+    x_raise_on_cloud( `user_get_list` ).
+
+    INSERT VALUE #( name    = `BNAME`
+                    t_range = t_name ) INTO TABLE lt_filter.
+    DATA(lv_where) = filter_get_sql_where( lt_filter ).
+    IF only_valid = abap_true.
+      " not locked (UFLAG 0) - the validity is checked below, an empty
+      " date there means no limit
+      lv_where = COND #( WHEN lv_where IS INITIAL THEN `UFLAG = 0`
+                         ELSE |( { lv_where } ) AND UFLAG = 0| ).
+    ENDIF.
+
+    TRY.
+        DATA(lv_tab) = `USR02`.
+        " the validity filters after the SELECT: read a few more rows so the
+        " list still has max_rows where some are out of their validity
+        DATA(lv_rows) = COND i( WHEN max_rows > 0 AND only_valid = abap_true THEN max_rows * 2
+                                ELSE max_rows ).
+        IF lv_rows > 0.
+          SELECT bname, gltgv, gltgb, uflag
+            FROM (lv_tab)
+            WHERE (lv_where)
+            ORDER BY bname
+            INTO CORRESPONDING FIELDS OF TABLE @lt_usr02
+            UP TO @lv_rows ROWS.
+        ELSE.
+          SELECT bname, gltgv, gltgb, uflag
+            FROM (lv_tab)
+            WHERE (lv_where)
+            ORDER BY bname
+            INTO CORRESPONDING FIELDS OF TABLE @lt_usr02.
+        ENDIF.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    IF only_valid = abap_true.
+      DELETE lt_usr02 WHERE ( gltgv IS NOT INITIAL AND gltgv > sy-datum )
+                         OR ( gltgb IS NOT INITIAL AND gltgb < sy-datum ).
+    ENDIF.
+    IF max_rows > 0 AND lines( lt_usr02 ) > max_rows.
+      DATA(lv_first_out) = max_rows + 1.
+      DELETE lt_usr02 FROM lv_first_out.
+    ENDIF.
+
+    " the full names in one SELECT per 50 users - a user without an address
+    " keeps an empty name
+    TRY.
+        DATA(lv_tab_addr) = `USER_ADDR`.
+        DATA(lv_in) = ``.
+        DATA(lv_count) = 0.
+        LOOP AT lt_usr02 INTO DATA(ls_usr02).
+          lv_in = COND #( WHEN lv_in IS INITIAL THEN filter_sql_quote( ls_usr02-bname )
+                          ELSE |{ lv_in },{ filter_sql_quote( ls_usr02-bname ) }| ).
+          lv_count = lv_count + 1.
+          IF lv_count = 50 OR sy-tabix = lines( lt_usr02 ).
+            DATA(lv_where_addr) = |BNAME IN ({ lv_in })|.
+            CLEAR lt_part.
+            SELECT bname, name_textc
+              FROM (lv_tab_addr)
+              WHERE (lv_where_addr)
+              INTO CORRESPONDING FIELDS OF TABLE @lt_part.
+            INSERT LINES OF lt_part INTO TABLE lt_addr.
+            CLEAR lv_in.
+            lv_count = 0.
+          ENDIF.
+        ENDLOOP.
+      CATCH cx_root ##NO_HANDLER.
+    ENDTRY.
+
+    LOOP AT lt_usr02 INTO ls_usr02.
+      DATA(ls_user) = VALUE ty_s_user( name = c_trim( CONV string( ls_usr02-bname ) ) ).
+      ASSIGN lt_addr[ bname = ls_usr02-bname ] TO FIELD-SYMBOL(<addr>).
+      IF sy-subrc = 0.
+        ls_user-full_name = c_trim( CONV string( <addr>-name_textc ) ).
+      ENDIF.
+      INSERT ls_user INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD job_event_raise.
+
+    DATA lv_eventid   TYPE c LENGTH 32.
+    DATA lv_eventparm TYPE c LENGTH 64.
+    DATA lv_fm        TYPE string.
+
+    x_raise_on_cloud( `job_event_raise` ).
+
+    lv_eventid   = c_trim_upper( eventid ).
+    lv_eventparm = param.
+    IF lv_eventid IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = `job_event_raise: no event`.
+    ENDIF.
+
+    TRY.
+        lv_fm = `BP_EVENT_RAISE`.
+        CALL FUNCTION lv_fm
+          EXPORTING
+            eventid                = lv_eventid
+            eventparm              = lv_eventparm
+          EXCEPTIONS
+            bad_eventid            = 1
+            eventid_does_not_exist = 2
+            eventid_missing        = 3
+            raise_failed           = 4
+            error_message          = 5
+            OTHERS                 = 6.
+        DATA(lv_subrc) = sy-subrc.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+    IF lv_subrc <> 0.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |job_event_raise: { lv_eventid } could not be raised (sy-subrc { lv_subrc })|.
+    ENDIF.
 
   ENDMETHOD.
 

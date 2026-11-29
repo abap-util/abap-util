@@ -8481,3 +8481,193 @@ CLASS ltcl_calendar_ext IMPLEMENTATION.
 
 
 ENDCLASS.
+
+
+"! ================================================================
+"! ATTACHMENTS, TRANSPORTS OF COPIES, LOCK OBJECTS, USERS, JOBS
+"! What runs without a system: the checks of the input, the forms of the
+"! names, and that every method answers or raises on both platforms.
+"! ================================================================
+CLASS ltcl_sys_admin DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+    METHODS gos_delete_not_attached  FOR TESTING RAISING cx_static_check.
+    METHODS target_single_system     FOR TESTING RAISING cx_static_check.
+    METHODS target_empty             FOR TESTING RAISING cx_static_check.
+    METHODS target_group             FOR TESTING RAISING cx_static_check.
+    METHODS requests_answer          FOR TESTING RAISING cx_static_check.
+    METHODS import_on_cloud          FOR TESTING RAISING cx_static_check.
+    METHODS lock_function_names      FOR TESTING RAISING cx_static_check.
+    METHODS lock_objects_answer      FOR TESTING RAISING cx_static_check.
+    METHODS lock_call_message        FOR TESTING RAISING cx_static_check.
+    METHODS clients_answer           FOR TESTING RAISING cx_static_check.
+    METHODS users_answer             FOR TESTING RAISING cx_static_check.
+    METHODS event_empty              FOR TESTING RAISING cx_static_check.
+    METHODS auth_without_activity    FOR TESTING RAISING cx_static_check.
+
+ENDCLASS.
+
+
+CLASS ltcl_sys_admin IMPLEMENTATION.
+
+  METHOD gos_delete_not_attached.
+    " a document id from a user that is not attached to the object is
+    " refused before anything is deleted - on ABAP Cloud GOS is not there
+    TRY.
+        zabaputil_cl_util_context=>gos_delete( object_type = `BUS2012`
+                                               object_key  = `ZABAPUTIL_NONE`
+                                               doc_id      = `FOL00000000000000000000000000000000000000000001` ).
+        cl_abap_unit_assert=>fail( `no exception for a document that is not attached` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_not_initial( lx->get_text( ) ).
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_context=>gos_delete( object_type = `BUS2012`
+                                               object_key  = `ZABAPUTIL_NONE`
+                                               doc_id      = `` ).
+        cl_abap_unit_assert=>fail( `no exception for an empty document id` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD target_single_system.
+    " no transport group: the target is the one system, as it was given
+    DATA(lt_systems) = zabaputil_cl_util_context=>tr_get_target_systems( `qas.100` ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = lines( lt_systems ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `QAS.100`
+                                        act = lt_systems[ 1 ] ).
+    lt_systems = zabaputil_cl_util_context=>tr_get_target_systems( ` PRD ` ).
+    cl_abap_unit_assert=>assert_equals( exp = `PRD`
+                                        act = lt_systems[ 1 ] ).
+  ENDMETHOD.
+
+  METHOD target_empty.
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>tr_get_target_systems( `` ) ).
+  ENDMETHOD.
+
+  METHOD target_group.
+    " a group that does not exist has no systems
+    TRY.
+        cl_abap_unit_assert=>assert_initial(
+            zabaputil_cl_util_context=>tr_get_target_systems( `/ZABAPUTIL_NONE/` ) ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+        " ABAP Cloud, or a runtime without the table
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD requests_answer.
+    " a request number nobody has: no row
+    TRY.
+        DATA(lt_result) = zabaputil_cl_util_context=>tr_get_requests(
+                              t_trkorr      = VALUE #( ( sign = `I` option = `EQ` low = `ZZZK999999` ) )
+                              with_released = abap_true
+                              with_tasks    = abap_true
+                              with_copies   = abap_true ).
+        cl_abap_unit_assert=>assert_initial( lt_result ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+        " ABAP Cloud, or a runtime without the table
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD import_on_cloud.
+    " TMS is not on ABAP Cloud: an exception, never a dump and never a 0
+    IF zabaputil_cl_util_context=>check_abap_cloud( ) = abap_false.
+      RETURN.
+    ENDIF.
+    TRY.
+        zabaputil_cl_util_context=>tr_import( trkorr           = `ZZZK999999`
+                                              target_system    = `ZZZ.100`
+                                              max_wait_seconds = 1 ).
+        cl_abap_unit_assert=>fail( `no exception on ABAP Cloud` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD lock_function_names.
+    " what is no lock module by its name is refused before any lookup
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>lock_check_function( `` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>lock_check_function( `RFC_PING` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>lock_check_function( `ENQUEUE_` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>lock_check_function( `ENQUEUE_EZ OR 1=1` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>lock_check_function(
+                                           `ENQUEUE_EZABAPUTILNAMETOOLONG` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>lock_check_function( `/ABC/` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>lock_check_function( `/ENQUEUE_EZOBJ` ) ).
+    " a well-formed name of a lock object no system has
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>lock_check_function( `ENQUEUE_EZABAPUTIL0` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>lock_check_function( `/ABC/DEQUEUE_EZOBJ` ) ).
+  ENDMETHOD.
+
+  METHOD lock_objects_answer.
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>lock_get_objects(
+                                                 t_name = VALUE #( ( sign = `I` option = `EQ` low = `EZABAPUTIL0` ) ) ) ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+        " ABAP Cloud, or a runtime without the table
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD lock_call_message.
+    " a module that does not exist: no lock, and a text that names it
+    zabaputil_cl_util_context=>lock_call_function( EXPORTING val     = `ENQUEUE_EZABAPUTIL0`
+                                                   IMPORTING subrc   = DATA(lv_subrc)
+                                                             result  = DATA(lv_result)
+                                                             message = DATA(lv_message) ).
+    cl_abap_unit_assert=>assert_false( lv_result ).
+    cl_abap_unit_assert=>assert_differs( exp = 0
+                                         act = lv_subrc ).
+    cl_abap_unit_assert=>assert_char_cp( act = lv_message
+                                         exp = `*ENQUEUE_EZABAPUTIL0*` ).
+  ENDMETHOD.
+
+  METHOD clients_answer.
+    " ABAP Cloud: the one client of the tenant; elsewhere T000, which the
+    " runtime of the tests may not have
+    TRY.
+        DATA(lt_clients) = zabaputil_cl_util_context=>sys_get_clients( ).
+        IF zabaputil_cl_util_context=>check_abap_cloud( ) = abap_true.
+          cl_abap_unit_assert=>assert_equals( exp = 1
+                                              act = lines( lt_clients ) ).
+          cl_abap_unit_assert=>assert_equals( exp = CONV string( sy-mandt )
+                                              act = lt_clients[ 1 ]-client ).
+        ENDIF.
+      CATCH zabaputil_cx_util_error.
+        cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>check_abap_cloud( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD users_answer.
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>user_get_list(
+                                                 t_name = VALUE #( ( sign = `I` option = `EQ` low = `ZABAPUTIL_NONE` ) ) ) ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+        " ABAP Cloud, or a runtime without the table
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD event_empty.
+    TRY.
+        zabaputil_cl_util_context=>job_event_raise( `` ).
+        cl_abap_unit_assert=>fail( `no exception for an empty event` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD auth_without_activity.
+    " both forms run - with ACTVT and, for an object without it, the field
+    " alone. What they answer is the system's: the transpiled runtime of
+    " these tests grants every check, a system refuses an unknown object
+    DATA(lv_with) = zabaputil_cl_util_context=>auth_check( object = `ZABAPUTIL0`
+                                                           field  = `ZFIELD`
+                                                           value  = `X` ).
+    DATA(lv_without) = zabaputil_cl_util_context=>auth_check( object   = `ZABAPUTIL0`
+                                                              field    = `ZFIELD`
+                                                              value    = `X`
+                                                              activity = `` ).
+    cl_abap_unit_assert=>assert_equals( exp = lv_with
+                                        act = lv_without ).
+  ENDMETHOD.
+
+ENDCLASS.

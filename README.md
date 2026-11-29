@@ -14,7 +14,7 @@ Utility functions for ABAP Cloud and Standard ABAP
 #### Key Features
 * Simplified SAP APIs as class-based methods — one façade class, no function modules to remember
 * One source for ABAP Cloud, Standard ABAP and NetWeaver 7.02 — release differences are hidden behind the methods
-* Strings, JSON/XML/CSV/XLSX, PDF, RTTI, messages, logging, locks, calendar, transports, persistence, GS1 and custom barcodes, parallel processing, RFC, attachments and more
+* Strings, JSON/XML/CSV/XLSX, PDF, RTTI, messages, logging, locks, calendar, transports, persistence, GS1 and custom barcodes, parallel processing, RFC, attachments, language models and more
 * Unit-tested without an SAP system — the tests run transpiled to JavaScript on every pull request
 
 #### Compatibility
@@ -518,6 +518,32 @@ lo_http->set_cdata( lv_json ).
 lo_http->set_status( code = 200  reason = 'OK' ).
 ```
 
+###### Language Models
+```abap
+" Claude by default: claude-opus-5-5 on api.anthropic.com - the key in the destination where the platform allows it
+DATA(ls_config) = zabaputil_cl_util_ai=>config_default( zabaputil_cl_util_ai=>cs_provider-anthropic ).
+ls_config-destination = `ZANTHROPIC`.
+DATA(ls_answer) = zabaputil_cl_util_ai=>complete( prompt = `Summarize this note: ...`  config = ls_config ).
+IF ls_answer-refused = abap_false.
+  " ls_answer-text, -input_tokens, -output_tokens
+ENDIF.
+
+" A conversation with an OpenAI-compatible endpoint (Generative AI Hub, Azure OpenAI, Ollama)
+ls_config = zabaputil_cl_util_ai=>config_default( zabaputil_cl_util_ai=>cs_provider-openai ).
+ls_config-url   = `https://llm.example.com/v1/chat/completions`.
+ls_config-model = `my-model`.
+ls_config-json  = abap_true.
+ls_answer = zabaputil_cl_util_ai=>chat( config   = ls_config
+                                        messages = VALUE #( ( role = `system` content = `Extract the fields as JSON.` )
+                                                            ( role = `user`   content = lv_mail ) ) ).
+
+" The ABAP AI SDK with an intelligent scenario of the system
+ls_config = zabaputil_cl_util_ai=>config_default( zabaputil_cl_util_ai=>cs_provider-islm ).
+ls_config-islm_scenario = `ZMY_SCENARIO`.
+ls_answer = zabaputil_cl_util_ai=>complete( prompt = `...`  config = ls_config ).
+```
+The answer of a model is text: show it escaped, and check what you take from it - never run it. The ISLM path calls the SDK by name, as SAP's tutorials name it; it has not been run on a system yet.
+
 ###### Logging
 ```abap
 DATA(lo_log) = NEW zabaputil_cl_util_log( ).
@@ -572,6 +598,19 @@ DATA(lv_got_it) = zabaputil_cl_util_context=>lock_set_wait( val = `ZMY_LOCK_OBJE
 
 " Read current lock entries
 DATA(lt_locks) = zabaputil_cl_util_context=>lock_read( lock_object = `ZMY_LOCK_OBJECT` ).
+
+" A module name from a request: check it is the lock module of an active lock object first
+IF zabaputil_cl_util_context=>lock_check_function( lv_module ) = abap_true.
+  zabaputil_cl_util_context=>lock_call_function( EXPORTING val     = lv_module
+                                                           t_param = lt_param
+                                                 IMPORTING result  = DATA(lv_ok)
+                                                           message = DATA(lv_why) ).  " `...: locked by JDOE`
+ENDIF.
+
+" Value lists of a lock display: lock objects with their tables, clients, users
+DATA(lt_objects) = zabaputil_cl_util_context=>lock_get_objects( t_name = VALUE #( ( sign = `I` option = `CP` low = `EZ*` ) ) ).
+DATA(lt_clients) = zabaputil_cl_util_context=>sys_get_clients( ).
+DATA(lt_users)   = zabaputil_cl_util_context=>user_get_list( max_rows = 200 ).
 ```
 
 ###### ZIP
@@ -750,12 +789,28 @@ zabaputil_cl_util_context=>tr_add_object(
     trkorr   = `DEVK900123`
     object   = `CLAS`
     obj_name = `ZCL_MY_CLASS` ).
+
+" Any requests: select-options on number, owner and text; released ones, tasks, transports of copies on request
+DATA(lt_found) = zabaputil_cl_util_context=>tr_get_requests( t_owner = VALUE #( ( sign = `I` option = `EQ` low = sy-uname ) )
+                                                             t_text  = VALUE #( ( sign = `I` option = `CP` low = `*invoice*` ) ) ).
+
+" Transport of copies: create, copy the objects, release, import into every system of the target
+DATA(lv_toc) = zabaputil_cl_util_context=>tr_create( text = `Copy of DEVK900123`  target = `/QAS_GROUP/` ).
+zabaputil_cl_util_context=>tr_copy_objects( source = `DEVK900123`  destination = lv_toc ).
+zabaputil_cl_util_context=>tr_release( lv_toc ).
+LOOP AT zabaputil_cl_util_context=>tr_get_target_systems( `/QAS_GROUP/` ) INTO DATA(lv_system).  " `QAS.100`
+  " destination: an RFC destination into the target system; wait while the request is not in its queue yet
+  DATA(lv_rc) = zabaputil_cl_util_context=>tr_import( trkorr           = lv_toc
+                                                      target_system    = lv_system
+                                                      destination      = lv_system
+                                                      max_wait_seconds = 30 ).
+ENDLOOP.
 ```
 
 ###### System Utilities
 ```abap
-" Authorization check
-IF zabaputil_cl_util_context=>auth_check( object = `S_TCODE`  field = `TCD`  value = `SE38` ) = abap_true.
+" Authorization check - an empty activity checks the field alone (objects without ACTVT)
+IF zabaputil_cl_util_context=>auth_check( object = `S_TCODE`  field = `TCD`  value = `SE38`  activity = `` ) = abap_true.
   " ...
 ENDIF.
 
@@ -769,6 +824,10 @@ DATA(lt_changes) = zabaputil_cl_util_context=>changdoc_read(
 
 " Submit a report as background job
 DATA(lv_job) = zabaputil_cl_util_context=>job_submit_report( report = `ZMY_REPORT`  variant = `DEFAULT` ).
+
+" ... at a time, every day; or wake the jobs waiting for an event
+DATA(ls_job) = zabaputil_cl_util_context=>job_submit( report = `ZMY_REPORT`  start_date = sy-datum  start_time = `220000`  period_days = 1 ).
+zabaputil_cl_util_context=>job_event_raise( `ZMY_EVENT` ).
 
 " Send an e-mail
 zabaputil_cl_util_context=>mail_send(
@@ -894,6 +953,7 @@ DATA(lv_doc_id) = zabaputil_cl_util_context=>gos_attach( object_type = `BUS2012`
                                                          file_name   = `offer.pdf`  content = lv_pdf ).
 DATA(lt_files)  = zabaputil_cl_util_context=>gos_list( object_type = `BUS2012`  object_key = lv_ebeln ).
 DATA(lv_file)   = zabaputil_cl_util_context=>gos_read( lt_files[ 1 ]-doc_id ).
+zabaputil_cl_util_context=>gos_delete( object_type = `BUS2012`  object_key = lv_ebeln  doc_id = lt_files[ 1 ]-doc_id ).
 ```
 
 The long text, RFC, MIME, spool, form, variant, AMC and GOS methods need Standard ABAP; on ABAP Cloud they raise `zabaputil_cx_util_error` (`rfc_ping` and `rfc_check_destination` take a BTP destination there).
