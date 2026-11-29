@@ -14,7 +14,7 @@ Utility functions for ABAP Cloud and Standard ABAP
 #### Key Features
 * Simplified SAP APIs as class-based methods — one façade class, no function modules to remember
 * One source for ABAP Cloud, Standard ABAP and NetWeaver 7.02 — release differences are hidden behind the methods
-* Strings, JSON/XML/CSV/XLSX, PDF, RTTI, messages, logging, locks, calendar, transports, persistence, GS1 and custom barcodes, parallel processing, RFC, attachments and more
+* Strings, JSON/XML/CSV/XLSX, PDF, RTTI, messages, logging, locks, calendar, transports, persistence, GS1 and custom barcodes, parallel processing, RFC, attachments, language models and more
 * Unit-tested without an SAP system — the tests run transpiled to JavaScript on every pull request
 
 #### Compatibility
@@ -517,6 +517,32 @@ DATA(lv_method)   = lo_http->get_method( ).
 lo_http->set_cdata( lv_json ).
 lo_http->set_status( code = 200  reason = 'OK' ).
 ```
+
+###### Language Models
+```abap
+" Claude by default: claude-opus-5-5 on api.anthropic.com - the key in the destination where the platform allows it
+DATA(ls_config) = zabaputil_cl_util_ai=>config_default( zabaputil_cl_util_ai=>cs_provider-anthropic ).
+ls_config-destination = `ZANTHROPIC`.
+DATA(ls_answer) = zabaputil_cl_util_ai=>complete( prompt = `Summarize this note: ...`  config = ls_config ).
+IF ls_answer-refused = abap_false.
+  " ls_answer-text, -input_tokens, -output_tokens
+ENDIF.
+
+" A conversation with an OpenAI-compatible endpoint (Generative AI Hub, Azure OpenAI, Ollama)
+ls_config = zabaputil_cl_util_ai=>config_default( zabaputil_cl_util_ai=>cs_provider-openai ).
+ls_config-url   = `https://llm.example.com/v1/chat/completions`.
+ls_config-model = `my-model`.
+ls_config-json  = abap_true.
+ls_answer = zabaputil_cl_util_ai=>chat( config   = ls_config
+                                        messages = VALUE #( ( role = `system` content = `Extract the fields as JSON.` )
+                                                            ( role = `user`   content = lv_mail ) ) ).
+
+" The ABAP AI SDK with an intelligent scenario of the system
+ls_config = zabaputil_cl_util_ai=>config_default( zabaputil_cl_util_ai=>cs_provider-islm ).
+ls_config-islm_scenario = `ZMY_SCENARIO`.
+ls_answer = zabaputil_cl_util_ai=>complete( prompt = `...`  config = ls_config ).
+```
+The answer of a model is text: show it escaped, and check what you take from it - never run it. The ISLM path calls the SDK by name, as SAP's tutorials name it; it has not been run on a system yet.
 
 ###### Logging
 ```abap
