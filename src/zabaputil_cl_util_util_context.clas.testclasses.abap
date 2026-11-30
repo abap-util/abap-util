@@ -5605,6 +5605,7 @@ CLASS ltcl_coverage DEFINITION FINAL
     METHODS test_check_table_standard FOR TESTING RAISING cx_static_check.
     METHODS test_typedescr_by_data    FOR TESTING RAISING cx_static_check.
     METHODS test_flat_components      FOR TESTING RAISING cx_static_check.
+    METHODS test_wide_numbers         FOR TESTING RAISING cx_static_check.
     METHODS test_flat_components_none FOR TESTING RAISING cx_static_check.
     METHODS test_flat_components_incl FOR TESTING RAISING cx_static_check.
     METHODS test_flat_components_stamp FOR TESTING RAISING cx_static_check.
@@ -5674,6 +5675,46 @@ CLASS ltcl_coverage IMPLEMENTATION.
                                         act = lt_comp[ 4 ]-json_kind ).
     cl_abap_unit_assert=>assert_equals( exp = `N`
                                         act = lt_comp[ 5 ]-json_kind ).
+
+  ENDMETHOD.
+
+  METHOD test_wide_numbers.
+
+    TYPES ty_p9 TYPE p LENGTH 9 DECIMALS 2.
+    TYPES ty_p8 TYPE p LENGTH 8 DECIMALS 2.
+    TYPES:
+      BEGIN OF ty_s_wide,
+        text   TYPE string,
+        amount TYPE ty_p9,
+      END OF ty_s_wide.
+    TYPES ty_t_wide TYPE STANDARD TABLE OF ty_s_wide WITH EMPTY KEY.
+    DATA lv_p9 TYPE ty_p9.
+    DATA lv_p8 TYPE ty_p8.
+    DATA lv_f TYPE f.
+    DATA lv_i TYPE i.
+    DATA lv_stampl TYPE timestampl.
+    DATA lt_wide TYPE ty_t_wide.
+    DATA lt_flat TYPE ty_t_flat.
+    DATA lr_null TYPE REF TO data.
+
+    " more than 15 digits: wide - a double would round it
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>rtti_check_wide_numbers( REF #( lv_p9 ) ) ).
+    " 15 digits fit, a float IS a double, an integer is short
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>rtti_check_wide_numbers( REF #( lv_p8 ) ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>rtti_check_wide_numbers( REF #( lv_f ) ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>rtti_check_wide_numbers( REF #( lv_i ) ) ).
+    " a timestamp travels as ISO text, not as a number
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>rtti_check_wide_numbers( REF #( lv_stampl ) ) ).
+    " anywhere below a table: in the line's components
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>rtti_check_wide_numbers( REF #( lt_wide ) ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>rtti_check_wide_numbers( REF #( lt_flat ) ) ).
+    " nothing to describe
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>rtti_check_wide_numbers( lr_null ) ).
+
+    " the json_kind of a wide number is P, of a short one N
+    DATA(lt_comp) = zabaputil_cl_util_util_context=>rtti_get_flat_components( REF #( lt_wide ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `P`
+                                        act = lt_comp[ name = `AMOUNT` ]-json_kind ).
 
   ENDMETHOD.
 
