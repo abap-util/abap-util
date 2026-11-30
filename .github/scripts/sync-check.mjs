@@ -125,6 +125,12 @@ function normalize(text, rename) {
   return s;
 }
 
+// a method of an interface is named with it (zif_x~method): the copy's
+// interface name becomes the master's, like everywhere else
+function renameName(name, rename) {
+  return normalize(name, rename);
+}
+
 function parse(file, rename) {
   const text = readFileSync(file, "utf8").replace(/^﻿/, "").replace(/\r/g, "");
   const lines = text.split("\n");
@@ -139,7 +145,7 @@ function parse(file, rename) {
     let j = i + 1;
     while (j < lines.length && !/^\s*ENDMETHOD\s*\./i.test(lines[j])) j++;
     bodies.set(
-      m[1].toLowerCase(),
+      renameName(m[1], rename),
       normalize(lines.slice(i + 1, j).join("\n"), rename),
     );
     i = j;
@@ -157,7 +163,7 @@ function parse(file, rename) {
       stmt += code + "\n";
       if (/\.\s*$/.test(code)) break;
     }
-    decls.set(m[1].toLowerCase(), normalize(stmt, rename));
+    decls.set(renameName(m[1], rename), normalize(stmt, rename));
     i = j;
   }
   return { bodies, decls };
