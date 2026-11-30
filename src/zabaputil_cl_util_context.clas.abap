@@ -1940,6 +1940,129 @@ CLASS zabaputil_cl_util_context DEFINITION
         object_key  TYPE clike
         doc_id      TYPE clike.
 
+    " ========== Business Document Service (BDS) ==========
+
+    " One document of a BDS object (CL_BDS_DOCUMENT_SET, transaction OAOR):
+    " doc_id identifies it within classname / classtype / object_key,
+    " created_at and changed_at are the KPro time stamps as they are stored
+    " (YYYYMMDDhhmmss).
+    TYPES:
+      BEGIN OF ty_s_bds,
+        doc_id      TYPE string,
+        file_name   TYPE string,
+        description TYPE string,
+        mime_type   TYPE string,
+        file_ext    TYPE string,
+        doc_class   TYPE string,
+        doc_type    TYPE string,
+        size        TYPE i,
+        created_by  TYPE string,
+        created_at  TYPE string,
+        changed_by  TYPE string,
+        changed_at  TYPE string,
+      END OF ty_s_bds.
+    TYPES ty_t_bds TYPE STANDARD TABLE OF ty_s_bds WITH EMPTY KEY.
+
+    " A class registered for BDS (table BDS_LOCL) with the table that links
+    " its objects to their documents.
+    TYPES:
+      BEGIN OF ty_s_bds_class,
+        classname  TYPE string,
+        classtype  TYPE string,
+        link_table TYPE string,
+      END OF ty_s_bds_class.
+    TYPES ty_t_bds_class TYPE STANDARD TABLE OF ty_s_bds_class WITH EMPTY KEY.
+
+    "! The documents of a BDS object (CL_BDS_DOCUMENT_SET=>GET_INFO) - what
+    "! transaction OAOR shows for classname / classtype / object_key. No
+    "! document is an empty result. Standard ABAP only.
+    "! @parameter classname  | e.g. `/FLEXUS/YAR2_SIGNATURE`
+    "! @parameter classtype  | `OT` (other objects), `BO` (business object) or `CL` (class)
+    "! @parameter object_key | the key of the object, e.g. a document number
+    CLASS-METHODS bds_list
+      IMPORTING
+        classname     TYPE clike
+        classtype     TYPE clike DEFAULT `OT`
+        object_key    TYPE clike
+      RETURNING
+        VALUE(result) TYPE ty_t_bds.
+
+    "! The content of a BDS document (doc_id from bds_list,
+    "! CL_BDS_DOCUMENT_SET=>GET_WITH_TABLE). Only a document of this object
+    "! is read - a doc_id from a user cannot name any other one; BDS checks
+    "! the authorization (S_BDS_DS). Standard ABAP only.
+    CLASS-METHODS bds_read
+      IMPORTING
+        classname     TYPE clike
+        classtype     TYPE clike DEFAULT `OT`
+        object_key    TYPE clike
+        doc_id        TYPE clike
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+    "! Stores a file as a BDS document of an object
+    "! (CL_BDS_DOCUMENT_SET=>CREATE_WITH_TABLE) and returns its doc_id.
+    "! Standard ABAP only.
+    "! @parameter mime_type         | initial: from the extension (file_get_mimetype)
+    "! @parameter doc_type          | BDS document type, initial: `BDS_IMAGE` for an image, `BDS_ATTACH` otherwise
+    "! @parameter replace_pattern   | documents of the object whose file name matches this pattern
+    "!                                (CP, e.g. `SIGNATURE_*`) are deleted once the new one is stored
+    "! @parameter register          | abap_true: a class that is not in BDS_LOCL is registered first,
+    "!                                as a copy of the entry of register_template
+    "! @parameter register_template | the class whose BDS_LOCL entry (content repository, document
+    "!                                classes, link table) a new class takes over
+    "! @parameter with_commit       | COMMIT WORK at the end - abap_false for a caller that must not commit
+    CLASS-METHODS bds_save
+      IMPORTING
+        classname         TYPE clike
+        classtype         TYPE clike DEFAULT `OT`
+        object_key        TYPE clike
+        file_name         TYPE clike
+        content           TYPE xstring
+        description       TYPE clike OPTIONAL
+        mime_type         TYPE clike OPTIONAL
+        doc_type          TYPE clike OPTIONAL
+        replace_pattern   TYPE clike OPTIONAL
+        register          TYPE abap_bool DEFAULT abap_false
+        register_template TYPE clike DEFAULT `SOFFICEINTEGRATION`
+        with_commit       TYPE abap_bool DEFAULT abap_true
+      RETURNING
+        VALUE(result)     TYPE string.
+
+    "! Deletes a BDS document (doc_id from bds_list) of an object
+    "! (CL_BDS_DOCUMENT_SET=>DELETE). Only a document of this object is
+    "! touched - a doc_id from a user cannot name any other one. Standard
+    "! ABAP only.
+    "! @parameter with_commit | COMMIT WORK at the end - abap_false for a caller that must not commit
+    CLASS-METHODS bds_delete
+      IMPORTING
+        classname   TYPE clike
+        classtype   TYPE clike DEFAULT `OT`
+        object_key  TYPE clike
+        doc_id      TYPE clike
+        with_commit TYPE abap_bool DEFAULT abap_true.
+
+    "! The classes registered for BDS (table BDS_LOCL), for a value help.
+    "! Standard ABAP only.
+    "! @parameter classname | CP pattern on the class name, initial: all
+    CLASS-METHODS bds_list_classes
+      IMPORTING
+        classname     TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE ty_t_bds_class.
+
+    "! The keys of the objects of a BDS class that have documents: read from
+    "! the link table of the class (BDS_LOCL, BDS_CONN00 by default), sorted.
+    "! Standard ABAP only.
+    "! @parameter max_rows | 0: all
+    CLASS-METHODS bds_list_keys
+      IMPORTING
+        classname     TYPE clike
+        classtype     TYPE clike DEFAULT `OT`
+        max_rows      TYPE i DEFAULT 0
+      RETURNING
+        VALUE(result) TYPE string_table.
+
     " ========== Deep Comparison ==========
 
     CLASS-METHODS data_equals
@@ -4677,6 +4800,81 @@ CLASS zabaputil_cl_util_context DEFINITION
         VALUE(result) TYPE ty_t_dfies ##NEEDED.
 
   PRIVATE SECTION.
+
+    " ---- Business Document Service ----
+
+    " a value of the type of a parameter of CL_BDS_DOCUMENT_SET=>method,
+    " converted from val where it is given (dyn_value)
+    CLASS-METHODS bds_param
+      IMPORTING
+        method        TYPE clike
+        name          TYPE clike
+        val           TYPE any OPTIONAL
+      RETURNING
+        VALUE(result) TYPE REF TO data.
+
+    " calls CL_BDS_DOCUMENT_SET=>method with classname, classtype, object_key
+    " and the parameters in t_param (name and value, a value made with
+    " bds_param) - the kind of each parameter is taken from the method.
+    " result: 0 done, 2 nothing found, 3 not authorized, 1 any other error
+    CLASS-METHODS bds_call
+      IMPORTING
+        method        TYPE clike
+        classname     TYPE clike
+        classtype     TYPE clike
+        object_key    TYPE clike
+        t_param       TYPE abap_parmbind_tab OPTIONAL
+      RETURNING
+        VALUE(result) TYPE i.
+
+    " GET_INFO: the signature (BAPISIGNAT) and components (BAPICOMPON) of
+    " all documents of an object - an empty table each when there is none
+    CLASS-METHODS bds_info
+      IMPORTING
+        classname  TYPE clike
+        classtype  TYPE clike
+        object_key TYPE clike
+        caller     TYPE clike
+      EXPORTING
+        signature  TYPE REF TO data
+        components TYPE REF TO data.
+
+    " the documents described by a signature and its components, one row
+    " per DOC_COUNT
+    CLASS-METHODS bds_docs
+      IMPORTING
+        signature     TYPE STANDARD TABLE
+        components    TYPE STANDARD TABLE
+      RETURNING
+        VALUE(result) TYPE ty_t_bds.
+
+    " keeps the rows of the document doc_id in signature and components and
+    " numbers them as document 1 - what GET_WITH_TABLE and DELETE take to
+    " name one document; found = abap_false when the object has no such one
+    CLASS-METHODS bds_doc_rows
+      IMPORTING
+        doc_id     TYPE clike
+      EXPORTING
+        found      TYPE abap_bool
+      CHANGING
+        signature  TYPE STANDARD TABLE
+        components TYPE STANDARD TABLE.
+
+    " a component of a structure as trimmed text, empty where it has none
+    CLASS-METHODS bds_comp
+      IMPORTING
+        line          TYPE any
+        name          TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " registers classname / classtype in BDS_LOCL as a copy of the entry of
+    " template, unless it is there
+    CLASS-METHODS bds_register
+      IMPORTING
+        classname TYPE clike
+        classtype TYPE clike
+        template  TYPE clike.
 
     " a type and what it is made of as nodes, behind the nodes there are
     CLASS-METHODS rtti_type_node_add
@@ -22987,6 +23185,740 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
           EXPORTING
             val = x.
     ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD bds_list.
+
+    DATA lr_signature  TYPE REF TO data.
+    DATA lr_components TYPE REF TO data.
+    FIELD-SYMBOLS <signature>  TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <components> TYPE STANDARD TABLE.
+
+    x_raise_on_cloud( `bds_list` ).
+
+    TRY.
+        bds_info( EXPORTING classname  = classname
+                            classtype  = classtype
+                            object_key = object_key
+                            caller     = `bds_list`
+                  IMPORTING signature  = lr_signature
+                            components = lr_components ).
+        ASSIGN lr_signature->* TO <signature>.
+        ASSIGN lr_components->* TO <components>.
+        result = bds_docs( signature  = <signature>
+                           components = <components> ).
+
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD bds_read.
+
+    DATA lr_signature  TYPE REF TO data.
+    DATA lr_components TYPE REF TO data.
+    DATA lr_content    TYPE REF TO data.
+    DATA lv_found      TYPE abap_bool.
+    DATA lv_size       TYPE i.
+    FIELD-SYMBOLS <signature>  TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <components> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <content>    TYPE STANDARD TABLE.
+
+    x_raise_on_cloud( `bds_read` ).
+
+    TRY.
+        " only a document of this object - doc_id may come from a user
+        bds_info( EXPORTING classname  = classname
+                            classtype  = classtype
+                            object_key = object_key
+                            caller     = `bds_read`
+                  IMPORTING signature  = lr_signature
+                            components = lr_components ).
+        ASSIGN lr_signature->* TO <signature>.
+        ASSIGN lr_components->* TO <components>.
+        bds_doc_rows( EXPORTING doc_id     = doc_id
+                      IMPORTING found      = lv_found
+                      CHANGING  signature  = <signature>
+                                components = <components> ).
+        IF lv_found = abap_false.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |bds_read: document { doc_id } not found in { classname } { object_key }|.
+        ENDIF.
+        DATA(lt_doc) = bds_docs( signature  = <signature>
+                                 components = <components> ).
+        lv_size = VALUE #( lt_doc[ 1 ]-size OPTIONAL ).
+
+        DATA(lr_sign_get) = bds_param( method = `GET_WITH_TABLE`
+                                       name   = `SIGNATURE`
+                                       val    = <signature> ).
+        lr_content = bds_param( method = `GET_WITH_TABLE`
+                                name   = `CONTENT` ).
+        DATA(lv_subrc) = bds_call( method     = `GET_WITH_TABLE`
+                                   classname  = classname
+                                   classtype  = classtype
+                                   object_key = object_key
+                                   t_param    = VALUE #( ( name = `SIGNATURE` value = lr_sign_get )
+                                                         ( name = `CONTENT`   value = lr_content ) ) ).
+        IF lv_subrc = 3.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |bds_read: no authorization for document { doc_id } of { classname } { object_key }|.
+        ELSEIF lv_subrc <> 0.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |bds_read: document { doc_id } of { classname } { object_key } could not be read|.
+        ENDIF.
+
+        ASSIGN lr_content->* TO <content>.
+        IF lv_size > 0.
+          result = conv_get_xstring_by_bintab( val    = <content>
+                                               length = lv_size ).
+        ELSE.
+          result = conv_get_xstring_by_bintab( <content> ).
+        ENDIF.
+
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD bds_save.
+
+    DATA lr_signature  TYPE REF TO data.
+    DATA lr_components TYPE REF TO data.
+    DATA lr_content    TYPE REF TO data.
+    DATA lt_old        TYPE ty_t_bds.
+    FIELD-SYMBOLS <signature>  TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <components> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <content>    TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <line>       TYPE any.
+    FIELD-SYMBOLS <field>      TYPE any.
+
+    x_raise_on_cloud( `bds_save` ).
+
+    DATA(lv_file) = c_trim( file_name ).
+    IF lv_file IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = `bds_save: no file name`.
+    ENDIF.
+    DATA(lv_ext) = ``.
+    DATA(lv_dot) = find( val = lv_file
+                         sub = `.`
+                         occ = -1 ).
+    IF lv_dot >= 0.
+      lv_ext = to_upper( substring( val = lv_file
+                                    off = lv_dot + 1 ) ).
+    ENDIF.
+    DATA(lv_mime) = COND string( WHEN mime_type IS NOT INITIAL THEN c_trim( mime_type )
+                                 ELSE file_get_mimetype( lv_file ) ).
+    DATA(lv_doc_type) = COND string( WHEN doc_type IS NOT INITIAL THEN c_trim_upper( doc_type )
+                                     WHEN c_starts_with( val    = lv_mime
+                                                         prefix = `image/` ) THEN `BDS_IMAGE`
+                                     ELSE `BDS_ATTACH` ).
+    DATA(lv_descr) = COND string( WHEN description IS NOT INITIAL THEN description
+                                  WHEN lv_dot > 0 THEN substring( val = lv_file
+                                                                  len = lv_dot )
+                                  ELSE lv_file ).
+    DATA(lv_pattern) = c_trim( replace_pattern ).
+
+    TRY.
+        IF register = abap_true.
+          bds_register( classname = classname
+                        classtype = classtype
+                        template  = register_template ).
+        ENDIF.
+
+        " what is there before - the documents to replace, and what the new
+        " one is told apart from if CREATE_WITH_TABLE does not hand its id back
+        DATA(lt_before) = bds_list( classname  = classname
+                                    classtype  = classtype
+                                    object_key = object_key ).
+        IF lv_pattern IS NOT INITIAL.
+          LOOP AT lt_before INTO DATA(ls_before).
+            IF ls_before-file_name CP lv_pattern.
+              INSERT ls_before INTO TABLE lt_old.
+            ENDIF.
+          ENDLOOP.
+        ENDIF.
+
+        " one document with one component: the file
+        lr_components = bds_param( method = `CREATE_WITH_TABLE`
+                                   name   = `COMPONENTS` ).
+        ASSIGN lr_components->* TO <components>.
+        INSERT INITIAL LINE INTO TABLE <components> ASSIGNING <line>.
+        ASSIGN COMPONENT `DOC_COUNT` OF STRUCTURE <line> TO <field>.
+        <field> = 1.
+        ASSIGN COMPONENT `COMP_COUNT` OF STRUCTURE <line> TO <field>.
+        <field> = 1.
+        ASSIGN COMPONENT `COMP_ID` OF STRUCTURE <line> TO <field>.
+        <field> = lv_file.
+        ASSIGN COMPONENT `MIMETYPE` OF STRUCTURE <line> TO <field>.
+        <field> = lv_mime.
+        ASSIGN COMPONENT `COMP_SIZE` OF STRUCTURE <line> TO <field>.
+        <field> = xstrlen( content ).
+
+        " its properties
+        lr_signature = bds_param( method = `CREATE_WITH_TABLE`
+                                  name   = `SIGNATURE` ).
+        ASSIGN lr_signature->* TO <signature>.
+        DATA(lt_prop) = VALUE ty_t_name_value( ( n = `BDS_DOCUMENTCLASS` v = COND #( WHEN lv_ext IS INITIAL THEN `BIN` ELSE lv_ext ) )
+                                               ( n = `BDS_DOCUMENTTYPE`  v = lv_doc_type )
+                                               ( n = `DESCRIPTION`       v = lv_descr )
+                                               ( n = `LANGUAGE`          v = sy-langu ) ).
+        LOOP AT lt_prop INTO DATA(ls_prop).
+          INSERT INITIAL LINE INTO TABLE <signature> ASSIGNING <line>.
+          ASSIGN COMPONENT `DOC_COUNT` OF STRUCTURE <line> TO <field>.
+          <field> = 1.
+          ASSIGN COMPONENT `COMP_COUNT` OF STRUCTURE <line> TO <field>.
+          <field> = 1.
+          ASSIGN COMPONENT `PROP_NAME` OF STRUCTURE <line> TO <field>.
+          <field> = ls_prop-n.
+          ASSIGN COMPONENT `PROP_VALUE` OF STRUCTURE <line> TO <field>.
+          <field> = ls_prop-v.
+        ENDLOOP.
+
+        lr_content = bds_param( method = `CREATE_WITH_TABLE`
+                                name   = `CONTENT` ).
+        ASSIGN lr_content->* TO <content>.
+        conv_get_bintab_by_xstring( EXPORTING val    = content
+                                    IMPORTING result = <content> ).
+
+        DATA(lv_subrc) = bds_call( method     = `CREATE_WITH_TABLE`
+                                   classname  = classname
+                                   classtype  = classtype
+                                   object_key = object_key
+                                   t_param    = VALUE #( ( name = `COMPONENTS` value = lr_components )
+                                                         ( name = `SIGNATURE`  value = lr_signature )
+                                                         ( name = `CONTENT`    value = lr_content ) ) ).
+        IF lv_subrc = 3.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |bds_save: no authorization to store { lv_file } in { classname } { object_key }|.
+        ELSEIF lv_subrc <> 0.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |bds_save: { lv_file } could not be stored in { classname } { object_key }|.
+        ENDIF.
+
+        " the id of the new document: from the signature handed back, else
+        " the document of this name that was not there before
+        LOOP AT <signature> ASSIGNING <line>.
+          result = bds_comp( line = <line>
+                             name = `DOC_ID` ).
+          IF result IS NOT INITIAL.
+            EXIT.
+          ENDIF.
+        ENDLOOP.
+        IF result IS INITIAL.
+          DATA(lt_after) = bds_list( classname  = classname
+                                     classtype  = classtype
+                                     object_key = object_key ).
+          LOOP AT lt_after INTO DATA(ls_after) WHERE file_name = lv_file.
+            IF NOT line_exists( lt_before[ doc_id = ls_after-doc_id ] ).
+              result = ls_after-doc_id.
+            ENDIF.
+          ENDLOOP.
+        ENDIF.
+
+        " then the ones it replaces - never the new one
+        LOOP AT lt_old INTO DATA(ls_old) WHERE doc_id <> result.
+          bds_delete( classname   = classname
+                      classtype   = classtype
+                      object_key  = object_key
+                      doc_id      = ls_old-doc_id
+                      with_commit = abap_false ).
+        ENDLOOP.
+
+        IF with_commit = abap_true.
+          COMMIT WORK.
+        ENDIF.
+
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD bds_delete.
+
+    DATA lr_signature  TYPE REF TO data.
+    DATA lr_components TYPE REF TO data.
+    DATA lv_found      TYPE abap_bool.
+    FIELD-SYMBOLS <signature>  TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <components> TYPE STANDARD TABLE.
+
+    x_raise_on_cloud( `bds_delete` ).
+
+    TRY.
+        " only a document of this object - doc_id may come from a user
+        bds_info( EXPORTING classname  = classname
+                            classtype  = classtype
+                            object_key = object_key
+                            caller     = `bds_delete`
+                  IMPORTING signature  = lr_signature
+                            components = lr_components ).
+        ASSIGN lr_signature->* TO <signature>.
+        ASSIGN lr_components->* TO <components>.
+        bds_doc_rows( EXPORTING doc_id     = doc_id
+                      IMPORTING found      = lv_found
+                      CHANGING  signature  = <signature>
+                                components = <components> ).
+        IF lv_found = abap_false.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |bds_delete: document { doc_id } is not a document of { classname } { object_key }|.
+        ENDIF.
+
+        DATA(lr_sign_del) = bds_param( method = `DELETE`
+                                       name   = `SIGNATURE`
+                                       val    = <signature> ).
+        DATA(lv_subrc) = bds_call( method     = `DELETE`
+                                   classname  = classname
+                                   classtype  = classtype
+                                   object_key = object_key
+                                   t_param    = VALUE #( ( name = `SIGNATURE` value = lr_sign_del ) ) ).
+        IF lv_subrc = 3.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |bds_delete: no authorization to delete document { doc_id } of { classname } { object_key }|.
+        ELSEIF lv_subrc <> 0.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |bds_delete: document { doc_id } of { classname } { object_key } could not be deleted|.
+        ENDIF.
+
+        IF with_commit = abap_true.
+          COMMIT WORK.
+        ENDIF.
+
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD bds_list_classes.
+
+    FIELD-SYMBOLS <tab>  TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <line> TYPE any.
+
+    x_raise_on_cloud( `bds_list_classes` ).
+
+    DATA(lv_pattern) = c_trim_upper( classname ).
+    DATA(lr_tab) = db_select_by_name( `BDS_LOCL` ).
+    ASSIGN lr_tab->* TO <tab>.
+
+    LOOP AT <tab> ASSIGNING <line>.
+      DATA(ls_class) = VALUE ty_s_bds_class( classname = bds_comp( line = <line>
+                                                                   name = `CLASSNAME` )
+                                             classtype = bds_comp( line = <line>
+                                                                   name = `CLASSTYPE` ) ).
+      IF lv_pattern IS NOT INITIAL AND NOT ls_class-classname CP lv_pattern.
+        CONTINUE.
+      ENDIF.
+      " the link table: BDS_CONN00 unless the class has one of its own
+      ls_class-link_table = to_upper( bds_comp( line = <line>
+                                                name = `TAB_NAME` ) ).
+      IF ls_class-link_table IS INITIAL.
+        ls_class-link_table = to_upper( bds_comp( line = <line>
+                                                  name = `TABNAME` ) ).
+      ENDIF.
+      IF ls_class-link_table IS INITIAL.
+        ls_class-link_table = `BDS_CONN00`.
+      ENDIF.
+      INSERT ls_class INTO TABLE result.
+    ENDLOOP.
+
+    SORT result BY classname
+                   classtype.
+    DELETE ADJACENT DUPLICATES FROM result COMPARING classname classtype.
+
+  ENDMETHOD.
+
+  METHOD bds_list_keys.
+
+    TYPES ty_key TYPE c LENGTH 70.
+    DATA lt_key TYPE STANDARD TABLE OF ty_key WITH EMPTY KEY.
+
+    x_raise_on_cloud( `bds_list_keys` ).
+
+    DATA(lv_class) = c_trim_upper( classname ).
+    DATA(lv_type) = c_trim_upper( classtype ).
+
+    DATA(lt_class) = bds_list_classes( ).
+    DATA(lv_tab) = VALUE string( lt_class[ classname = lv_class
+                                           classtype = lv_type ]-link_table OPTIONAL ).
+    IF lv_tab IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |bds_list_keys: { lv_class } { lv_type } is not registered for BDS (BDS_LOCL)|.
+    ENDIF.
+
+    TRY.
+        DATA(lv_where) = |CLASSNAME = { filter_sql_quote( lv_class ) } AND CLASSTYPE = { filter_sql_quote( lv_type ) }|.
+        IF max_rows > 0.
+          SELECT DISTINCT object_key FROM (lv_tab)
+            WHERE (lv_where)
+            ORDER BY object_key
+            INTO TABLE @lt_key
+            UP TO @max_rows ROWS.
+        ELSE.
+          SELECT DISTINCT object_key FROM (lv_tab)
+            WHERE (lv_where)
+            ORDER BY object_key
+            INTO TABLE @lt_key.
+        ENDIF.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    LOOP AT lt_key INTO DATA(lv_key).
+      INSERT c_trim( lv_key ) INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD bds_param.
+
+    DATA lo_type TYPE REF TO cl_abap_datadescr.
+
+    DATA(lo_class) = CAST cl_abap_classdescr( rtti_describe_by_name( `CL_BDS_DOCUMENT_SET` ) ).
+    lo_class->get_method_parameter_type( EXPORTING  p_method_name       = to_upper( method )
+                                                    p_parameter_name    = to_upper( name )
+                                         RECEIVING  p_descr_ref         = lo_type
+                                         EXCEPTIONS parameter_not_found = 1
+                                                    method_not_found    = 2
+                                                    OTHERS              = 3 ).
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |CL_BDS_DOCUMENT_SET=>{ method } has no parameter { name }|.
+    ENDIF.
+
+    IF val IS SUPPLIED.
+      result = dyn_value( type = lo_type
+                          val  = val ).
+    ELSE.
+      CREATE DATA result TYPE HANDLE lo_type.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD bds_call.
+
+    DATA lt_exception TYPE abap_excpbind_tab.
+    FIELD-SYMBOLS <value> TYPE any.
+
+    DATA(lv_class) = `CL_BDS_DOCUMENT_SET`.
+    DATA(lv_method) = to_upper( method ).
+    IF c_trim( classname ) IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |{ lv_class }=>{ lv_method }: no class name|.
+    ENDIF.
+
+    DATA(lo_class) = CAST cl_abap_classdescr( rtti_describe_by_name( lv_class ) ).
+    ASSIGN lo_class->methods[ name = lv_method ] TO FIELD-SYMBOL(<method>).
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |{ lv_class } has no method { lv_method }|.
+    ENDIF.
+
+    " the object: class name and type as BDS keeps them, in upper case
+    DATA(lt_param) = t_param.
+    DATA(lr_value) = bds_param( method = lv_method
+                                name   = `CLASSNAME` ).
+    ASSIGN lr_value->* TO <value>.
+    <value> = c_trim_upper( classname ).
+    INSERT VALUE #( name = `CLASSNAME` value = lr_value ) INTO TABLE lt_param.
+    lr_value = bds_param( method = lv_method
+                          name   = `CLASSTYPE` ).
+    ASSIGN lr_value->* TO <value>.
+    <value> = c_trim_upper( classtype ).
+    INSERT VALUE #( name = `CLASSTYPE` value = lr_value ) INTO TABLE lt_param.
+    lr_value = bds_param( method = lv_method
+                          name   = `OBJECT_KEY` ).
+    ASSIGN lr_value->* TO <value>.
+    <value> = c_trim( object_key ).
+    INSERT VALUE #( name = `OBJECT_KEY` value = lr_value ) INTO TABLE lt_param.
+
+    " the kind of every parameter as the method declares it - OBJECT_KEY is
+    " importing for most methods and changing for CREATE_WITH_TABLE
+    LOOP AT lt_param ASSIGNING FIELD-SYMBOL(<param>).
+      ASSIGN <method>-parameters[ name = <param>-name ] TO FIELD-SYMBOL(<formal>).
+      IF sy-subrc <> 0.
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = |{ lv_class }=>{ lv_method } has no parameter { <param>-name }|.
+      ENDIF.
+      CASE <formal>-parm_kind.
+        WHEN cl_abap_objectdescr=>importing.
+          <param>-kind = cl_abap_objectdescr=>exporting.
+        WHEN cl_abap_objectdescr=>exporting.
+          <param>-kind = cl_abap_objectdescr=>importing.
+        WHEN OTHERS.
+          <param>-kind = <formal>-parm_kind.
+      ENDCASE.
+    ENDLOOP.
+
+    " the classic exceptions the method has: no document, no authorization
+    IF line_exists( <method>-exceptions[ name = `NOTHING_FOUND` ] ).
+      INSERT VALUE #( name = `NOTHING_FOUND` value = 2 ) INTO TABLE lt_exception.
+    ENDIF.
+    IF line_exists( <method>-exceptions[ name = `NOT_AUTHORIZED` ] ).
+      INSERT VALUE #( name = `NOT_AUTHORIZED` value = 3 ) INTO TABLE lt_exception.
+    ENDIF.
+    INSERT VALUE #( name = `OTHERS` value = 1 ) INTO TABLE lt_exception.
+
+    CALL METHOD (lv_class)=>(lv_method)
+      PARAMETER-TABLE lt_param
+      EXCEPTION-TABLE lt_exception.
+    result = sy-subrc.
+
+  ENDMETHOD.
+
+  METHOD bds_info.
+
+    FIELD-SYMBOLS <tab> TYPE STANDARD TABLE.
+
+    signature = bds_param( method = `GET_INFO`
+                           name   = `SIGNATURE` ).
+    components = bds_param( method = `GET_INFO`
+                            name   = `COMPONENTS` ).
+    DATA(lv_subrc) = bds_call( method     = `GET_INFO`
+                               classname  = classname
+                               classtype  = classtype
+                               object_key = object_key
+                               t_param    = VALUE #( ( name = `SIGNATURE`  value = signature )
+                                                     ( name = `COMPONENTS` value = components ) ) ).
+    CASE lv_subrc.
+      WHEN 0.
+      WHEN 2.
+        " the object has no document
+        ASSIGN signature->* TO <tab>.
+        CLEAR <tab>.
+        ASSIGN components->* TO <tab>.
+        CLEAR <tab>.
+      WHEN 3.
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = |{ caller }: no authorization for the documents of { classname } { classtype } { object_key }|.
+      WHEN OTHERS.
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = |{ caller }: the documents of { classname } { classtype } { object_key } could not be read|.
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD bds_docs.
+
+    TYPES:
+      BEGIN OF ty_s_doc,
+        count TYPE i,
+        doc   TYPE ty_s_bds,
+      END OF ty_s_doc.
+    DATA lt_doc TYPE SORTED TABLE OF ty_s_doc WITH UNIQUE KEY count.
+    DATA lv_count TYPE i.
+    FIELD-SYMBOLS <doc>  TYPE ty_s_doc.
+    FIELD-SYMBOLS <line> TYPE any.
+
+    " the signature: one row per property, DOC_COUNT says whose
+    LOOP AT signature ASSIGNING <line>.
+      lv_count = bds_comp( line = <line>
+                           name = `DOC_COUNT` ).
+      ASSIGN lt_doc[ count = lv_count ] TO <doc>.
+      IF sy-subrc <> 0.
+        INSERT VALUE #( count = lv_count ) INTO TABLE lt_doc ASSIGNING <doc>.
+      ENDIF.
+      IF <doc>-doc-doc_id IS INITIAL.
+        <doc>-doc-doc_id = bds_comp( line = <line>
+                                     name = `DOC_ID` ).
+      ENDIF.
+      DATA(lv_value) = bds_comp( line = <line>
+                                 name = `PROP_VALUE` ).
+      DATA(lv_name) = to_upper( bds_comp( line = <line>
+                                          name = `PROP_NAME` ) ).
+      CASE lv_name.
+        WHEN `DESCRIPTION`.
+          <doc>-doc-description = lv_value.
+        WHEN `BDS_DOCUMENTCLASS`.
+          <doc>-doc-doc_class = lv_value.
+        WHEN `BDS_DOCUMENTTYPE`.
+          <doc>-doc-doc_type = lv_value.
+        WHEN `CREATED_BY`.
+          <doc>-doc-created_by = lv_value.
+        WHEN `CREATED_AT`.
+          <doc>-doc-created_at = lv_value.
+        WHEN `LAST_CHANGED_BY`.
+          <doc>-doc-changed_by = lv_value.
+        WHEN `LAST_CHANGED_AT`.
+          <doc>-doc-changed_at = lv_value.
+      ENDCASE.
+    ENDLOOP.
+
+    " the components: the files - the first one names the document
+    LOOP AT components ASSIGNING <line>.
+      lv_count = bds_comp( line = <line>
+                           name = `DOC_COUNT` ).
+      ASSIGN lt_doc[ count = lv_count ] TO <doc>.
+      IF sy-subrc <> 0.
+        CONTINUE.
+      ENDIF.
+      IF <doc>-doc-file_name IS INITIAL.
+        <doc>-doc-file_name = bds_comp( line = <line>
+                                        name = `COMP_ID` ).
+        <doc>-doc-mime_type = bds_comp( line = <line>
+                                        name = `MIMETYPE` ).
+      ENDIF.
+      DATA(lv_size) = bds_comp( line = <line>
+                                name = `COMP_SIZE` ).
+      IF lv_size CO `0123456789` AND lv_size IS NOT INITIAL.
+        <doc>-doc-size = <doc>-doc-size + CONV i( lv_size ).
+      ENDIF.
+    ENDLOOP.
+
+    LOOP AT lt_doc ASSIGNING <doc>.
+      DATA(lv_dot) = find( val = <doc>-doc-file_name
+                           sub = `.`
+                           occ = -1 ).
+      IF lv_dot >= 0.
+        <doc>-doc-file_ext = to_upper( substring( val = <doc>-doc-file_name
+                                                  off = lv_dot + 1 ) ).
+      ENDIF.
+      IF <doc>-doc-mime_type IS INITIAL AND <doc>-doc-file_name IS NOT INITIAL.
+        <doc>-doc-mime_type = file_get_mimetype( <doc>-doc-file_name ).
+      ENDIF.
+      INSERT <doc>-doc INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD bds_doc_rows.
+
+    DATA lr_keep  TYPE REF TO data.
+    DATA lv_count TYPE string.
+    FIELD-SYMBOLS <keep>  TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <line>  TYPE any.
+    FIELD-SYMBOLS <field> TYPE any.
+
+    found = abap_false.
+    DATA(lv_id) = c_trim( doc_id ).
+    IF lv_id IS INITIAL.
+      RETURN.
+    ENDIF.
+    LOOP AT signature ASSIGNING <line>.
+      IF bds_comp( line = <line>
+                   name = `DOC_ID` ) = lv_id.
+        lv_count = bds_comp( line = <line>
+                             name = `DOC_COUNT` ).
+        found = abap_true.
+        EXIT.
+      ENDIF.
+    ENDLOOP.
+    IF found = abap_false.
+      RETURN.
+    ENDIF.
+
+    CREATE DATA lr_keep LIKE signature.
+    ASSIGN lr_keep->* TO <keep>.
+    LOOP AT signature ASSIGNING <line>.
+      IF bds_comp( line = <line>
+                   name = `DOC_COUNT` ) = lv_count.
+        INSERT <line> INTO TABLE <keep> ASSIGNING <line>.
+        ASSIGN COMPONENT `DOC_COUNT` OF STRUCTURE <line> TO <field>.
+        <field> = 1.
+      ENDIF.
+    ENDLOOP.
+    signature = <keep>.
+
+    CREATE DATA lr_keep LIKE components.
+    ASSIGN lr_keep->* TO <keep>.
+    LOOP AT components ASSIGNING <line>.
+      IF bds_comp( line = <line>
+                   name = `DOC_COUNT` ) = lv_count.
+        INSERT <line> INTO TABLE <keep> ASSIGNING <line>.
+        ASSIGN COMPONENT `DOC_COUNT` OF STRUCTURE <line> TO <field>.
+        <field> = 1.
+      ENDIF.
+    ENDLOOP.
+    components = <keep>.
+
+  ENDMETHOD.
+
+  METHOD bds_comp.
+
+    FIELD-SYMBOLS <field> TYPE any.
+
+    ASSIGN COMPONENT name OF STRUCTURE line TO <field>.
+    IF sy-subrc = 0.
+      result = c_trim( <field> ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD bds_register.
+
+    DATA lr_row TYPE REF TO data.
+    FIELD-SYMBOLS <row>   TYPE any.
+    FIELD-SYMBOLS <field> TYPE any.
+
+    DATA(lv_tab) = `BDS_LOCL`.
+    DATA(lv_class) = c_trim_upper( classname ).
+    DATA(lv_type) = c_trim_upper( classtype ).
+    DATA(lv_template) = c_trim_upper( template ).
+    DATA(lv_where) = |CLASSNAME = { filter_sql_quote( lv_class ) } AND CLASSTYPE = { filter_sql_quote( lv_type ) }|.
+    IF db_count_by_name( tabname = lv_tab
+                         where   = lv_where ) > 0.
+      RETURN.
+    ENDIF.
+
+    " the entry of the template: content repository, document classes and
+    " link table come from there
+    CREATE DATA lr_row TYPE (lv_tab).
+    ASSIGN lr_row->* TO <row>.
+    lv_where = |CLASSNAME = { filter_sql_quote( lv_template ) }|.
+    SELECT SINGLE * FROM (lv_tab) WHERE (lv_where) INTO @<row>.
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |bds_save: { lv_class } is not registered for BDS and template { lv_template } is not there|.
+    ENDIF.
+    ASSIGN COMPONENT `CLASSNAME` OF STRUCTURE <row> TO <field>.
+    <field> = lv_class.
+    ASSIGN COMPONENT `CLASSTYPE` OF STRUCTURE <row> TO <field>.
+    <field> = lv_type.
+
+    INSERT (lv_tab) FROM @<row>.
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |bds_save: { lv_class } { lv_type } could not be registered for BDS|.
+    ENDIF.
 
   ENDMETHOD.
 
