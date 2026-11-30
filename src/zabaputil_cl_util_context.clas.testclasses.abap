@@ -8815,6 +8815,12 @@ CLASS ltcl_lock_namespace IMPLEMENTATION.
 ENDCLASS.
 
 
+" the friendship is declared before the definition: the signature of
+" interface( ) names the private type ty_t_fm_param, and a friendship
+" declared after the definition does not reach the definition itself
+CLASS ltcl_fm_wrappers DEFINITION DEFERRED.
+CLASS zabaputil_cl_util_context DEFINITION LOCAL FRIENDS ltcl_fm_wrappers.
+
 "! ================================================================
 "! TERMINAL INFO, qRFC INBOUND QUEUES, USER PARAMETER (Standard ABAP)
 "! ================================================================
@@ -8844,7 +8850,6 @@ CLASS ltcl_fm_wrappers DEFINITION FINAL
 
 ENDCLASS.
 
-CLASS zabaputil_cl_util_context DEFINITION LOCAL FRIENDS ltcl_fm_wrappers.
 
 CLASS ltcl_fm_wrappers IMPLEMENTATION.
 

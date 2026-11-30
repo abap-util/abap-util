@@ -654,7 +654,7 @@ CLASS zabaputil_cl_pdf_form DEFINITION
     "! The element that opens at or behind a position. No functional method:
     "! one with a CHANGING parameter does not compile before release 7.40
     "! @parameter name  | the name of the element
-    "! @parameter empty | the element is written as <NAME/>
+    "! @parameter empty | the element is written as &lt;NAME/&gt;
     "! @parameter pos   | where to look; behind the tag afterwards
     CLASS-METHODS xml_open
       IMPORTING
@@ -3140,7 +3140,7 @@ CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
                                      layout  = layout
                                      element = element
                                      text    = text )
-               y       = element-y ).
+               y       = CONV f( element-y ) ).
 
   ENDMETHOD.
 
