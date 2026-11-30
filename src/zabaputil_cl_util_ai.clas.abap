@@ -261,7 +261,7 @@ CLASS zabaputil_cl_util_ai IMPLEMENTATION.
       " the provider's own message where it sent one: error.message in both formats
       DATA(lv_message) = ``.
       TRY.
-          lv_message = zabaputil_cl_ajson=>parse( ls_res-body )->get_string( `/error/message` ).
+          lv_message = zabaputil_cl_util_ajson=>parse( ls_res-body )->get_string( `/error/message` ).
         CATCH cx_root ##NO_HANDLER.
       ENDTRY.
       IF lv_message IS INITIAL.
@@ -301,7 +301,7 @@ CLASS zabaputil_cl_util_ai IMPLEMENTATION.
     DATA(lv_provider) = to_upper( config-provider ).
 
     TRY.
-        DATA(li_json) = zabaputil_cl_ajson=>new( iv_keep_item_order = abap_true ).
+        DATA(li_json) = zabaputil_cl_util_ajson=>new( iv_keep_item_order = abap_true ).
 
         IF config-model IS NOT INITIAL.
           li_json->set_string( iv_path = `/model`
@@ -420,7 +420,7 @@ CLASS zabaputil_cl_util_ai IMPLEMENTATION.
 
     result-raw = body.
     TRY.
-        DATA(li_json) = zabaputil_cl_ajson=>parse( body ).
+        DATA(li_json) = zabaputil_cl_util_ajson=>parse( body ).
         result-model = li_json->get_string( `/model` ).
 
         IF to_upper( provider ) = cs_provider-anthropic.
