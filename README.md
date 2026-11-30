@@ -22,7 +22,7 @@ Utility functions for ABAP Cloud and Standard ABAP
 * S/4HANA Private Cloud and on-premise (ABAP Cloud, Standard ABAP)
 * NetWeaver AS ABAP 7.02 or higher (Standard ABAP)
 
-Methods that need Standard ABAP (long texts, MIME repository, spool, forms, GOS, …) raise `zabaputil_cx_util_error` on ABAP Cloud.
+Methods that need Standard ABAP (long texts, MIME repository, spool, forms, GOS, BDS, …) raise `zabaputil_cx_util_error` on ABAP Cloud.
 
 #### Installation
 Install via [abapGit](https://abapgit.org) - pick the branch that fits the system:
@@ -968,7 +968,23 @@ DATA(lv_file)   = zabaputil_cl_util_context=>gos_read( lt_files[ 1 ]-doc_id ).
 zabaputil_cl_util_context=>gos_delete( object_type = `BUS2012`  object_key = lv_ebeln  doc_id = lt_files[ 1 ]-doc_id ).
 ```
 
-The long text, RFC, MIME, spool, form, variant, AMC and GOS methods need Standard ABAP; on ABAP Cloud they raise `zabaputil_cx_util_error` (`rfc_ping` and `rfc_check_destination` take a BTP destination there).
+###### Business Document Service (BDS)
+The documents transaction OAOR shows for a class name, class type (`OT`, `BO`, `CL`) and object key (`CL_BDS_DOCUMENT_SET`):
+```abap
+DATA(lv_doc_id) = zabaputil_cl_util_context=>bds_save( classname       = `ZMY_SIGNATURES`  object_key = lv_key
+                                                       file_name       = `SIGNATURE_4711.png`  content = lv_png
+                                                       replace_pattern = `SIGNATURE_*`  " deletes the older ones
+                                                       register        = abap_true ).   " BDS_LOCL entry from SOFFICEINTEGRATION
+DATA(lt_docs)   = zabaputil_cl_util_context=>bds_list( classname = `ZMY_SIGNATURES`  object_key = lv_key ).
+DATA(lv_file)   = zabaputil_cl_util_context=>bds_read( classname = `ZMY_SIGNATURES`  object_key = lv_key  doc_id = lt_docs[ 1 ]-doc_id ).
+zabaputil_cl_util_context=>bds_delete( classname = `ZMY_SIGNATURES`  object_key = lv_key  doc_id = lt_docs[ 1 ]-doc_id ).
+
+DATA(lt_classes) = zabaputil_cl_util_context=>bds_list_classes( `Z*` ).                " BDS_LOCL, for a value help
+DATA(lt_keys)    = zabaputil_cl_util_context=>bds_list_keys( `ZMY_SIGNATURES` ).      " the objects that have documents
+```
+`bds_list` returns file name, description, MIME type, size, document class and type, created/changed by and at, and the `doc_id` that `bds_read` and `bds_delete` take - both refuse a `doc_id` that is not a document of the object they are given. `bds_list_keys` reads the link table of the class (`BDS_LOCL`, `BDS_CONN00` by default). `bds_save` and `bds_delete` commit unless `with_commit = abap_false`.
+
+The long text, RFC, MIME, spool, form, variant, AMC, GOS and BDS methods need Standard ABAP; on ABAP Cloud they raise `zabaputil_cx_util_error` (`rfc_ping` and `rfc_check_destination` take a BTP destination there).
 
 ###### XML Builder
 Fluent builder for nested XML / UI5 view fragments.

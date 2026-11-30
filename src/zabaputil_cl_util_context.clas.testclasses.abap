@@ -9061,3 +9061,250 @@ CLASS ltcl_fm_wrappers IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+
+"! ================================================================
+"! BUSINESS DOCUMENT SERVICE (BDS)
+"! Without a system: how a signature and its components become the
+"! document list, how one document is cut out of them, and that every
+"! public method answers a missing BDS (ABAP Cloud, the runtime here)
+"! with zabaputil_cx_util_error.
+"! ================================================================
+CLASS ltcl_bds DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+    " the lines of SBDST_SIGNATURE (BAPISIGNAT) and SBDST_COMPONENTS
+    " (BAPICOMPON) as far as the methods read them
+    TYPES:
+      BEGIN OF ty_s_signature,
+        doc_count  TYPE i,
+        doc_id     TYPE c LENGTH 42,
+        comp_count TYPE i,
+        prop_name  TYPE c LENGTH 32,
+        prop_value TYPE c LENGTH 255,
+      END OF ty_s_signature.
+    TYPES ty_t_signature TYPE STANDARD TABLE OF ty_s_signature WITH EMPTY KEY.
+    TYPES:
+      BEGIN OF ty_s_component,
+        doc_count  TYPE i,
+        comp_count TYPE i,
+        comp_id    TYPE c LENGTH 255,
+        mimetype   TYPE c LENGTH 128,
+        comp_size  TYPE i,
+      END OF ty_s_component.
+    TYPES ty_t_component TYPE STANDARD TABLE OF ty_s_component WITH EMPTY KEY.
+
+    METHODS sample
+      EXPORTING
+        signature  TYPE ty_t_signature
+        components TYPE ty_t_component.
+
+    METHODS docs_from_signature  FOR TESTING RAISING cx_static_check.
+    METHODS docs_empty           FOR TESTING RAISING cx_static_check.
+    METHODS doc_rows_one         FOR TESTING RAISING cx_static_check.
+    METHODS doc_rows_unknown     FOR TESTING RAISING cx_static_check.
+    METHODS comp_missing         FOR TESTING RAISING cx_static_check.
+    METHODS without_bds_raises   FOR TESTING RAISING cx_static_check.
+    METHODS save_without_file    FOR TESTING RAISING cx_static_check.
+
+ENDCLASS.
+
+
+CLASS zabaputil_cl_util_context DEFINITION LOCAL FRIENDS ltcl_bds.
+
+
+CLASS ltcl_bds IMPLEMENTATION.
+
+  METHOD sample.
+    " two documents: a signature image and a PDF without a MIME type
+    signature = VALUE #(
+        ( doc_count = 1 doc_id = `DOC_A` comp_count = 1 prop_name = `DESCRIPTION`       prop_value = `Signature` )
+        ( doc_count = 1 doc_id = `DOC_A` comp_count = 1 prop_name = `BDS_DOCUMENTCLASS` prop_value = `PNG` )
+        ( doc_count = 1 doc_id = `DOC_A` comp_count = 1 prop_name = `BDS_DOCUMENTTYPE`  prop_value = `BDS_IMAGE` )
+        ( doc_count = 1 doc_id = `DOC_A` comp_count = 1 prop_name = `CREATED_BY`        prop_value = `DEVELOPER` )
+        ( doc_count = 1 doc_id = `DOC_A` comp_count = 1 prop_name = `CREATED_AT`        prop_value = `20261130101500` )
+        ( doc_count = 2 doc_id = `DOC_B` comp_count = 1 prop_name = `DESCRIPTION`       prop_value = `Offer` )
+        ( doc_count = 2 doc_id = `DOC_B` comp_count = 1 prop_name = `LAST_CHANGED_BY`   prop_value = `OTHER` ) ).
+    components = VALUE #(
+        ( doc_count = 1 comp_count = 1 comp_id = `SIGNATURE_4711.png` mimetype = `image/png` comp_size = 1234 )
+        ( doc_count = 2 comp_count = 1 comp_id = `offer.pdf`          comp_size = 50 )
+        ( doc_count = 2 comp_count = 2 comp_id = `offer_part2.pdf`    comp_size = 25 ) ).
+  ENDMETHOD.
+
+  METHOD docs_from_signature.
+    sample( IMPORTING signature  = DATA(lt_signature)
+                      components = DATA(lt_components) ).
+
+    DATA(lt_doc) = zabaputil_cl_util_context=>bds_docs( signature  = lt_signature
+                                                        components = lt_components ).
+
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lines( lt_doc ) ).
+    DATA(ls_a) = lt_doc[ 1 ].
+    cl_abap_unit_assert=>assert_equals( exp = `DOC_A`
+                                        act = ls_a-doc_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `SIGNATURE_4711.png`
+                                        act = ls_a-file_name ).
+    cl_abap_unit_assert=>assert_equals( exp = `PNG`
+                                        act = ls_a-file_ext ).
+    cl_abap_unit_assert=>assert_equals( exp = `image/png`
+                                        act = ls_a-mime_type ).
+    cl_abap_unit_assert=>assert_equals( exp = `Signature`
+                                        act = ls_a-description ).
+    cl_abap_unit_assert=>assert_equals( exp = `PNG`
+                                        act = ls_a-doc_class ).
+    cl_abap_unit_assert=>assert_equals( exp = `BDS_IMAGE`
+                                        act = ls_a-doc_type ).
+    cl_abap_unit_assert=>assert_equals( exp = 1234
+                                        act = ls_a-size ).
+    cl_abap_unit_assert=>assert_equals( exp = `DEVELOPER`
+                                        act = ls_a-created_by ).
+    cl_abap_unit_assert=>assert_equals( exp = `20261130101500`
+                                        act = ls_a-created_at ).
+
+    " two components: the first one names the document, the sizes add up,
+    " the MIME type comes from the extension
+    DATA(ls_b) = lt_doc[ 2 ].
+    cl_abap_unit_assert=>assert_equals( exp = `offer.pdf`
+                                        act = ls_b-file_name ).
+    cl_abap_unit_assert=>assert_equals( exp = 75
+                                        act = ls_b-size ).
+    cl_abap_unit_assert=>assert_equals( exp = `application/pdf`
+                                        act = ls_b-mime_type ).
+    cl_abap_unit_assert=>assert_equals( exp = `OTHER`
+                                        act = ls_b-changed_by ).
+  ENDMETHOD.
+
+  METHOD docs_empty.
+    DATA lt_signature  TYPE ty_t_signature.
+    DATA lt_components TYPE ty_t_component.
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>bds_docs( signature  = lt_signature
+                                                                              components = lt_components ) ).
+  ENDMETHOD.
+
+  METHOD doc_rows_one.
+    DATA lv_found TYPE abap_bool.
+    sample( IMPORTING signature  = DATA(lt_signature)
+                      components = DATA(lt_components) ).
+
+    " the second document, numbered as the only one
+    zabaputil_cl_util_context=>bds_doc_rows( EXPORTING doc_id     = ` DOC_B `
+                                             IMPORTING found      = lv_found
+                                             CHANGING  signature  = lt_signature
+                                                       components = lt_components ).
+
+    cl_abap_unit_assert=>assert_equals( exp = abap_true
+                                        act = lv_found ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lines( lt_signature ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lines( lt_components ) ).
+    LOOP AT lt_signature INTO DATA(ls_signature).
+      cl_abap_unit_assert=>assert_equals( exp = 1
+                                          act = ls_signature-doc_count ).
+      cl_abap_unit_assert=>assert_equals( exp = `DOC_B`
+                                          act = CONV string( ls_signature-doc_id ) ).
+    ENDLOOP.
+    LOOP AT lt_components INTO DATA(ls_component).
+      cl_abap_unit_assert=>assert_equals( exp = 1
+                                          act = ls_component-doc_count ).
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_equals( exp = `offer.pdf`
+                                        act = CONV string( lt_components[ 1 ]-comp_id ) ).
+  ENDMETHOD.
+
+  METHOD doc_rows_unknown.
+    DATA lv_found TYPE abap_bool.
+    sample( IMPORTING signature  = DATA(lt_signature)
+                      components = DATA(lt_components) ).
+
+    " a doc_id of another object, or none: nothing found, nothing cut
+    zabaputil_cl_util_context=>bds_doc_rows( EXPORTING doc_id     = `DOC_OF_SOMEBODY_ELSE`
+                                             IMPORTING found      = lv_found
+                                             CHANGING  signature  = lt_signature
+                                                       components = lt_components ).
+    cl_abap_unit_assert=>assert_equals( exp = abap_false
+                                        act = lv_found ).
+    cl_abap_unit_assert=>assert_equals( exp = 7
+                                        act = lines( lt_signature ) ).
+
+    zabaputil_cl_util_context=>bds_doc_rows( EXPORTING doc_id     = ``
+                                             IMPORTING found      = lv_found
+                                             CHANGING  signature  = lt_signature
+                                                       components = lt_components ).
+    cl_abap_unit_assert=>assert_equals( exp = abap_false
+                                        act = lv_found ).
+    cl_abap_unit_assert=>assert_equals( exp = 3
+                                        act = lines( lt_components ) ).
+  ENDMETHOD.
+
+  METHOD comp_missing.
+    DATA(ls_component) = VALUE ty_s_component( comp_id = ` a.png ` comp_size = 7 ).
+    cl_abap_unit_assert=>assert_equals( exp = `a.png`
+                                        act = zabaputil_cl_util_context=>bds_comp( line = ls_component
+                                                                                   name = `COMP_ID` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `7`
+                                        act = zabaputil_cl_util_context=>bds_comp( line = ls_component
+                                                                                   name = `COMP_SIZE` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>bds_comp( line = ls_component
+                                                                              name = `NO_SUCH_FIELD` ) ).
+  ENDMETHOD.
+
+  METHOD without_bds_raises.
+    " no CL_BDS_DOCUMENT_SET here (ABAP Cloud or this runtime): every method
+    " raises the one exception - never a dump, never an empty answer that
+    " reads as "no documents"
+    TRY.
+        zabaputil_cl_util_context=>bds_list( classname  = `/FLEXUS/YAR2_SIGNATURE`
+                                             object_key = `4711` ).
+        cl_abap_unit_assert=>fail( `bds_list without BDS must raise` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_not_initial( lx->get_text( ) ).
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_context=>bds_read( classname  = `/FLEXUS/YAR2_SIGNATURE`
+                                             object_key = `4711`
+                                             doc_id     = `DOC_A` ).
+        cl_abap_unit_assert=>fail( `bds_read without BDS must raise` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_context=>bds_delete( classname  = `/FLEXUS/YAR2_SIGNATURE`
+                                               object_key = `4711`
+                                               doc_id     = `DOC_A` ).
+        cl_abap_unit_assert=>fail( `bds_delete without BDS must raise` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_context=>bds_list_classes( ).
+        cl_abap_unit_assert=>fail( `bds_list_classes without BDS must raise` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_context=>bds_list_keys( `/FLEXUS/YAR2_SIGNATURE` ).
+        cl_abap_unit_assert=>fail( `bds_list_keys without BDS must raise` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD save_without_file.
+    TRY.
+        zabaputil_cl_util_context=>bds_save( classname  = `/FLEXUS/YAR2_SIGNATURE`
+                                             object_key = `4711`
+                                             file_name  = `  `
+                                             content    = CONV xstring( `00` ) ).
+        cl_abap_unit_assert=>fail( `bds_save without a file name must raise` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_context=>bds_save( classname  = `/FLEXUS/YAR2_SIGNATURE`
+                                             object_key = `4711`
+                                             file_name  = `signature.png`
+                                             content    = CONV xstring( `00` ) ).
+        cl_abap_unit_assert=>fail( `bds_save without BDS must raise` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+ENDCLASS.
