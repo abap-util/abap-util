@@ -36,7 +36,8 @@ CLASS zabaputil_cl_util_pdf_layout DEFINITION
         "! the cells of the data rows as a barcode of their text instead of
         "! the text: CODE128, EAN13, QR or DATAMATRIX
         "! (zabaputil_cl_util_pdf_barcode=>cs_type); empty for the text. The
-        "! header row and the sums stay texts, an empty cell stays empty
+        "! header row and the sums stay texts, an empty cell stays empty. The
+        "! symbol fills the cell with its quiet zone inside
         symbology TYPE string,
         "! the height of the bars of a linear barcode, 10 mm without it; the
         "! largest side of a matrix code, the width of the column without it
@@ -1645,6 +1646,12 @@ CLASS zabaputil_cl_util_pdf_layout IMPLEMENTATION.
     DATA lv_bar_x  TYPE f.
     DATA lv_bar_w  TYPE f.
     DATA lv_bar_h  TYPE f.
+    DATA lv_bar_y  TYPE f.
+    DATA lv_module TYPE f.
+    DATA lv_quiet  TYPE i.
+    DATA lv_cols   TYPE i.
+    DATA lv_symbology TYPE string.
+    DATA lt_module TYPE string_table.
 
     DATA(lv_pad) = 3 / mv_scale.
     DATA(lv_height) = line_height( ).
@@ -1715,11 +1722,33 @@ CLASS zabaputil_cl_util_pdf_layout IMPLEMENTATION.
           WHEN OTHERS.
             lv_bar_x = lv_x + lv_pad.
         ENDCASE.
+        " the quiet zone a scanner needs is inside the box - a cell has
+        " its lines around it, nobody can leave it free there
+        lv_symbology = to_upper( condense( <column>-symbology ) ).
+        lt_module = zabaputil_cl_util_pdf_barcode=>modules( type = lv_symbology
+                                                       val  = <wrapped>-barcode ).
+        lv_quiet = SWITCH #( lv_symbology
+                             WHEN zabaputil_cl_util_pdf_barcode=>cs_type-qr         THEN 4
+                             WHEN zabaputil_cl_util_pdf_barcode=>cs_type-datamatrix THEN 1
+                             WHEN zabaputil_cl_util_pdf_barcode=>cs_type-ean13      THEN 11
+                             ELSE 10 ).
+        lv_cols = 1.
+        IF lt_module IS NOT INITIAL.
+          lv_cols = strlen( lt_module[ 1 ] ).
+        ENDIF.
+        lv_module = lv_bar_w / ( lv_cols + 2 * lv_quiet ).
+        lv_bar_x = lv_bar_x + lv_quiet * lv_module.
+        lv_bar_y = mv_y + lv_pad.
+        IF lines( lt_module ) > 1.
+          lv_bar_y = lv_bar_y + lv_quiet * lv_module.
+          lv_bar_h = lv_bar_w - 2 * lv_quiet * lv_module.
+        ENDIF.
+        lv_bar_w = lv_cols * lv_module.
         zabaputil_cl_util_pdf_barcode=>draw_symbol( page = mo_page
-                                               type = to_upper( condense( <column>-symbology ) )
+                                               type = lv_symbology
                                                val  = <wrapped>-barcode
                                                x    = lv_bar_x
-                                               y    = mv_y + lv_pad
+                                               y    = lv_bar_y
                                                w    = lv_bar_w
                                                h    = lv_bar_h ).
       ENDIF.

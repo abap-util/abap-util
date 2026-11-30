@@ -368,14 +368,15 @@ CLASS ltcl_layout IMPLEMENTATION.
     DATA(lv_content) = mo_pdf->page( 1 )->content( ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `50 729.89 100 43.5 re S` ) ).
 
-    " one filled rectangle per bar, the first at the left of the column
-    " inside its padding, 3 points below the top of the row - 30 high
+    " one filled rectangle per bar, 3 points below the top of the row and
+    " 30 high; the first behind the padding and the quiet zone of ten
+    " modules - 194 points are the 57 modules of the symbol and 20 more
     DATA(lv_modules) = zabaputil_cl_util_pdf_barcode=>code128( `AB` ).
     cl_abap_unit_assert=>assert_equals( exp = 1 + count( val = lv_modules
                                                          sub = `01` )
                                         act = count( val = lv_content
                                                      sub = ` re f` ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |153 740.39 | ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `178.195 740.39 5.039 30 re f` ) ).
   ENDMETHOD.
 
   METHOD table_matrix_column.

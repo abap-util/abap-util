@@ -451,6 +451,9 @@ CLASS zabaputil_cl_util_pdf_page DEFINITION
     " PDF (rg), so a text in another colour than the fill is bracketed
     DATA mv_text_color TYPE string.
     DATA mv_fill_color TYPE string.
+    " the fill colour at every save( ) not yet restored: restore( ) puts the
+    " graphics state back, and with it the colour text( ) compares with
+    DATA mt_fill_saved TYPE string_table.
 
     METHODS emit
       IMPORTING
@@ -865,6 +868,7 @@ CLASS zabaputil_cl_util_pdf_page IMPLEMENTATION.
 
   METHOD save.
 
+    INSERT mv_fill_color INTO TABLE mt_fill_saved.
     emit( `q` ).
     result = me.
 
@@ -872,6 +876,11 @@ CLASS zabaputil_cl_util_pdf_page IMPLEMENTATION.
 
   METHOD restore.
 
+    DATA(lv_saved) = lines( mt_fill_saved ).
+    IF lv_saved > 0.
+      mv_fill_color = mt_fill_saved[ lv_saved ].
+      DELETE mt_fill_saved INDEX lv_saved.
+    ENDIF.
     emit( `Q` ).
     result = me.
 
