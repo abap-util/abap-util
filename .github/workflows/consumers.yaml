@@ -1,0 +1,48 @@
+name: consumers
+
+# Is every consumer's copy the current state of this catalog?
+#
+# The cycle (AGENTS.md, "The Master-Catalog Principle"): a fix or a method
+# made in a consumer is synced back here, and every consumer then takes the
+# current state from here. Each consumer's own CI checks the first half - its
+# copies against the master commit its manifest names, so a change made in a
+# copy and not synced back fails there. This workflow checks the second half:
+# every consumer's copies against main. A failing row names the consumer
+# whose copies are behind; refresh them from main and move the commit of its
+# .github/abap-util.json.
+#
+# On a schedule and by hand, not on push: a change here makes every consumer
+# stale at once, which is the expected state until they are refreshed.
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'   # Mondays
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  consumer:
+    if: github.repository == 'abap-util/abap-util'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        repo:
+          - abap-util/business-api
+          - abap2UI5/abap2UI5
+          - abap2UI5-addons/ui-toolkit
+          - abap2UI5-addons/lock-manager
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: '22'
+    - name: Check out ${{ matrix.repo }}
+      env:
+        REPO: ${{ matrix.repo }}
+      run: git clone -q --depth 1 "https://github.com/$REPO.git" "$RUNNER_TEMP/consumer"
+    - name: Its copies against main
+      run: node .github/scripts/sync-check.mjs --consumer "$RUNNER_TEMP/consumer"
