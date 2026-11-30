@@ -4554,6 +4554,274 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE i.
 
+    " ---- report runtime helpers, synced back from abap-cloud-gui (2026-11): the
+    " field catalog of a table, a select-option as text and as a check, the
+    " value helps (fixed values, value tables, search helps, CDS entities), F1
+    " texts of a data element, and the conversions a report needs on every
+    " release and in the transpiled runtime
+
+    TYPES:
+      BEGIN OF ty_s_comp,
+        name      TYPE string,
+        label     TYPE string,
+        type_kind TYPE string,
+        " the decimals of a packed number, the output length of the type
+        " and whether it is an ABAP boolean - what the ALV formats a
+        " column with
+        decimals  TYPE i,
+        length    TYPE i,
+        boolean   TYPE abap_bool,
+      END OF ty_s_comp.
+
+    TYPES ty_t_comp TYPE STANDARD TABLE OF ty_s_comp WITH EMPTY KEY.
+
+    TYPES:
+      BEGIN OF ty_s_fix_value,
+        low  TYPE string,
+        high TYPE string,
+        text TYPE string,
+      END OF ty_s_fix_value.
+
+    TYPES ty_t_fix_value TYPE STANDARD TABLE OF ty_s_fix_value WITH EMPTY KEY.
+
+    TYPES:
+      "! the value table of a domain: the table, its key field with the
+      "! domain, and the fields worth showing - every field but the client
+      BEGIN OF ty_s_value_table,
+        table  TYPE string,
+        field  TYPE string,
+        fields TYPE string_table,
+      END OF ty_s_value_table.
+
+    " the name of the PUBLIC attribute of app that val is - compared by
+    " reference, so val must be the attribute itself (passed by reference),
+    " not a copy of it. Empty when val is no attribute of app
+    CLASS-METHODS attri_name_by_ref
+      IMPORTING
+        app           TYPE REF TO object
+        val           TYPE any
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " the medium field label of the data element val is typed with, empty
+    " for a built-in or local type
+    CLASS-METHODS rtti_get_label
+      IMPORTING
+        val           TYPE any
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! is the type an ABAP boolean (ABAP_BOOL, XSDBOOLEAN, BOOLE_D, ...)
+    CLASS-METHODS rtti_check_boolean
+      IMPORTING
+        val           TYPE any
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    TYPES:
+      "! the elementary search help of a data element - name and the field
+      "! of the search help the value is taken from; empty when there is
+      "! none (and always on ABAP Cloud)
+      BEGIN OF ty_s_search_help,
+        name  TYPE string,
+        field TYPE string,
+      END OF ty_s_search_help.
+
+    CLASS-METHODS rtti_get_search_help
+      IMPORTING
+        descr         TYPE REF TO cl_abap_typedescr
+      RETURNING
+        VALUE(result) TYPE ty_s_search_help.
+
+    "! the hit list of search help help, its list fields as columns - read
+    "! without a dialog by F4IF_SELECT_VALUES; unbound when it cannot be
+    "! read
+    CLASS-METHODS search_help_select
+      IMPORTING
+        help          TYPE ty_s_search_help
+        max           TYPE i DEFAULT 500
+      RETURNING
+        VALUE(result) TYPE REF TO data.
+
+    "! the rows of entity - a CDS view entity, or a table or view of the
+    "! DDIC - as the value help of a field:
+    "! what @Consumption.valueHelpDefinition names. On ABAP Cloud as on premise;
+    "! unbound when it cannot be read. Sorted by column (else the first
+    "! one), and restricted by pattern on it - what the user typed with a
+    "! * or + - as the classic F4 does
+    CLASS-METHODS entity_select
+      IMPORTING
+        entity        TYPE clike
+        max           TYPE i DEFAULT 500
+        column        TYPE clike OPTIONAL
+        pattern       TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE REF TO data.
+
+    "! the rows of value table table with the text of its text table in
+    "! the logon language as last column - unbound when it cannot be read;
+    "! sorted by its key field and restricted by pattern on it
+    CLASS-METHODS value_table_select
+      IMPORTING
+        table         TYPE ty_s_value_table
+        max           TYPE i DEFAULT 500
+        pattern       TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE REF TO data.
+
+    "! a condition column LIKE pattern for a dynamic WHERE: * and + of
+    "! pattern are the wildcards, % _ # and quotes are escaped - empty
+    "! without a * or + in pattern
+    CLASS-METHODS sql_like
+      IMPORTING
+        column        TYPE clike
+        pattern       TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    CLASS-METHODS rtti_check_boolean_descr
+      IMPORTING
+        descr         TYPE REF TO cl_abap_typedescr
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! the conversion exit ALPHA of the data element of val, as SAP GUI
+    "! runs it on input: 4711 into a KUNNR is 0000004711 - else val stays
+    CLASS-METHODS conv_alpha_in_by_type
+      CHANGING
+        val TYPE any.
+
+    " the elementary components of the line type of a table of structures,
+    " with their DDIC label (or the component name) - the ALV field catalog
+    CLASS-METHODS rtti_get_t_comp
+      IMPORTING
+        val           TYPE ANY TABLE
+      RETURNING
+        VALUE(result) TYPE ty_t_comp.
+
+    " a value as WRITE would put it on a list - dates and times in the
+    " user's format, everything else as its plain text
+    CLASS-METHODS conv_to_text
+      IMPORTING
+        val           TYPE any
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " a range table as the one-line summary a select-option shows
+    CLASS-METHODS range_to_text
+      IMPORTING
+        val           TYPE ANY TABLE
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " val IN range - the semantics of a select-option (an empty range
+    " matches everything, E lines exclude), written out so it also runs where
+    " IN is not complete: the transpiled JavaScript runtime only knows I/EQ,
+    " E/EQ and I/CP. On an SAP system IN and SELECT ... WHERE IN do the same
+    CLASS-METHODS range_check
+      IMPORTING
+        val           TYPE any
+        range         TYPE ANY TABLE
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    CLASS-METHODS rtti_get_label_by_descr
+      IMPORTING
+        descr         TYPE REF TO cl_abap_typedescr
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! the type a value help is looked up for: val itself, or the LOW
+    "! component of a range table
+    CLASS-METHODS rtti_get_value_descr
+      IMPORTING
+        val           TYPE any
+      RETURNING
+        VALUE(result) TYPE REF TO cl_abap_typedescr.
+
+    "! the fixed values of the domain of a DDIC type - empty for any other
+    "! type. On ABAP Cloud as on premise, and in the transpiled runtime
+    CLASS-METHODS rtti_get_fixed_values
+      IMPORTING
+        descr         TYPE REF TO cl_abap_typedescr
+      RETURNING
+        VALUE(result) TYPE ty_t_fix_value.
+
+    "! the value table of the domain of a DDIC type - on premise only, empty
+    "! on ABAP Cloud, where the DDIC is not read
+    CLASS-METHODS rtti_get_value_table
+      IMPORTING
+        descr         TYPE REF TO cl_abap_typedescr
+      RETURNING
+        VALUE(result) TYPE ty_s_value_table.
+
+    "! does the type have a standard F4 - fixed values or a value table
+    CLASS-METHODS rtti_check_value_help
+      IMPORTING
+        descr         TYPE REF TO cl_abap_typedescr
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! the data element a value (or the LOW of a range) is typed with -
+    "! empty for a built-in or local type
+    CLASS-METHODS rtti_get_dtel_name
+      IMPORTING
+        val           TYPE any
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! has the data element documentation (F1) - on premise
+    CLASS-METHODS dtel_docu_check
+      IMPORTING
+        name          TYPE clike
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! the documentation of the data element as paragraphs of plain text -
+    "! the SAPscript formatting dropped; in the logon language, else English
+    CLASS-METHODS dtel_docu_read
+      IMPORTING
+        name          TYPE clike
+      RETURNING
+        VALUE(result) TYPE string_table.
+
+    "! VALUE CHECK - is val one of the fixed values of its domain or a key
+    "! of its value table. abap_true too when there is nothing to check
+    "! against, or val is initial
+    CLASS-METHODS value_check
+      IMPORTING
+        val           TYPE any
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! the bytes of percent-encoded val - %XX is the byte XX, every other
+    "! character its UTF-8, a + stays a + (the data of a data URI, RFC 2397;
+    "! not a form field)
+    CLASS-METHODS url_unescape_x
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+    "! val in width characters, aligned LEFT, RIGHT or CENTER with blanks -
+    "! a string template's WIDTH and ALIGN, which the transpiled runtime
+    "! aligns left only. A longer val stays as it is
+    CLASS-METHODS text_align
+      IMPORTING
+        val           TYPE string
+        width         TYPE i
+        align         TYPE string DEFAULT `LEFT`
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! val for a URL: every byte of its UTF-8 but the unreserved characters
+    "! A-Z a-z 0-9 - _ . ~ as %XX
+    CLASS-METHODS url_escape
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
   PROTECTED SECTION.
 
     " Whether an elementary type can carry more significant digits than the
@@ -4841,6 +5109,50 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         VALUE(result) TYPE ty_t_dfies ##NEEDED.
 
   PRIVATE SECTION.
+
+    "! the values of fields of row, one text - a row of a value table and
+    "! a row of its text table compared on the fields they share
+    CLASS-METHODS row_key
+      IMPORTING
+        row           TYPE any
+        fields        TYPE string_table
+      RETURNING
+        VALUE(result) TYPE string.
+
+    CLASS-METHODS conv_decode_x_base64_abap
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+    CLASS-METHODS conv_encode_x_base64_abap
+      IMPORTING
+        val           TYPE xstring
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! a line of a SAPscript text without its tags <..> and its symbols
+    "! &NAME& - by hand, there are no regular expressions here
+    CLASS-METHODS docu_strip
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
+    CLASS-METHODS range_line_to_text
+      IMPORTING
+        val           TYPE any
+      RETURNING
+        VALUE(result) TYPE string.
+
+    CLASS-METHODS range_line_check
+      IMPORTING
+        val           TYPE any
+        option        TYPE any
+        low           TYPE any
+        high          TYPE any
+      RETURNING
+        VALUE(result) TYPE abap_bool.
 
     " ---- Business Document Service ----
 
@@ -10615,21 +10927,31 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
   METHOD conv_decode_x_base64.
     DATA lv_web_http_name TYPE c LENGTH 19.
     DATA classname        TYPE c LENGTH 15.
-    DATA lx_first         TYPE REF TO cx_root.
+
+    " the line breaks and blanks of a wrapped encoding are no characters of it
+    DATA(lv_val) = replace( val  = replace( val  = replace( val  = val
+                                                             sub  = |\n|
+                                                             with = ``
+                                                             occ  = 0 )
+                                             sub  = |\r|
+                                             with = ``
+                                             occ  = 0 )
+                            sub  = ` `
+                            with = ``
+                            occ  = 0 ).
 
     TRY.
 
         lv_web_http_name = `CL_WEB_HTTP_UTILITY`.
         CALL METHOD (lv_web_http_name)=>(`DECODE_X_BASE64`)
           EXPORTING
-            encoded = val
+            encoded = lv_val
           RECEIVING
             decoded = result.
         RETURN.
 
-      CATCH cx_root INTO lx_first ##NO_HANDLER.
-        " the cause is chained below if the classic API fails too - the
-        " two-TRY shape of conv_get_string_by_xstring, reasoning there
+      CATCH cx_root ##NO_HANDLER.
+        " not there - the classic class below
     ENDTRY.
 
     TRY.
@@ -10637,23 +10959,21 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
         classname = `CL_HTTP_UTILITY`.
         CALL METHOD (classname)=>(`DECODE_X_BASE64`)
           EXPORTING
-            encoded = val
+            encoded = lv_val
           RECEIVING
             decoded = result.
-
-      CATCH cx_root.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
-          EXPORTING
-            val      = `UNSUPPORTED_BASE64_API - neither CL_WEB_HTTP_UTILITY nor CL_HTTP_UTILITY could decode here`
-            previous = lx_first.
+        RETURN.
+      CATCH cx_root ##NO_HANDLER.
+        " neither (the transpiled runtime) - plain ABAP below
     ENDTRY.
+
+    result = conv_decode_x_base64_abap( lv_val ).
 
   ENDMETHOD.
 
   METHOD conv_encode_x_base64.
     DATA lv_web_http_name TYPE c LENGTH 19.
     DATA classname        TYPE c LENGTH 15.
-    DATA lx_first         TYPE REF TO cx_root.
 
     TRY.
 
@@ -10665,8 +10985,8 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
             encoded   = result.
         RETURN.
 
-      CATCH cx_root INTO lx_first ##NO_HANDLER.
-        " see conv_decode_x_base64
+      CATCH cx_root ##NO_HANDLER.
+        " not there - the classic class below
     ENDTRY.
 
     TRY.
@@ -10677,13 +10997,12 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
             unencoded = val
           RECEIVING
             encoded   = result.
-
-      CATCH cx_root.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
-          EXPORTING
-            val      = `UNSUPPORTED_BASE64_API - neither CL_WEB_HTTP_UTILITY nor CL_HTTP_UTILITY could encode here`
-            previous = lx_first.
+        RETURN.
+      CATCH cx_root ##NO_HANDLER.
+        " neither (the transpiled runtime) - plain ABAP below
     ENDTRY.
+
+    result = conv_encode_x_base64_abap( val ).
 
   ENDMETHOD.
 
@@ -26139,4 +26458,1247 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
     ENDIF.
 
   ENDMETHOD.
+  METHOD docu_strip.
+
+    DATA lt_part TYPE string_table.
+    DATA lv_off  TYPE i.
+
+    DATA(lv_len) = strlen( val ).
+    WHILE lv_off < lv_len.
+      DATA(lv_char) = substring( val = val off = lv_off len = 1 ).
+      IF lv_char = `<` OR lv_char = `&`.
+        DATA(lv_rest) = substring( val = val off = lv_off + 1 ).
+        DATA(lv_close) = COND string( WHEN lv_char = `<` THEN `>` ELSE `&` ).
+        DATA(lv_end) = find( val = lv_rest sub = lv_close ).
+        IF lv_end >= 0.
+          DATA(lv_inner) = substring( val = lv_rest len = lv_end ).
+          " a tag is anything up to >, a symbol a name of A-Z, 0-9 and _
+          IF lv_char = `<` OR ( lv_end > 0 AND lv_inner CO `ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789` ).
+            lv_off = lv_off + lv_end + 2.
+            CONTINUE.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+      INSERT lv_char INTO TABLE lt_part.
+      lv_off = lv_off + 1.
+    ENDWHILE.
+    result = concat_lines_of( lt_part ).
+
+  ENDMETHOD.
+
+  METHOD conv_decode_x_base64_abap.
+
+    CONSTANTS lc_alphabet TYPE string VALUE `ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/`.
+    DATA lv_byte  TYPE x LENGTH 1.
+    DATA lv_bits  TYPE i.
+    DATA lv_count TYPE i.
+    DATA lv_power TYPE i.
+    DATA lv_char  TYPE string.
+    " the bytes as hex text, converted once at the end - an xstring has no
+    " append operator but CONCATENATE ... IN BYTE MODE
+    DATA lv_hex   TYPE string.
+
+    DATA(lv_len) = strlen( val ).
+    DATA(lv_off) = 0.
+    WHILE lv_off < lv_len.
+      lv_char = substring( val = val off = lv_off len = 1 ).
+      lv_off = lv_off + 1.
+      IF lv_char = `=`.
+        EXIT.
+      ENDIF.
+      DATA(lv_value) = find( val = lc_alphabet sub = lv_char ).
+      IF lv_value < 0.
+        " a line break of a wrapped encoding is no character of it
+        IF lv_char = |\n| OR lv_char = |\r| OR lv_char = ` `.
+          CONTINUE.
+        ENDIF.
+        EXIT.
+      ENDIF.
+      lv_bits = lv_bits * 64 + lv_value.
+      lv_count = lv_count + 6.
+      IF lv_count >= 8.
+        lv_count = lv_count - 8.
+        lv_power = 1.
+        DO lv_count TIMES.
+          lv_power = lv_power * 2.
+        ENDDO.
+        lv_byte = lv_bits DIV lv_power.
+        lv_bits = lv_bits MOD lv_power.
+        lv_hex = lv_hex && CONV string( lv_byte ).
+      ENDIF.
+    ENDWHILE.
+    result = lv_hex.
+
+  ENDMETHOD.
+
+  METHOD conv_encode_x_base64_abap.
+
+    CONSTANTS lc_alphabet TYPE string VALUE `ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/`.
+    DATA lt_part   TYPE string_table.
+    DATA lv_byte   TYPE x LENGTH 1.
+    DATA lv_off    TYPE i.
+    DATA lv_rest   TYPE i.
+    DATA lv_value  TYPE i.
+    DATA lv_triple TYPE i.
+    DATA lv_part   TYPE string.
+
+    DATA(lv_len) = xstrlen( val ).
+    WHILE lv_off < lv_len.
+      lv_rest = lv_len - lv_off.
+      lv_triple = 0.
+      DO 3 TIMES.
+        lv_triple = lv_triple * 256.
+        IF sy-index <= lv_rest.
+          lv_byte = val+lv_off(1).
+          lv_value = lv_byte.
+          lv_triple = lv_triple + lv_value.
+          lv_off = lv_off + 1.
+        ENDIF.
+      ENDDO.
+      lv_part = substring( val = lc_alphabet off = lv_triple DIV 262144 len = 1 )
+             && substring( val = lc_alphabet off = ( lv_triple DIV 4096 ) MOD 64 len = 1 ).
+      IF lv_rest > 1.
+        lv_part = lv_part && substring( val = lc_alphabet off = ( lv_triple DIV 64 ) MOD 64 len = 1 ).
+      ELSE.
+        lv_part = lv_part && `=`.
+      ENDIF.
+      IF lv_rest > 2.
+        lv_part = lv_part && substring( val = lc_alphabet off = lv_triple MOD 64 len = 1 ).
+      ELSE.
+        lv_part = lv_part && `=`.
+      ENDIF.
+      INSERT lv_part INTO TABLE lt_part.
+    ENDWHILE.
+    result = concat_lines_of( lt_part ).
+
+  ENDMETHOD.
+
+  METHOD url_unescape_x.
+
+    DATA lv_byte TYPE x LENGTH 1.
+    DATA lv_text TYPE string.
+    " the bytes as hex text, converted once at the end (see
+    " conv_decode_x_base64_abap)
+    DATA lv_out  TYPE string.
+
+    DATA(lv_len) = strlen( val ).
+    DATA(lv_off) = 0.
+    WHILE lv_off < lv_len.
+      DATA(lv_char) = substring( val = val off = lv_off len = 1 ).
+      " only two hex digits make an escape - %ZZ stays as it is
+      DATA(lv_hex) = ``.
+      IF lv_char = `%` AND lv_off + 2 < lv_len.
+        lv_hex = to_upper( substring( val = val off = lv_off + 1 len = 2 ) ).
+      ENDIF.
+      IF lv_hex IS NOT INITIAL AND lv_hex CO `0123456789ABCDEF`.
+        " the characters before it as UTF-8, then the byte
+        IF lv_text IS NOT INITIAL.
+          lv_out = lv_out && CONV string( conv_get_xstring_by_string( lv_text ) ).
+          CLEAR lv_text.
+        ENDIF.
+        lv_byte = lv_hex.
+        lv_out = lv_out && CONV string( lv_byte ).
+        lv_off = lv_off + 3.
+        CONTINUE.
+      ENDIF.
+      lv_text = lv_text && lv_char.
+      lv_off = lv_off + 1.
+    ENDWHILE.
+    IF lv_text IS NOT INITIAL.
+      lv_out = lv_out && CONV string( conv_get_xstring_by_string( lv_text ) ).
+    ENDIF.
+    result = lv_out.
+
+  ENDMETHOD.
+
+  METHOD text_align.
+
+    DATA(lv_fill) = width - strlen( val ).
+    IF lv_fill <= 0.
+      result = val.
+      RETURN.
+    ENDIF.
+    CASE align.
+      WHEN `RIGHT`.
+        result = repeat( val = ` `
+                         occ = lv_fill ) && val.
+      WHEN `CENTER`.
+        DATA(lv_left) = lv_fill DIV 2.
+        result = repeat( val = ` `
+                         occ = lv_left ) && val && repeat( val = ` `
+                                                           occ = lv_fill - lv_left ).
+      WHEN OTHERS.
+        result = val && repeat( val = ` `
+                                occ = lv_fill ).
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD url_escape.
+
+    " the printable ASCII characters from 32 on, the byte is the position
+    CONSTANTS lc_ascii TYPE string
+      VALUE ` !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_``abcdefghijklmnopqrstuvwxyz{|}~`.
+    CONSTANTS lc_keep  TYPE string VALUE `ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~`.
+    DATA lt_part  TYPE string_table.
+    DATA lv_byte  TYPE x LENGTH 1.
+    DATA lv_hex   TYPE c LENGTH 2.
+    DATA lv_value TYPE i.
+    DATA lv_off   TYPE i.
+    DATA lv_char  TYPE string.
+
+    DATA(lv_utf8) = conv_get_xstring_by_string( val ).
+    DATA(lv_len) = xstrlen( lv_utf8 ).
+    WHILE lv_off < lv_len.
+      lv_byte = lv_utf8+lv_off(1).
+      lv_value = lv_byte.
+      lv_off = lv_off + 1.
+      IF lv_value >= 32 AND lv_value < 127.
+        lv_char = substring( val = lc_ascii off = lv_value - 32 len = 1 ).
+        IF lv_char CO lc_keep.
+          INSERT lv_char INTO TABLE lt_part.
+          CONTINUE.
+        ENDIF.
+      ENDIF.
+      lv_hex = lv_byte.
+      INSERT |%{ lv_hex }| INTO TABLE lt_part.
+    ENDWHILE.
+    result = concat_lines_of( lt_part ).
+
+  ENDMETHOD.
+
+  METHOD attri_name_by_ref.
+
+    DATA lr_val   TYPE REF TO data.
+    DATA lr_attri TYPE REF TO data.
+    FIELD-SYMBOLS <attri> TYPE any.
+
+    IF app IS NOT BOUND.
+      RETURN.
+    ENDIF.
+
+    lr_val = REF #( val ).
+    DATA(lo_class) = CAST cl_abap_classdescr( cl_abap_typedescr=>describe_by_object_ref( app ) ).
+
+    LOOP AT lo_class->attributes REFERENCE INTO DATA(lr_attri_descr)
+         WHERE visibility = cl_abap_classdescr=>public
+           AND is_constant = abap_false.
+
+      UNASSIGN <attri>.
+      ASSIGN app->(lr_attri_descr->name) TO <attri>.
+      IF <attri> IS NOT ASSIGNED.
+        CONTINUE.
+      ENDIF.
+
+      lr_attri = REF #( <attri> ).
+      IF lr_attri = lr_val.
+        result = lr_attri_descr->name.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD rtti_get_label.
+
+    result = rtti_get_label_by_descr( cl_abap_typedescr=>describe_by_data( val ) ).
+
+  ENDMETHOD.
+
+  METHOD rtti_get_label_by_descr.
+
+    IF descr->kind <> cl_abap_typedescr=>kind_elem.
+      RETURN.
+    ENDIF.
+    IF descr->is_ddic_type( ) = abap_false.
+      RETURN.
+    ENDIF.
+    IF descr->absolute_name CS `\TYPE-POOL=`.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_name) = substring_after( val = descr->absolute_name
+                                     sub = `\TYPE=` ).
+    IF lv_name IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    DATA(ls_texts) = rtti_get_data_element_texts( lv_name ).
+    result = ls_texts-medium.
+    IF result IS INITIAL.
+      result = ls_texts-long.
+    ENDIF.
+    IF result = lv_name.
+      CLEAR result.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD rtti_check_boolean.
+
+    result = rtti_check_boolean_descr( cl_abap_typedescr=>describe_by_data( val ) ).
+
+  ENDMETHOD.
+
+  METHOD rtti_check_boolean_descr.
+
+    IF descr IS NOT BOUND OR descr->kind <> cl_abap_typedescr=>kind_elem.
+      RETURN.
+    ENDIF.
+
+    CASE descr->absolute_name.
+      WHEN `\TYPE-POOL=ABAP\TYPE=ABAP_BOOL`
+          OR `\TYPE=ABAP_BOOL`
+          OR `\TYPE=ABAP_BOOLEAN`
+          OR `\TYPE=XSDBOOLEAN`
+          OR `\TYPE=BOOLEAN`
+          OR `\TYPE=BOOLE_D`.
+        result = abap_true.
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD rtti_get_t_comp.
+
+    DATA lo_struct TYPE REF TO cl_abap_structdescr.
+
+    DATA(lo_table) = CAST cl_abap_tabledescr( cl_abap_typedescr=>describe_by_data( val ) ).
+    DATA(lo_line) = lo_table->get_table_line_type( ).
+    IF lo_line->kind <> cl_abap_typedescr=>kind_struct.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = `ALV_TABLE_LINE_NO_STRUCTURE - use a table of structures`.
+    ENDIF.
+    lo_struct ?= lo_line.
+
+    LOOP AT lo_struct->components REFERENCE INTO DATA(lr_comp).
+      DATA(lv_name) = CONV string( lr_comp->name ).
+      DATA(lo_comp) = lo_struct->get_component_type( lv_name ).
+      IF lo_comp->kind <> cl_abap_typedescr=>kind_elem.
+        CONTINUE.
+      ENDIF.
+
+      DATA(lv_label) = rtti_get_label_by_descr( lo_comp ).
+      IF lv_label IS INITIAL.
+        lv_label = lv_name.
+      ENDIF.
+
+      DATA(lo_elem) = CAST cl_abap_elemdescr( lo_comp ).
+      INSERT VALUE #( name      = lv_name
+                      label     = lv_label
+                      type_kind = lr_comp->type_kind
+                      decimals  = lo_elem->decimals
+                      length    = lo_elem->output_length
+                      boolean   = rtti_check_boolean_descr( lo_comp ) ) INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD conv_to_text.
+
+    DATA lv_date TYPE d.
+    DATA lv_time TYPE t.
+
+    CASE cl_abap_typedescr=>describe_by_data( val )->type_kind.
+
+      WHEN cl_abap_typedescr=>typekind_date.
+        lv_date = val.
+        IF lv_date IS NOT INITIAL.
+          result = |{ lv_date DATE = USER }|.
+        ENDIF.
+
+      WHEN cl_abap_typedescr=>typekind_time.
+        lv_time = val.
+        result = |{ lv_time TIME = USER }|.
+
+      WHEN OTHERS.
+        result = |{ val }|.
+
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD range_to_text.
+
+    FIELD-SYMBOLS <line> TYPE any.
+    DATA lv_count TYPE i.
+
+    LOOP AT val ASSIGNING <line>.
+      lv_count = lv_count + 1.
+      IF lv_count > 3.
+        CONTINUE.
+      ENDIF.
+      IF result IS NOT INITIAL.
+        result = |{ result }; |.
+      ENDIF.
+      result = result && range_line_to_text( <line> ).
+    ENDLOOP.
+
+    IF lv_count > 3.
+      result = |{ result } (+{ lv_count - 3 })|.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD range_line_to_text.
+
+    FIELD-SYMBOLS <sign>   TYPE any.
+    FIELD-SYMBOLS <option> TYPE any.
+    FIELD-SYMBOLS <low>    TYPE any.
+    FIELD-SYMBOLS <high>   TYPE any.
+
+    ASSIGN COMPONENT `SIGN` OF STRUCTURE val TO <sign>.
+    ASSIGN COMPONENT `OPTION` OF STRUCTURE val TO <option>.
+    ASSIGN COMPONENT `LOW` OF STRUCTURE val TO <low>.
+    ASSIGN COMPONENT `HIGH` OF STRUCTURE val TO <high>.
+    IF <sign> IS NOT ASSIGNED OR <option> IS NOT ASSIGNED
+        OR <low> IS NOT ASSIGNED OR <high> IS NOT ASSIGNED.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_low) = conv_to_text( <low> ).
+    DATA(lv_high) = conv_to_text( <high> ).
+
+    CASE <option>.
+      WHEN `EQ` OR ``.
+        result = lv_low.
+      WHEN `BT`.
+        result = |{ lv_low }...{ lv_high }|.
+      WHEN `NB`.
+        result = |!({ lv_low }...{ lv_high })|.
+      WHEN `CP`.
+        result = lv_low.
+      WHEN OTHERS.
+        result = |{ <option> } { lv_low }|.
+    ENDCASE.
+
+    IF <sign> = `E`.
+      result = |!{ result }|.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD range_check.
+
+    FIELD-SYMBOLS <line>   TYPE any.
+    FIELD-SYMBOLS <sign>   TYPE any.
+    FIELD-SYMBOLS <option> TYPE any.
+    FIELD-SYMBOLS <low>    TYPE any.
+    FIELD-SYMBOLS <high>   TYPE any.
+    DATA lv_has_include TYPE abap_bool.
+    DATA lv_included    TYPE abap_bool.
+    DATA lv_match       TYPE abap_bool.
+
+    LOOP AT range ASSIGNING <line>.
+      UNASSIGN: <sign>, <option>, <low>, <high>.
+      ASSIGN COMPONENT `SIGN` OF STRUCTURE <line> TO <sign>.
+      ASSIGN COMPONENT `OPTION` OF STRUCTURE <line> TO <option>.
+      ASSIGN COMPONENT `LOW` OF STRUCTURE <line> TO <low>.
+      ASSIGN COMPONENT `HIGH` OF STRUCTURE <line> TO <high>.
+      IF <sign> IS NOT ASSIGNED OR <option> IS NOT ASSIGNED
+          OR <low> IS NOT ASSIGNED OR <high> IS NOT ASSIGNED.
+        CONTINUE.
+      ENDIF.
+
+      lv_match = range_line_check( val    = val
+                                   option = <option>
+                                   low    = <low>
+                                   high   = <high> ).
+      IF <sign> = `E`.
+        IF lv_match = abap_true.
+          RETURN.
+        ENDIF.
+      ELSE.
+        lv_has_include = abap_true.
+        IF lv_match = abap_true.
+          lv_included = abap_true.
+        ENDIF.
+      ENDIF.
+    ENDLOOP.
+
+    " no include line at all selects everything the excludes left over
+    result = xsdbool( lv_has_include = abap_false OR lv_included = abap_true ).
+
+  ENDMETHOD.
+
+  METHOD range_line_check.
+
+    CASE option.
+      WHEN `EQ` OR ``.
+        result = xsdbool( val = low ).
+      WHEN `NE`.
+        result = xsdbool( val <> low ).
+      WHEN `GT`.
+        result = xsdbool( val > low ).
+      WHEN `GE`.
+        result = xsdbool( val >= low ).
+      WHEN `LT`.
+        result = xsdbool( val < low ).
+      WHEN `LE`.
+        result = xsdbool( val <= low ).
+      WHEN `BT`.
+        result = xsdbool( val >= low AND val <= high ).
+      WHEN `NB`.
+        result = xsdbool( val < low OR val > high ).
+      WHEN `CP`.
+        result = xsdbool( val CP low ).
+      WHEN `NP`.
+        result = xsdbool( val NP low ).
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD rtti_get_value_descr.
+
+    DATA lo_line TYPE REF TO cl_abap_structdescr.
+
+    TRY.
+        result = cl_abap_typedescr=>describe_by_data( val ).
+        IF result->kind <> cl_abap_typedescr=>kind_table.
+          RETURN.
+        ENDIF.
+        lo_line ?= CAST cl_abap_tabledescr( result )->get_table_line_type( ).
+        result = lo_line->get_component_type( `LOW` ).
+      CATCH cx_root.
+        CLEAR result.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD rtti_get_fixed_values.
+
+    " DDFIXVALUE, declared here: the structure is not released on ABAP Cloud,
+    " the method is - so it is called dynamically, as abap2UI5 itself does
+    TYPES:
+      BEGIN OF ty_s_fixvalue,
+        low        TYPE c LENGTH 10,
+        high       TYPE c LENGTH 10,
+        option     TYPE c LENGTH 2,
+        ddlanguage TYPE c LENGTH 1,
+        ddtext     TYPE c LENGTH 60,
+      END OF ty_s_fixvalue.
+    TYPES ty_t_fixvalue TYPE STANDARD TABLE OF ty_s_fixvalue WITH DEFAULT KEY.
+    DATA lt_values TYPE ty_t_fixvalue.
+    DATA lo_elem   TYPE REF TO cl_abap_elemdescr.
+    DATA lv_langu  TYPE c LENGTH 1.
+
+    IF descr IS NOT BOUND OR descr->kind <> cl_abap_typedescr=>kind_elem.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        IF descr->is_ddic_type( ) = abap_false.
+          RETURN.
+        ENDIF.
+        lo_elem ?= descr.
+        lv_langu = sy-langu.
+
+        CALL METHOD lo_elem->(`GET_DDIC_FIXED_VALUES`)
+          EXPORTING
+            p_langu        = lv_langu
+          RECEIVING
+            p_fixed_values = lt_values
+          EXCEPTIONS
+            not_found      = 1
+            no_ddic_type   = 2
+            OTHERS         = 3.
+        IF sy-subrc <> 0.
+          RETURN.
+        ENDIF.
+      CATCH cx_root.
+        RETURN.
+    ENDTRY.
+
+    LOOP AT lt_values REFERENCE INTO DATA(lr_value).
+      INSERT VALUE #( low  = lr_value->low
+                      high = lr_value->high
+                      text = lr_value->ddtext ) INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD rtti_get_value_table.
+
+    DATA lr_dfies  TYPE REF TO data.
+    DATA lr_fields TYPE REF TO data.
+    DATA lo_type   TYPE REF TO cl_abap_datadescr.
+    DATA lo_table  TYPE REF TO cl_abap_structdescr.
+    DATA lv_table  TYPE string.
+    DATA lv_domain TYPE string.
+    FIELD-SYMBOLS <dfies>  TYPE any.
+    FIELD-SYMBOLS <fields> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <field>  TYPE any.
+    FIELD-SYMBOLS <comp>   TYPE any.
+    FIELD-SYMBOLS <key>    TYPE any.
+    FIELD-SYMBOLS <dom>    TYPE any.
+    FIELD-SYMBOLS <type>   TYPE any.
+
+    IF descr IS NOT BOUND OR descr->kind <> cl_abap_typedescr=>kind_elem.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        IF descr->is_ddic_type( ) = abap_false.
+          RETURN.
+        ENDIF.
+
+        " DFIES and DDFIELDS are not released on ABAP Cloud - there the
+        " lookup raises and the field has no value table
+        lo_type ?= cl_abap_typedescr=>describe_by_name( `DFIES` ).
+        CREATE DATA lr_dfies TYPE HANDLE lo_type.
+        ASSIGN lr_dfies->* TO <dfies>.
+
+        CALL METHOD descr->(`GET_DDIC_FIELD`)
+          RECEIVING
+            p_flddescr   = <dfies>
+          EXCEPTIONS
+            not_found    = 1
+            no_ddic_type = 2
+            OTHERS       = 3.
+        IF sy-subrc <> 0.
+          RETURN.
+        ENDIF.
+
+        ASSIGN COMPONENT `ENTITYTAB` OF STRUCTURE <dfies> TO <comp>.
+        IF <comp> IS NOT ASSIGNED.
+          RETURN.
+        ENDIF.
+        lv_table = <comp>.
+        UNASSIGN <comp>.
+        ASSIGN COMPONENT `DOMNAME` OF STRUCTURE <dfies> TO <comp>.
+        IF lv_table IS INITIAL OR <comp> IS NOT ASSIGNED.
+          RETURN.
+        ENDIF.
+        lv_domain = <comp>.
+
+        lo_table ?= cl_abap_typedescr=>describe_by_name( lv_table ).
+        lo_type ?= cl_abap_typedescr=>describe_by_name( `DDFIELDS` ).
+        CREATE DATA lr_fields TYPE HANDLE lo_type.
+        ASSIGN lr_fields->* TO <fields>.
+
+        CALL METHOD lo_table->(`GET_DDIC_FIELD_LIST`)
+          RECEIVING
+            p_field_list = <fields>
+          EXCEPTIONS
+            not_found    = 1
+            no_ddic_type = 2
+            OTHERS       = 3.
+        IF sy-subrc <> 0.
+          RETURN.
+        ENDIF.
+
+        LOOP AT <fields> ASSIGNING <field>.
+          UNASSIGN: <comp>, <key>, <dom>, <type>.
+          ASSIGN COMPONENT `FIELDNAME` OF STRUCTURE <field> TO <comp>.
+          ASSIGN COMPONENT `KEYFLAG` OF STRUCTURE <field> TO <key>.
+          ASSIGN COMPONENT `DOMNAME` OF STRUCTURE <field> TO <dom>.
+          ASSIGN COMPONENT `DATATYPE` OF STRUCTURE <field> TO <type>.
+          IF <comp> IS NOT ASSIGNED OR <key> IS NOT ASSIGNED OR <dom> IS NOT ASSIGNED OR <type> IS NOT ASSIGNED.
+            RETURN.
+          ENDIF.
+          IF <type> = `CLNT`.
+            CONTINUE.
+          ENDIF.
+          INSERT CONV string( <comp> ) INTO TABLE result-fields.
+          IF result-field IS INITIAL AND <key> = abap_true AND <dom> = lv_domain.
+            result-field = <comp>.
+          ENDIF.
+        ENDLOOP.
+
+        IF result-field IS INITIAL.
+          CLEAR result.
+          RETURN.
+        ENDIF.
+        result-table = lv_table.
+
+      CATCH cx_root.
+        CLEAR result.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD rtti_get_search_help.
+
+    DATA lv_name  TYPE c LENGTH 30.
+    DATA lv_shlp  TYPE c LENGTH 30.
+    DATA lv_field TYPE c LENGTH 30.
+
+    IF descr IS NOT BOUND OR descr->kind <> cl_abap_typedescr=>kind_elem.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        IF descr->is_ddic_type( ) = abap_false.
+          RETURN.
+        ENDIF.
+        lv_name = descr->get_relative_name( ).
+        " DD04L is not released on ABAP Cloud - there the select raises and
+        " the field has no search help
+        DATA(lv_dd04l) = `DD04L`.
+        SELECT SINGLE shlpname, shlpfield FROM (lv_dd04l)
+          WHERE rollname = @lv_name AND as4local = 'A'
+          INTO (@lv_shlp, @lv_field).
+        IF sy-subrc = 0 AND lv_shlp IS NOT INITIAL AND lv_field IS NOT INITIAL.
+          result-name  = lv_shlp.
+          result-field = lv_field.
+        ENDIF.
+      CATCH cx_root.
+        CLEAR result.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD search_help_select.
+
+    " F4IF_GET_SHLP_DESCR, F4IF_EXPAND_SEARCHHELP and F4IF_SELECT_VALUES and
+    " their types are named as strings: on ABAP Cloud they do not exist,
+    " the select ends in the CATCH and the field keeps its other F4
+    DATA lv_function TYPE c LENGTH 30.
+    DATA lr_shlp   TYPE REF TO data.
+    DATA lr_shlps  TYPE REF TO data.
+    DATA lr_return TYPE REF TO data.
+    DATA lt_comp   TYPE cl_abap_structdescr=>component_table.
+    DATA lt_field  TYPE string_table.
+    DATA lr_row    TYPE REF TO data.
+    DATA lv_pos    TYPE i.
+    DATA lv_last   TYPE i.
+    DATA lo_type   TYPE REF TO cl_abap_datadescr.
+    FIELD-SYMBOLS <shlp>   TYPE any.
+    FIELD-SYMBOLS <shlps>  TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <return> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <props>  TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <descrs> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <comp>   TYPE any.
+    FIELD-SYMBOLS <tab>    TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>    TYPE any.
+    FIELD-SYMBOLS <cell>   TYPE any.
+
+    IF help-name IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        DATA(lo_shlp) = CAST cl_abap_datadescr( cl_abap_typedescr=>describe_by_name( `SHLP_DESCR` ) ).
+        CREATE DATA lr_shlp TYPE HANDLE lo_shlp.
+        ASSIGN lr_shlp->* TO <shlp>.
+        DATA(lo_shlps) = CAST cl_abap_datadescr( cl_abap_typedescr=>describe_by_name( `SHLP_DESCT` ) ).
+        CREATE DATA lr_shlps TYPE HANDLE lo_shlps.
+        ASSIGN lr_shlps->* TO <shlps>.
+        DATA(lo_return) = cl_abap_tabledescr=>create(
+            CAST cl_abap_datadescr( cl_abap_typedescr=>describe_by_name( `DDSHRETVAL` ) ) ).
+        CREATE DATA lr_return TYPE HANDLE lo_return.
+        ASSIGN lr_return->* TO <return>.
+
+        DATA(lv_name) = CONV char30( help-name ).
+        lv_function = `F4IF_GET_SHLP_DESCR`.
+        CALL FUNCTION lv_function
+          EXPORTING
+            shlpname = lv_name
+          IMPORTING
+            shlp     = <shlp>.
+
+        " a collective search help: its first elementary one
+        ASSIGN COMPONENT `SHLPTYPE` OF STRUCTURE <shlp> TO <comp>.
+        IF sy-subrc = 0 AND <comp> = 'SC'.
+          lv_function = `F4IF_EXPAND_SEARCHHELP`.
+          CALL FUNCTION lv_function
+            EXPORTING
+              shlp_top = <shlp>
+            IMPORTING
+              shlp_tab = <shlps>.
+          IF <shlps> IS INITIAL.
+            RETURN.
+          ENDIF.
+          ASSIGN <shlps>[ 1 ] TO FIELD-SYMBOL(<first>).
+          <shlp> = <first>.
+        ENDIF.
+
+        " every list field - and the field the value is taken from - is an
+        " output field, so that the hit list returns it
+        ASSIGN COMPONENT `FIELDPROP` OF STRUCTURE <shlp> TO <props>.
+        ASSIGN COMPONENT `FIELDDESCR` OF STRUCTURE <shlp> TO <descrs>.
+        LOOP AT <props> ASSIGNING FIELD-SYMBOL(<prop>).
+          ASSIGN COMPONENT `FIELDNAME` OF STRUCTURE <prop> TO <comp>.
+          DATA(lv_field) = CONV string( <comp> ).
+          ASSIGN COMPONENT `SHLPLISPOS` OF STRUCTURE <prop> TO <comp>.
+          lv_pos = <comp>.
+          IF lv_pos = 0 AND lv_field <> help-field.
+            CONTINUE.
+          ENDIF.
+          ASSIGN COMPONENT `SHLPOUTPUT` OF STRUCTURE <prop> TO <comp>.
+          <comp> = abap_true.
+          IF lv_field = help-field.
+            INSERT lv_field INTO lt_field INDEX 1.
+          ELSE.
+            INSERT lv_field INTO TABLE lt_field.
+          ENDIF.
+        ENDLOOP.
+        IF lt_field IS INITIAL.
+          RETURN.
+        ENDIF.
+
+        lv_function = `F4IF_SELECT_VALUES`.
+        CALL FUNCTION lv_function
+          EXPORTING
+            shlp           = <shlp>
+            maxrows        = max
+            sort           = abap_true
+            call_shlp_exit = abap_true
+          TABLES
+            return_tab     = <return>.
+
+        " the columns typed by the data elements of the search help
+        LOOP AT lt_field INTO lv_field.
+          CLEAR lo_type.
+          LOOP AT <descrs> ASSIGNING FIELD-SYMBOL(<fd>).
+            ASSIGN COMPONENT `FIELDNAME` OF STRUCTURE <fd> TO <comp>.
+            IF <comp> <> lv_field.
+              CONTINUE.
+            ENDIF.
+            ASSIGN COMPONENT `ROLLNAME` OF STRUCTURE <fd> TO <comp>.
+            TRY.
+                lo_type ?= cl_abap_typedescr=>describe_by_name( <comp> ).
+                IF lo_type->kind <> cl_abap_typedescr=>kind_elem.
+                  CLEAR lo_type.
+                ENDIF.
+              CATCH cx_root.
+                CLEAR lo_type.
+            ENDTRY.
+            EXIT.
+          ENDLOOP.
+          IF lo_type IS NOT BOUND.
+            lo_type = cl_abap_elemdescr=>get_string( ).
+          ENDIF.
+          INSERT VALUE #( name = lv_field
+                          type = lo_type ) INTO TABLE lt_comp.
+        ENDLOOP.
+
+        DATA(lo_tab) = cl_abap_tabledescr=>create( cl_abap_structdescr=>create( lt_comp ) ).
+        CREATE DATA result TYPE HANDLE lo_tab.
+        ASSIGN result->* TO <tab>.
+
+        " one line of DDSHRETVAL per field and hit, the hit is RECORDPOS
+        LOOP AT <return> ASSIGNING FIELD-SYMBOL(<ret>).
+          ASSIGN COMPONENT `RECORDPOS` OF STRUCTURE <ret> TO <comp>.
+          lv_pos = <comp>.
+          IF lv_pos <> lv_last.
+            IF <row> IS ASSIGNED.
+              INSERT <row> INTO TABLE <tab>.
+            ENDIF.
+            CREATE DATA lr_row LIKE LINE OF <tab>.
+            ASSIGN lr_row->* TO <row>.
+            lv_last = lv_pos.
+          ENDIF.
+          ASSIGN COMPONENT `FIELDNAME` OF STRUCTURE <ret> TO <comp>.
+          ASSIGN COMPONENT <comp> OF STRUCTURE <row> TO <cell>.
+          IF sy-subrc = 0.
+            ASSIGN COMPONENT `FIELDVAL` OF STRUCTURE <ret> TO <comp>.
+            TRY.
+                <cell> = <comp>.
+              CATCH cx_root ##NO_HANDLER.
+            ENDTRY.
+          ENDIF.
+        ENDLOOP.
+        IF <row> IS ASSIGNED.
+          INSERT <row> INTO TABLE <tab>.
+        ENDIF.
+
+      CATCH cx_root.
+        CLEAR result.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD entity_select.
+
+    DATA lv_entity TYPE c LENGTH 30.
+    FIELD-SYMBOLS <tab> TYPE STANDARD TABLE.
+
+    IF entity IS INITIAL.
+      RETURN.
+    ENDIF.
+    lv_entity = to_upper( entity ).
+    " an unknown name is a classic exception, no class-based one
+    cl_abap_typedescr=>describe_by_name( EXPORTING  p_name         = lv_entity
+                                         RECEIVING  p_descr_ref    = DATA(lo_type)
+                                         EXCEPTIONS type_not_found = 1
+                                                    OTHERS         = 2 ).
+    IF sy-subrc <> 0 OR lo_type->kind <> cl_abap_typedescr=>kind_struct.
+      RETURN.
+    ENDIF.
+    TRY.
+        DATA(lo_struct) = CAST cl_abap_structdescr( lo_type ).
+        DATA(lo_table) = cl_abap_tabledescr=>create( lo_struct ).
+        CREATE DATA result TYPE HANDLE lo_table.
+        ASSIGN result->* TO <tab>.
+        " the first rows of the sort order, not any - and those the user
+        " asked for with a pattern
+        DATA(lv_order) = to_upper( column ).
+        IF lv_order IS INITIAL.
+          lv_order = VALUE #( lo_struct->components[ 1 ]-name OPTIONAL ).
+        ENDIF.
+        DATA(lv_where) = sql_like( column  = lv_order
+                                   pattern = pattern ).
+        SELECT * FROM (lv_entity) WHERE (lv_where) ORDER BY (lv_order) INTO TABLE @<tab> UP TO @max ROWS.
+      CATCH cx_root.
+        " no such entity, no structure, or no read access
+        CLEAR result.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD value_table_select.
+
+    TYPES:
+      BEGIN OF ty_s_text,
+        key  TYPE string,
+        text TYPE string,
+      END OF ty_s_text.
+    DATA lt_comp       TYPE cl_abap_structdescr=>component_table.
+    DATA lt_text_comp  TYPE cl_abap_structdescr=>component_table.
+    DATA lt_join       TYPE string_table.
+    DATA lt_in         TYPE string_table.
+    DATA lt_text_by_key TYPE HASHED TABLE OF ty_s_text WITH UNIQUE KEY key.
+    DATA lr_text       TYPE REF TO data.
+    DATA lr_tcomp      TYPE REF TO abap_componentdescr.
+    DATA lo_text       TYPE REF TO cl_abap_structdescr.
+    DATA lv_text_table TYPE c LENGTH 30.
+    DATA lv_lang_field TYPE string.
+    DATA lv_key_field  TYPE string.
+    DATA lv_text_field TYPE string.
+    DATA lv_where      TYPE string.
+    FIELD-SYMBOLS <tab>   TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <texts> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>   TYPE any.
+    FIELD-SYMBOLS <key>   TYPE any.
+    FIELD-SYMBOLS <cell>  TYPE any.
+    FIELD-SYMBOLS <ttext> TYPE any.
+
+    IF table-table IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        DATA(lo_struct) = CAST cl_abap_structdescr( cl_abap_typedescr=>describe_by_name( table-table ) ).
+        LOOP AT lo_struct->get_components( ) REFERENCE INTO DATA(lr_comp).
+          IF line_exists( table-fields[ table_line = lr_comp->name ] ).
+            INSERT lr_comp->* INTO TABLE lt_comp.
+          ENDIF.
+        ENDLOOP.
+
+        " the text table: DD08L knows it as the table with a TEXT foreign
+        " key to the value table - not released on ABAP Cloud
+        TRY.
+            DATA(lv_dd08l) = `DD08L`.
+            DATA(lv_check) = CONV char30( table-table ).
+            SELECT SINGLE tabname FROM (lv_dd08l)
+              WHERE checktable = @lv_check AND frkart = 'TEXT' AND as4local = 'A'
+              INTO @lv_text_table.
+            IF sy-subrc = 0.
+              lo_text = CAST cl_abap_structdescr( cl_abap_typedescr=>describe_by_name( lv_text_table ) ).
+              LOOP AT lo_text->get_components( ) REFERENCE INTO lr_tcomp.
+                DATA(lo_tcomp) = lr_tcomp->type.
+                IF lo_tcomp->type_kind = cl_abap_typedescr=>typekind_char
+                    AND CAST cl_abap_elemdescr( lo_tcomp )->get_relative_name( ) = `SPRAS`.
+                  lv_lang_field = lr_tcomp->name.
+                ELSEIF lr_tcomp->name = table-field.
+                  lv_key_field = lr_tcomp->name.
+                ELSEIF lv_text_field IS INITIAL AND lv_lang_field IS NOT INITIAL AND lv_key_field IS NOT INITIAL
+                    AND lo_tcomp->type_kind = cl_abap_typedescr=>typekind_char
+                    AND CAST cl_abap_elemdescr( lo_tcomp )->output_length >= 10
+                    AND NOT line_exists( lt_comp[ name = lr_tcomp->name ] ).
+                  lv_text_field = lr_tcomp->name.
+                  INSERT VALUE #( name = lr_tcomp->name
+                                  type = lr_tcomp->type ) INTO TABLE lt_comp.
+                ENDIF.
+              ENDLOOP.
+            ENDIF.
+          CATCH cx_root.
+            CLEAR: lv_text_field, lv_lang_field, lv_key_field.
+        ENDTRY.
+
+        DATA(lo_tab) = cl_abap_tabledescr=>create( cl_abap_structdescr=>create( lt_comp ) ).
+        CREATE DATA result TYPE HANDLE lo_tab.
+        ASSIGN result->* TO <tab>.
+        " the first rows by the key, not any - and those the user asked
+        " for with a pattern
+        lv_where = sql_like( column  = table-field
+                             pattern = pattern ).
+        SELECT (table-fields) FROM (table-table) WHERE (lv_where) ORDER BY (table-field)
+          INTO CORRESPONDING FIELDS OF TABLE @<tab> UP TO @max ROWS.
+
+      CATCH cx_root.
+        CLEAR result.
+        RETURN.
+    ENDTRY.
+
+    IF lv_text_field IS INITIAL OR <tab> IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    " the texts of the values read - not the whole text table - matched on
+    " every field the text table shares with the value table: a region's
+    " text belongs to its country too. Without them the values stay
+    TRY.
+        LOOP AT lo_text->get_components( ) REFERENCE INTO lr_tcomp.
+          IF lr_tcomp->name <> lv_lang_field AND lr_tcomp->name <> lv_text_field
+              AND line_exists( lt_comp[ name = lr_tcomp->name ] ).
+            INSERT CONV string( lr_tcomp->name ) INTO TABLE lt_join.
+            INSERT VALUE #( name = lr_tcomp->name
+                            type = CAST #( lr_tcomp->type ) ) INTO TABLE lt_text_comp.
+          ENDIF.
+        ENDLOOP.
+        IF NOT line_exists( lt_join[ table_line = lv_key_field ] ).
+          RETURN.
+        ENDIF.
+        INSERT VALUE #( name = lv_text_field
+                        type = CAST #( lo_text->get_component_type( lv_text_field ) ) ) INTO TABLE lt_text_comp.
+        DATA(lo_text_tab) = cl_abap_tabledescr=>create( cl_abap_structdescr=>create( lt_text_comp ) ).
+        CREATE DATA lr_text TYPE HANDLE lo_text_tab.
+        ASSIGN lr_text->* TO <texts>.
+        DATA(lt_fields) = lt_join.
+        INSERT lv_text_field INTO TABLE lt_fields.
+
+        " the key values as literals - a dynamic condition naming a host
+        " variable is written differently on 7.02 and in strict mode
+        LOOP AT <tab> ASSIGNING <row>.
+          ASSIGN COMPONENT table-field OF STRUCTURE <row> TO <key>.
+          DATA(lv_literal) = |'{ replace( val = |{ <key> }| sub = `'` with = `''` occ = 0 ) }'|.
+          IF NOT line_exists( lt_in[ table_line = lv_literal ] ).
+            INSERT lv_literal INTO TABLE lt_in.
+          ENDIF.
+        ENDLOOP.
+        lv_where = |{ lv_lang_field } = '{ sy-langu }' AND { lv_key_field } IN ( { concat_lines_of( table = lt_in sep = `, ` ) } )|.
+
+        SELECT (lt_fields) FROM (lv_text_table) WHERE (lv_where) INTO CORRESPONDING FIELDS OF TABLE @<texts>.
+
+        LOOP AT <texts> ASSIGNING FIELD-SYMBOL(<text>).
+          ASSIGN COMPONENT lv_text_field OF STRUCTURE <text> TO <ttext>.
+          INSERT VALUE #( key  = row_key( row    = <text>
+                                          fields = lt_join )
+                          text = <ttext> ) INTO TABLE lt_text_by_key.
+        ENDLOOP.
+        LOOP AT <tab> ASSIGNING <row>.
+          ASSIGN COMPONENT lv_text_field OF STRUCTURE <row> TO <cell>.
+          DATA(lv_row_key) = row_key( row    = <row>
+                                      fields = lt_join ).
+          ASSIGN lt_text_by_key[ key = lv_row_key ] TO FIELD-SYMBOL(<row_text>).
+          IF sy-subrc = 0.
+            <cell> = <row_text>-text.
+          ENDIF.
+        ENDLOOP.
+      CATCH cx_root ##NO_HANDLER.
+        " no texts - the values all the same
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD conv_alpha_in_by_type.
+
+    FIELD-SYMBOLS <char> TYPE c.
+
+    TRY.
+        DATA(lo_elem) = CAST cl_abap_elemdescr( cl_abap_typedescr=>describe_by_data( val ) ).
+        IF lo_elem->type_kind <> cl_abap_typedescr=>typekind_char OR lo_elem->is_ddic_type( ) = abap_false.
+          RETURN.
+        ENDIF.
+        IF lo_elem->get_ddic_field( )-convexit <> `ALPHA`.
+          RETURN.
+        ENDIF.
+        ASSIGN val TO <char>.
+        <char> = |{ <char> ALPHA = IN }|.
+      CATCH cx_root ##NO_HANDLER.
+        " no DDIC (ABAP Cloud, a type of the program) - no conversion
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD row_key.
+
+    DATA lt_value TYPE string_table.
+    FIELD-SYMBOLS <value> TYPE any.
+
+    LOOP AT fields INTO DATA(lv_field).
+      ASSIGN COMPONENT lv_field OF STRUCTURE row TO <value>.
+      IF sy-subrc = 0.
+        INSERT |{ <value> }| INTO TABLE lt_value.
+      ENDIF.
+    ENDLOOP.
+    result = concat_lines_of( table = lt_value sep = cl_abap_char_utilities=>horizontal_tab ).
+
+  ENDMETHOD.
+
+  METHOD sql_like.
+
+    DATA(lv_pattern) = condense( CONV string( pattern ) ).
+    IF lv_pattern NA `*+` OR column IS INITIAL.
+      RETURN.
+    ENDIF.
+    " the escape character first, then what LIKE reads as wildcards, then
+    " the wildcards of SAP GUI
+    lv_pattern = replace( val = lv_pattern sub = `#` with = `##` occ = 0 ).
+    lv_pattern = replace( val = lv_pattern sub = `%` with = `#%` occ = 0 ).
+    lv_pattern = replace( val = lv_pattern sub = `_` with = `#_` occ = 0 ).
+    lv_pattern = replace( val = lv_pattern sub = `'` with = `''` occ = 0 ).
+    lv_pattern = replace( val = lv_pattern sub = `*` with = `%` occ = 0 ).
+    lv_pattern = replace( val = lv_pattern sub = `+` with = `_` occ = 0 ).
+    result = |{ to_upper( column ) } LIKE '{ lv_pattern }' ESCAPE '#'|.
+
+  ENDMETHOD.
+
+  METHOD rtti_check_value_help.
+
+    IF rtti_get_fixed_values( descr ) IS NOT INITIAL.
+      result = abap_true.
+      RETURN.
+    ENDIF.
+
+    IF rtti_get_search_help( descr )-name IS NOT INITIAL.
+      result = abap_true.
+      RETURN.
+    ENDIF.
+
+    result = xsdbool( rtti_get_value_table( descr )-table IS NOT INITIAL ).
+
+  ENDMETHOD.
+
+  METHOD rtti_get_dtel_name.
+
+    DATA(lo_descr) = rtti_get_value_descr( val ).
+    IF lo_descr IS NOT BOUND OR lo_descr->kind <> cl_abap_typedescr=>kind_elem
+        OR lo_descr->is_ddic_type( ) = abap_false OR lo_descr->absolute_name CS `\TYPE-POOL=`.
+      RETURN.
+    ENDIF.
+    result = substring_after( val = lo_descr->absolute_name
+                              sub = `\TYPE=` ).
+
+  ENDMETHOD.
+
+  METHOD dtel_docu_check.
+
+    DATA lv_object TYPE c LENGTH 60.
+    DATA lv_found  TYPE c LENGTH 60.
+
+    IF name IS INITIAL.
+      RETURN.
+    ENDIF.
+    lv_object = to_upper( name ).
+    TRY.
+        DATA(lv_table) = `DOKIL`.
+        SELECT SINGLE object FROM (lv_table)
+          WHERE id = 'DE' AND object = @lv_object AND typ = 'E'
+          INTO @lv_found.
+        result = xsdbool( sy-subrc = 0 ).
+
+      CATCH cx_root.
+        CLEAR result.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD dtel_docu_read.
+
+    TYPES:
+      BEGIN OF ty_s_line,
+        tdformat TYPE c LENGTH 2,
+        tdline   TYPE c LENGTH 132,
+      END OF ty_s_line.
+    DATA lt_line   TYPE STANDARD TABLE OF ty_s_line WITH EMPTY KEY.
+    DATA lv_object TYPE c LENGTH 60.
+    DATA lv_text   TYPE string.
+
+    IF name IS INITIAL.
+      RETURN.
+    ENDIF.
+    lv_object = to_upper( name ).
+
+    DATA(lv_function) = `DOCU_GET`.
+    DO 2 TIMES.
+      DATA(lv_langu) = COND sy-langu( WHEN sy-index = 1 THEN sy-langu ELSE 'E' ).
+      CLEAR lt_line.
+      TRY.
+          CALL FUNCTION lv_function
+            EXPORTING
+              id     = 'DE'
+              langu  = lv_langu
+              object = lv_object
+            TABLES
+              line   = lt_line
+            EXCEPTIONS
+              OTHERS = 1.
+          IF sy-subrc = 0 AND lt_line IS NOT INITIAL.
+            EXIT.
+          ENDIF.
+        CATCH cx_root.
+          RETURN.
+      ENDTRY.
+    ENDDO.
+
+    " a paragraph format (anything but the continuation '=' or ' ') starts
+    " a new paragraph; tags <..>, symbols &..& and the headings of the
+    " standard template go
+    LOOP AT lt_line INTO DATA(ls_line).
+      DATA(lv_part) = docu_strip( CONV string( ls_line-tdline ) ).
+      lv_part = replace( val = lv_part sub = `,,` with = ` ` occ = 0 ).
+      IF ls_line-tdformat <> `=` AND ls_line-tdformat <> ` ` AND ls_line-tdformat <> `/=` AND lv_text IS NOT INITIAL.
+        INSERT condense( lv_text ) INTO TABLE result.
+        CLEAR lv_text.
+      ENDIF.
+      IF ls_line-tdformat = `/:` OR ls_line-tdformat = `/*`.
+        CONTINUE.
+      ENDIF.
+      lv_text = |{ lv_text } { lv_part }|.
+    ENDLOOP.
+    lv_text = condense( lv_text ).
+    IF lv_text <> ``.
+      INSERT lv_text INTO TABLE result.
+    ENDIF.
+    DELETE result WHERE table_line IS INITIAL.
+
+  ENDMETHOD.
+
+  METHOD value_check.
+
+    DATA lv_where TYPE string.
+    DATA lr_found TYPE REF TO data.
+    FIELD-SYMBOLS <found> TYPE any.
+
+    result = abap_true.
+    IF val IS INITIAL.
+      RETURN.
+    ENDIF.
+    DATA(lo_descr) = rtti_get_value_descr( val ).
+
+    DATA(lt_fix) = rtti_get_fixed_values( lo_descr ).
+    IF lt_fix IS NOT INITIAL.
+      DATA(lv_value) = |{ val }|.
+      result = abap_false.
+      LOOP AT lt_fix INTO DATA(ls_fix).
+        IF ( ls_fix-high IS INITIAL AND lv_value = ls_fix-low )
+            OR ( ls_fix-high IS NOT INITIAL AND lv_value >= ls_fix-low AND lv_value <= ls_fix-high ).
+          result = abap_true.
+          RETURN.
+        ENDIF.
+      ENDLOOP.
+      RETURN.
+    ENDIF.
+
+    DATA(ls_table) = rtti_get_value_table( lo_descr ).
+    IF ls_table-table IS INITIAL OR ls_table-field IS INITIAL.
+      RETURN.
+    ENDIF.
+    TRY.
+        " the value as a literal - a dynamic WHERE names no variable the
+        " same way on every release
+        lv_where = |{ ls_table-field } = '{ replace( val = |{ val }| sub = `'` with = `''` occ = 0 ) }'|.
+        CREATE DATA lr_found LIKE val.
+        ASSIGN lr_found->* TO <found>.
+        SELECT SINGLE (ls_table-field) FROM (ls_table-table) WHERE (lv_where) INTO @<found>.
+        result = xsdbool( sy-subrc = 0 ).
+      CATCH cx_root.
+        result = abap_true.
+    ENDTRY.
+
+  ENDMETHOD.
+
 ENDCLASS.

@@ -211,7 +211,7 @@ The consumers with a manifest - each sync run goes through all of them:
 | --- | --- | --- |
 | business-api | context class (trimmed), exception | yes (`test.yaml`, job `sync`) |
 | abap2UI5 | context class (trimmed), HTTP, exception; ajson and S-RTTI (`vendor-mirror.json`) | yes (`ci`, job `sync`) |
-| ui-toolkit | context class (trimmed), XLSX, DB, HTTP, AI, exception, the PDF classes; ajson and S-RTTI - for itself and for the addons built on it (pdf-forms, abap-cloud-gui, app-sql-console, app-system-cockpit), which keep no copies of their own | yes (`ci`, job `sync`) |
+| ui-toolkit | context class (trimmed), XLSX, DB, HTTP, AI, exception, the PDF classes; ajson and S-RTTI - for itself and for the addons built on it (app-pdf-forms, abap-cloud-gui, app-sql-console, app-system-cockpit), which keep no copies of their own | yes (`ci`, job `sync`) |
 | lock-manager | context class (trimmed), exception | yes (`ci`, job `sync`) |
 | abap-agent-runtime | ajson only (`vendor-mirror.json`) | - |
 
