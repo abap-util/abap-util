@@ -47,6 +47,8 @@ abap-util (master catalog, this repo)                Downstream projects (vendor
 3. **New methods are developed locally.** When a project needs a utility method during development that its context-class copy does not have, it is simply written directly into the project's local context class — no upstream round-trip is required. (If the method already exists in this catalog, copy it from here with its helper closure instead of re-implementing it.)
 4. **Periodic AI sync-back:** every few weeks an AI compares abap-util with all consumers and merges what was added or fixed downstream into this repository — so abap-util always converges back to the superset of all methods, unit-tested and linted for all targets, and every other consumer can pick them up from here.
 
+   **The rule, both ways: a fix never lives in one place only.** A fix or a method made in a consumer's copy goes up into this repository (with its tests), and every consumer then takes the current state from here - not only the one that made it. A copy that differs from the master is either a sync item (up or down) or named in its manifest as `settled` / `own` with the reason. Each consumer's CI enforces the way up, `consumers.yaml` here the way down (see "Checking a consumer's copies").
+
    **The sync covers every vendored class, not only the context class.** The context class is where most of the movement is, but a consumer fixes whatever it has a copy of: abap2UI5's `z2ui5_cx_ui5_util_error` and `z2ui5_cl_ui5_util_http` are copies of `zabaputil_cx_util_util_error` and `zabaputil_cl_util_util_http` and drift exactly the same way. Diff each consumer's full set of vendored classes against its master here.
 
    The class names above are abap2UI5's current ones. They carry a `ui5` segment since that repository's rename (`z2ui5_cl_a2ui5_context` → `z2ui5_cl_ui5_util_context`, `z2ui5_cl_a2ui5_http` → `z2ui5_cl_ui5_util_http`, `z2ui5_cx_a2ui5_error` → `z2ui5_cx_ui5_util_error`) — the same three objects under new names, so an older note written under the pre-rename names is describing the same code. A consumer renaming its copy is expected and costs nothing here; read the consumer's own AGENTS.md for the list that is current at sync time.
@@ -205,12 +207,17 @@ Run it at the manifest's commit to see what the consumer changed since the copy 
 
 The consumers with a manifest - each sync run goes through all of them:
 
-| Consumer | Check in its CI |
-| --- | --- |
-| business-api | yes (`test.yaml`, job `sync`) |
-| abap2UI5, popups, range-filter, table-content-loader | no - run it here at sync time |
-| abap-cloud-gui (the XLSX copy only - its context class is its own, see its AGENTS.md) | no - run it here at sync time (manifest added 2026-11) |
-| layout-management, lock-manager, se16n, sql-console, table-maintenance | no - run it here at sync time (manifests added 2026-11) |
+| Consumer | Copies | Check in its CI (copies against the manifest's commit) |
+| --- | --- | --- |
+| business-api | context class (trimmed), exception | yes (`test.yaml`, job `sync`) |
+| abap2UI5 | context class (trimmed), HTTP, exception; ajson and S-RTTI (`vendor-mirror.json`) | yes (`ci`, job `sync`) |
+| ui-toolkit | context class (trimmed), XLSX, DB, HTTP, AI, exception, the PDF classes; ajson and S-RTTI - for itself and for the addons built on it (app-pdf-forms, abap-cloud-gui, app-sql-console, app-system-cockpit), which keep no copies of their own | yes (`ci`, job `sync`) |
+| lock-manager | context class (trimmed), exception | yes (`ci`, job `sync`) |
+| abap-agent-runtime | ajson only (`vendor-mirror.json`) | - |
+
+**Both directions are checked.** A consumer's own CI compares its copies with the master commit its manifest names: a fix or a method made in a copy and not synced back here fails it. The workflow `consumers.yaml` here compares every consumer's copies with `main` once a week (and by hand): a consumer whose copies are behind fails it - refresh them from `main` and move the manifest's `commit`.
+
+The repositories `legacy-*` (layout-management, popups, range-filter, se16n, table-content-loader, table-maintenance) are no longer maintained: their manifests stay as they are, nobody syncs from or to them, and a sync run skips them. Their successor is ui-toolkit.
 
 A consumer that vendors a class of this catalog without a manifest is compared by hand until it gets one; add it to the table when it does.
 

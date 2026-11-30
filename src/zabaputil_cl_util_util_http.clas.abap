@@ -154,6 +154,20 @@ CLASS zabaputil_cl_util_util_http DEFINITION PUBLIC.
         reason TYPE string,
       END OF ty_s_http_status_cloud.
 
+    " the name of the classic exception a create_by_* raised: sy-subrc n is
+    " the n-th of names (blank-separated, in the order of the EXCEPTIONS)
+    CLASS-METHODS client_create_error
+      IMPORTING
+        subrc         TYPE i
+        names         TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " no logon popup on the client (see client_create)
+    CLASS-METHODS client_disable_popup
+      IMPORTING
+        client TYPE REF TO object.
+
     CLASS-METHODS client_request_std
       IMPORTING
         is_req        TYPE ty_s_client_req
@@ -238,15 +252,9 @@ CLASS zabaputil_cl_util_util_http IMPLEMENTATION.
               plugin_not_active        = 4
               internal_error           = 5
               OTHERS                   = 6.
-          CASE sy-subrc.
-            WHEN 0.
-            WHEN 1. lv_error = `ARGUMENT_NOT_FOUND`.
-            WHEN 2. lv_error = `DESTINATION_NOT_FOUND`.
-            WHEN 3. lv_error = `DESTINATION_NO_AUTHORITY`.
-            WHEN 4. lv_error = `PLUGIN_NOT_ACTIVE`.
-            WHEN 5. lv_error = `INTERNAL_ERROR`.
-            WHEN OTHERS. lv_error = `OTHERS`.
-          ENDCASE.
+          lv_error = client_create_error(
+              subrc = sy-subrc
+              names = `ARGUMENT_NOT_FOUND DESTINATION_NOT_FOUND DESTINATION_NO_AUTHORITY PLUGIN_NOT_ACTIVE INTERNAL_ERROR` ).
           IF lv_error IS NOT INITIAL.
             lv_error = |{ lv_error } ({ condense( lv_destination ) })|.
           ENDIF.
@@ -264,13 +272,8 @@ CLASS zabaputil_cl_util_util_http IMPLEMENTATION.
               internal_error     = 3
               OTHERS             = 4.
           " the url itself stays out of the text - its query may carry a key
-          CASE sy-subrc.
-            WHEN 0.
-            WHEN 1. lv_error = `ARGUMENT_NOT_FOUND`.
-            WHEN 2. lv_error = `PLUGIN_NOT_ACTIVE`.
-            WHEN 3. lv_error = `INTERNAL_ERROR`.
-            WHEN OTHERS. lv_error = `OTHERS`.
-          ENDCASE.
+          lv_error = client_create_error( subrc = sy-subrc
+                                          names = `ARGUMENT_NOT_FOUND PLUGIN_NOT_ACTIVE INTERNAL_ERROR` ).
 
         ENDIF.
 
@@ -293,25 +296,7 @@ CLASS zabaputil_cl_util_util_http IMPLEMENTATION.
         EXPORTING val = |HTTP_CLIENT_CREATE_ERROR - { lv_error }|.
     ENDIF.
 
-    " No logon popup: the client runs inside an ICF request, a work process
-    " without a dialog, and with the popup left enabled (the default of
-    " create_by_url) a 401 of the remote made RECEIVE fail as a
-    " communication error - the caller saw "could not be reached" instead of
-    " the 401 and the service's own message. 0 is IF_HTTP_CLIENT=>CO_DISABLED,
-    " named by value because this class names no on-premise type statically.
-    " The attribute is reached by its alias on CL_HTTP_CLIENT and by its
-    " interface name otherwise; a stack that has neither keeps its default
-    FIELD-SYMBOLS <popup> TYPE any.
-    TRY.
-        ASSIGN result->(`PROPERTYTYPE_LOGON_POPUP`) TO <popup>.
-        IF <popup> IS NOT ASSIGNED.
-          ASSIGN result->(`IF_HTTP_CLIENT~PROPERTYTYPE_LOGON_POPUP`) TO <popup>.
-        ENDIF.
-        IF <popup> IS ASSIGNED.
-          <popup> = 0.
-        ENDIF.
-      CATCH cx_root ##NO_HANDLER.
-    ENDTRY.
+    client_disable_popup( result ).
 
   ENDMETHOD.
 
@@ -340,6 +325,40 @@ CLASS zabaputil_cl_util_util_http IMPLEMENTATION.
     ELSE.
       result = client_request_std( is_req ).
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD client_create_error.
+
+    IF subrc = 0.
+      RETURN.
+    ENDIF.
+    SPLIT names AT ` ` INTO TABLE DATA(lt_name).
+    result = VALUE #( lt_name[ subrc ] DEFAULT `OTHERS` ).
+
+  ENDMETHOD.
+
+  METHOD client_disable_popup.
+
+    " No logon popup: the client runs inside an ICF request, a work process
+    " without a dialog, and with the popup left enabled (the default of
+    " create_by_url) a 401 of the remote made RECEIVE fail as a
+    " communication error - the caller saw "could not be reached" instead of
+    " the 401 and the service's own message. 0 is IF_HTTP_CLIENT=>CO_DISABLED,
+    " named by value because this class names no on-premise type statically.
+    " The attribute is reached by its alias on CL_HTTP_CLIENT and by its
+    " interface name otherwise; a stack that has neither keeps its default
+    FIELD-SYMBOLS <popup> TYPE any.
+    TRY.
+        ASSIGN client->(`PROPERTYTYPE_LOGON_POPUP`) TO <popup>.
+        IF <popup> IS NOT ASSIGNED.
+          ASSIGN client->(`IF_HTTP_CLIENT~PROPERTYTYPE_LOGON_POPUP`) TO <popup>.
+        ENDIF.
+        IF <popup> IS ASSIGNED.
+          <popup> = 0.
+        ENDIF.
+      CATCH cx_root ##NO_HANDLER.
+    ENDTRY.
 
   ENDMETHOD.
 
