@@ -206,7 +206,7 @@ CLASS zabaputil_cl_util_pdf_writer IMPLEMENTATION.
     lv_bytes = content.
     IF mv_compress = abap_true AND compress = abap_true AND xstrlen( content ) > 0.
       TRY.
-          lv_packed = zabaputil_cl_util_context=>zlib_compress( content ).
+          lv_packed = zabaputil_cl_util_util_context=>zlib_compress( content ).
           IF xstrlen( lv_packed ) < xstrlen( content ).
             lv_bytes = lv_packed.
             lv_filter = ` /Filter /FlateDecode`.
@@ -239,7 +239,7 @@ CLASS zabaputil_cl_util_pdf_writer IMPLEMENTATION.
 
     " copied bytes are not taken apart to encrypt them
     IF mo_crypt IS BOUND.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: a document with a page of another file cannot be encrypted`.
     ENDIF.
@@ -262,7 +262,7 @@ CLASS zabaputil_cl_util_pdf_writer IMPLEMENTATION.
   METHOD object_put.
 
     IF id < 1 OR id > lines( mt_object ).
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = |PDF: object { id } is not reserved|.
     ENDIF.
@@ -295,7 +295,7 @@ CLASS zabaputil_cl_util_pdf_writer IMPLEMENTATION.
         " reserved and never written: an object has to be there
         <object>-hex = hex( |{ lv_id } 0 obj\nnull\nendobj\n| ).
       ENDIF.
-      INSERT zabaputil_cl_util_context=>c_pad_left( val = |{ lv_offset }|
+      INSERT zabaputil_cl_util_util_context=>c_pad_left( val = |{ lv_offset }|
                                                     len = 10 ) && | 00000 n \n| INTO TABLE lt_xref.
       INSERT <object>-hex INTO TABLE lt_hex.
       lv_offset = lv_offset + strlen( <object>-hex ) DIV 2.
@@ -336,7 +336,7 @@ CLASS zabaputil_cl_util_pdf_writer IMPLEMENTATION.
 
     result = |{ lv_int }|.
     IF lv_frac > 0.
-      lv_dec = zabaputil_cl_util_context=>c_pad_left( val = |{ lv_frac }|
+      lv_dec = zabaputil_cl_util_util_context=>c_pad_left( val = |{ lv_frac }|
                                                       len = 3 ).
       IF lv_frac MOD 100 = 0.
         lv_dec = substring( val = lv_dec
@@ -355,7 +355,7 @@ CLASS zabaputil_cl_util_pdf_writer IMPLEMENTATION.
 
   METHOD hex.
 
-    result = zabaputil_cl_util_context=>conv_get_xstring_by_string( CONV string( val ) ).
+    result = zabaputil_cl_util_util_context=>conv_get_xstring_by_string( CONV string( val ) ).
 
   ENDMETHOD.
 
@@ -364,7 +364,7 @@ CLASS zabaputil_cl_util_pdf_writer IMPLEMENTATION.
     DATA lv_cp TYPE i.
 
     result = `FEFF`.
-    LOOP AT zabaputil_cl_util_context=>c_get_codepoints( val ) INTO lv_cp.
+    LOOP AT zabaputil_cl_util_util_context=>c_get_codepoints( val ) INTO lv_cp.
       IF lv_cp < 65536.
         result = result && hex_word( lv_cp ).
       ELSE.

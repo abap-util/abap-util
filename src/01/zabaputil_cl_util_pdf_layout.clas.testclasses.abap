@@ -247,13 +247,13 @@ CLASS ltcl_layout IMPLEMENTATION.
     TRY.
         lo_layout->text( `Hi` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
     TRY.
         lo_layout->wrap( val   = `Hi`
                          width = 10 ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
     cl_abap_unit_assert=>assert_equals( exp = 0 act = mo_pdf->page_count( ) ).
   ENDMETHOD.
@@ -538,7 +538,7 @@ CLASS ltcl_layout IMPLEMENTATION.
     TRY.
         lo_layout->finish( ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 
@@ -767,11 +767,11 @@ CLASS ltcl_layout IMPLEMENTATION.
     mo_layout->rich_text( `<b>t</b>` ).
     cl_abap_unit_assert=>assert_true( xsdbool( mo_pdf->page( 1 )->content( ) CS `/F2 10 Tf` ) ).
     cl_abap_unit_assert=>assert_equals( exp = `Times-Roman`
-                                        act = zabaputil_cl_util_pdf_fnt_std=>styled( name   = `Times-BoldItalic`
+                                        act = zabaputil_cl_util_pdf_font_std=>styled( name   = `Times-BoldItalic`
                                                                                  bold   = abap_false
                                                                                  italic = abap_false ) ).
     cl_abap_unit_assert=>assert_equals( exp = `Helvetica-BoldOblique`
-                                        act = zabaputil_cl_util_pdf_fnt_std=>styled( name   = `Helvetica`
+                                        act = zabaputil_cl_util_pdf_font_std=>styled( name   = `Helvetica`
                                                                                  bold   = abap_true
                                                                                  italic = abap_true ) ).
   ENDMETHOD.

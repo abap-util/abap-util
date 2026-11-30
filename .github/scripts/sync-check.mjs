@@ -15,7 +15,7 @@
  *     "rename": [["zabaputil_cl_bus_util_", "zabaputil_cl_util_"]],
  *     "copies": [
  *       { "copy": "src/00/zabaputil_cl_bus_util_context.clas.abap",
- *         "master": "src/zabaputil_cl_util_context.clas.abap",
+ *         "master": "src/zabaputil_cl_util_util_context.clas.abap",
  *         "trimmed": true,
  *         "settled": { "<method>": "<why this difference stays>" },
  *         "own": { "<method>": "<why this method has no master>" } }

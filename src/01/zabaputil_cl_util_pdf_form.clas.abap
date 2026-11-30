@@ -902,7 +902,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
     CLEAR go_pdfa_font.
     IF val-pdfa = abap_true.
       IF val-fallback_font IS INITIAL.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = `PDF/A: the form needs a fallback_font - the standard fonts are not embedded`.
       ENDIF.
@@ -1412,7 +1412,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
       RETURN.
     ENDIF.
     ASSIGN lr_component->* TO <component>.
-    IF zabaputil_cl_util_context=>rtti_get_type_kind( <component> ) = `h`.
+    IF zabaputil_cl_util_util_context=>rtti_get_type_kind( <component> ) = `h`.
       result = lr_component.
     ENDIF.
 
@@ -1784,7 +1784,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
     ENDLOOP.
 
     " a structure, a table or a reference is no text
-    DATA(lv_kind) = zabaputil_cl_util_context=>rtti_get_type_kind( <node> ).
+    DATA(lv_kind) = zabaputil_cl_util_util_context=>rtti_get_type_kind( <node> ).
     IF lv_kind = `u` OR lv_kind = `v` OR lv_kind = `h` OR lv_kind = `l` OR lv_kind = `r`.
       RETURN.
     ENDIF.
@@ -1804,7 +1804,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
           RETURN.
         ENDIF.
         lv_date = <node>.
-        text = zabaputil_cl_util_context=>conv_get_text_by_user( lv_date ).
+        text = zabaputil_cl_util_util_context=>conv_get_text_by_user( lv_date ).
 
       WHEN `time`.
         DATA lv_time TYPE t.
@@ -1813,7 +1813,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
           RETURN.
         ENDIF.
         lv_time = <node>.
-        text = zabaputil_cl_util_context=>conv_get_text_by_user( lv_time ).
+        text = zabaputil_cl_util_util_context=>conv_get_text_by_user( lv_time ).
 
       WHEN `number`.
         DATA lv_decimals TYPE i.
@@ -1825,13 +1825,13 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
               RETURN.
           ENDTRY.
         ENDIF.
-        text = zabaputil_cl_util_context=>conv_get_text_by_user( val      = <node>
+        text = zabaputil_cl_util_util_context=>conv_get_text_by_user( val      = <node>
                                                                  decimals = lv_decimals ).
 
       WHEN `amount`.
         DATA(lv_currency) = option_value( option = option
                                           data   = data ).
-        text = zabaputil_cl_util_context=>conv_get_text_by_user( val      = <node>
+        text = zabaputil_cl_util_util_context=>conv_get_text_by_user( val      = <node>
                                                                  currency = lv_currency ).
         IF lv_currency IS NOT INITIAL AND text IS NOT INITIAL.
           text = |{ text } { lv_currency }|.
@@ -1840,7 +1840,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
       WHEN `quantity`.
         DATA(lv_unit) = option_value( option = option
                                       data   = data ).
-        text = zabaputil_cl_util_context=>conv_get_text_by_user( val  = <node>
+        text = zabaputil_cl_util_util_context=>conv_get_text_by_user( val  = <node>
                                                                  unit = lv_unit ).
         IF lv_unit IS NOT INITIAL AND text IS NOT INITIAL.
           text = |{ text } { lv_unit }|.
@@ -1908,7 +1908,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
 
     FIELD-SYMBOLS <component> TYPE any.
 
-    DATA(lv_kind) = zabaputil_cl_util_context=>rtti_get_type_kind( node ).
+    DATA(lv_kind) = zabaputil_cl_util_util_context=>rtti_get_type_kind( node ).
     CASE lv_kind.
 
       WHEN `u` OR `v`.
@@ -1943,13 +1943,13 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
 
     DATA lo_object TYPE REF TO object.
 
-    DATA(lv_kind) = zabaputil_cl_util_context=>rtti_get_type_kind( node ).
+    DATA(lv_kind) = zabaputil_cl_util_util_context=>rtti_get_type_kind( node ).
     CASE lv_kind.
 
       WHEN `u` OR `v` OR `h`.
         " of a table: the components of its rows
         TRY.
-            LOOP AT zabaputil_cl_util_context=>rtti_get_t_attri_by_any( node ) ASSIGNING FIELD-SYMBOL(<component>).
+            LOOP AT zabaputil_cl_util_util_context=>rtti_get_t_attri_by_any( node ) ASSIGNING FIELD-SYMBOL(<component>).
               INSERT CONV string( <component>-name ) INTO TABLE result.
             ENDLOOP.
           CATCH cx_root ##NO_HANDLER.
@@ -1965,8 +1965,8 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
         IF lo_object IS NOT BOUND.
           RETURN.
         ENDIF.
-        LOOP AT zabaputil_cl_util_context=>rtti_get_t_attri_by_oref( lo_object ) ASSIGNING FIELD-SYMBOL(<attribute>).
-          IF <attribute>-visibility = zabaputil_cl_util_context=>cv_objectdescr_public
+        LOOP AT zabaputil_cl_util_util_context=>rtti_get_t_attri_by_oref( lo_object ) ASSIGNING FIELD-SYMBOL(<attribute>).
+          IF <attribute>-visibility = zabaputil_cl_util_util_context=>cv_objectdescr_public
               AND <attribute>-is_class = abap_false AND <attribute>-is_constant = abap_false.
             INSERT CONV string( <attribute>-name ) INTO TABLE result.
           ENDIF.
@@ -2000,7 +2000,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
       ASSIGN lr_component->* TO <component>.
       DATA(lv_path) = prefix && lv_name.
 
-      DATA(lv_kind) = zabaputil_cl_util_context=>rtti_get_type_kind( <component> ).
+      DATA(lv_kind) = zabaputil_cl_util_util_context=>rtti_get_type_kind( <component> ).
       CASE lv_kind.
 
         WHEN `h`.
@@ -2042,14 +2042,14 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
 
     " the name of the interface from a reference typed with it: a renamed
     " copy of this class asks for its own interface
-    DATA(lv_interface) = zabaputil_cl_util_context=>rtti_get_ref_type_name( li_data ).
+    DATA(lv_interface) = zabaputil_cl_util_util_context=>rtti_get_ref_type_name( li_data ).
     DATA(lv_class) = to_upper( condense( val ) ).
 
     " asked of the class descriptor, before anything is created: a class
     " that is no data class is never instantiated from a name somebody typed
-    IF lv_class IS INITIAL OR zabaputil_cl_util_context=>rtti_check_class_impl_intf( class = lv_class
+    IF lv_class IS INITIAL OR zabaputil_cl_util_util_context=>rtti_check_class_impl_intf( class = lv_class
                                                                                    intf  = lv_interface ) = abap_false.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = |PDF: { lv_class } is no class that implements { lv_interface }|.
     ENDIF.
@@ -2058,7 +2058,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
         CREATE OBJECT lo_object TYPE (lv_class).
         result ?= lo_object.
       CATCH cx_root INTO DATA(lx_create).
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val      = |PDF: { lv_class } cannot be created - a data class needs a constructor without parameters|
             previous = lx_create.
@@ -2103,7 +2103,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
         CONTINUE.
       ENDIF.
 
-      CASE zabaputil_cl_util_context=>rtti_get_type_kind( <component> ).
+      CASE zabaputil_cl_util_util_context=>rtti_get_type_kind( <component> ).
 
         WHEN `u` OR `v`.
           sample_fill( EXPORTING row   = row
@@ -2118,7 +2118,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
           DO 3 TIMES.
             lv_number = sy-index.
             CLEAR <row>.
-            DATA(lv_kind) = zabaputil_cl_util_context=>rtti_get_type_kind( <row> ).
+            DATA(lv_kind) = zabaputil_cl_util_util_context=>rtti_get_type_kind( <row> ).
             IF lv_kind = `u` OR lv_kind = `v`.
               sample_fill( EXPORTING row   = lv_number
                                      depth = depth + 1
@@ -2158,7 +2158,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
     " a value that does not fit its field - a number in one digit - leaves
     " the field as it is
     TRY.
-        CASE zabaputil_cl_util_context=>rtti_get_type_kind( value ).
+        CASE zabaputil_cl_util_util_context=>rtti_get_type_kind( value ).
 
           WHEN `g` OR `C`.
             " the name of the field: a preview shows what is printed where
@@ -2213,7 +2213,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
     FIELD-SYMBOLS <rows>      TYPE ANY TABLE.
     FIELD-SYMBOLS <row>       TYPE any.
 
-    DATA(lv_kind) = zabaputil_cl_util_context=>rtti_get_type_kind( node ).
+    DATA(lv_kind) = zabaputil_cl_util_util_context=>rtti_get_type_kind( node ).
     CASE lv_kind.
 
       WHEN `u` OR `v`.
@@ -2233,7 +2233,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
 
       WHEN `X` OR `y`.
         " bytes - an image - as base64
-        result = zabaputil_cl_util_context=>conv_encode_x_base64( node ).
+        result = zabaputil_cl_util_util_context=>conv_encode_x_base64( node ).
 
       WHEN `r` OR `l`.
         " a reference is nothing a text can hold
@@ -2300,7 +2300,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
               IMPORTING name = lv_name
               CHANGING  pos  = lv_pos ).
     IF lv_name <> c_root.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = |PDF: the text is no form - it starts with <{ lv_name }>, not with <{ c_root }>|.
     ENDIF.
@@ -2323,7 +2323,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
                      off = lv_start ).
     ENDIF.
     IF lv_start < 0 OR lv_end < 0.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = |PDF: the text is no form - no element at position { pos }|.
     ENDIF.
@@ -2363,7 +2363,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
 
     " `pos` is behind an opening tag: read what the element holds into the
     " node, and leave `pos` behind the closing tag
-    DATA(lv_kind) = zabaputil_cl_util_context=>rtti_get_type_kind( node ).
+    DATA(lv_kind) = zabaputil_cl_util_util_context=>rtti_get_type_kind( node ).
     IF lv_kind = `h`.
       ASSIGN node TO <rows>.
     ENDIF.
@@ -2373,7 +2373,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
                             sub = `<`
                             off = pos ).
       IF lv_next < 0.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = |PDF: the text is no form - it ends inside an element (position { pos })|.
       ENDIF.
@@ -2394,7 +2394,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
                                sub = `>`
                                off = pos ).
         IF lv_close < 0.
-          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
             EXPORTING
               val = |PDF: the text is no form - a tag is not closed (position { pos })|.
         ENDIF.
@@ -2478,12 +2478,12 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
                        occ  = 0 ).
     TRY.
         IF lv_kind = `X` OR lv_kind = `y`.
-          node = zabaputil_cl_util_context=>conv_decode_x_base64( lv_text ).
+          node = zabaputil_cl_util_util_context=>conv_decode_x_base64( lv_text ).
         ELSE.
           node = lv_text.
         ENDIF.
       CATCH cx_root INTO DATA(lx_value).
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val      = |PDF: the text is no form - "{ lv_text }" is no value of its field|
             previous = lx_value.
@@ -2494,12 +2494,12 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
   METHOD form_of.
 
     IF data IS NOT BOUND.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: no data class to take the form from`.
     ENDIF.
     result = parse( data->get( ) ).
-    result-data_class = zabaputil_cl_util_context=>rtti_get_classname_by_ref( data ).
+    result-data_class = zabaputil_cl_util_util_context=>rtti_get_classname_by_ref( data ).
 
   ENDMETHOD.
 
@@ -2582,7 +2582,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
       IF lr_component IS BOUND.
         ASSIGN lr_component->* TO <component>.
         " an xstring, or raw bytes of a fixed length
-        DATA(lv_kind) = zabaputil_cl_util_context=>rtti_get_type_kind( <component> ).
+        DATA(lv_kind) = zabaputil_cl_util_util_context=>rtti_get_type_kind( <component> ).
         IF lv_kind = `y` OR lv_kind = `X`.
           lv_bytes = <component>.
         ENDIF.
@@ -2897,7 +2897,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
                                          name = to_upper( element-source ) ).
       IF lr_component IS BOUND.
         ASSIGN lr_component->* TO <component>.
-        DATA(lv_kind) = zabaputil_cl_util_context=>rtti_get_type_kind( <component> ).
+        DATA(lv_kind) = zabaputil_cl_util_util_context=>rtti_get_type_kind( <component> ).
         IF lv_kind = `h`.
           ASSIGN <component> TO <rows>.
         ENDIF.
@@ -3093,7 +3093,7 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
       " an EAN-13 of twelve digits reads with the check digit it encodes
       DATA(lv_readable) = condense( text ).
       IF lv_symbology = zabaputil_cl_util_pdf_barcode=>cs_type-ean13 AND strlen( lv_readable ) = 12.
-        lv_readable = lv_readable && zabaputil_cl_util_context=>barcode_gs1_calc_check_digit( lv_readable ).
+        lv_readable = lv_readable && zabaputil_cl_util_util_context=>barcode_gs1_calc_check_digit( lv_readable ).
       ENDIF.
       page->text( x     = x + lv_width / 2
                   y     = y + lv_bars + ( element-size / 4 + lo_font->ascent( element-size ) ) / pdf->scale( )

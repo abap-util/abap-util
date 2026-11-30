@@ -120,7 +120,7 @@ CLASS ltcl_pdf IMPLEMENTATION.
     " from the table to the end the file is ASCII
     lv_x = substring( val = lv_hex
                       off = lv_pos + 2 ).
-    lv_tail = zabaputil_cl_util_context=>conv_get_string_by_xstring( lv_x ).
+    lv_tail = zabaputil_cl_util_util_context=>conv_get_string_by_xstring( lv_x ).
     SPLIT lv_tail AT |\n| INTO TABLE DATA(lt_line).
 
     cl_abap_unit_assert=>assert_equals( exp = `xref`
@@ -168,7 +168,7 @@ CLASS ltcl_pdf IMPLEMENTATION.
     TRY.
         zabaputil_cl_util_pdf=>create( unit = `px` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 
@@ -176,12 +176,12 @@ CLASS ltcl_pdf IMPLEMENTATION.
     TRY.
         zabaputil_cl_util_pdf=>create( format = `B5` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
     TRY.
         zabaputil_cl_util_pdf=>create( )->add_page( format = `B5` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 
@@ -252,12 +252,12 @@ CLASS ltcl_pdf IMPLEMENTATION.
     TRY.
         lo_pdf->page( 0 ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
     TRY.
         lo_pdf->page( 3 ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 
@@ -275,7 +275,7 @@ CLASS ltcl_pdf IMPLEMENTATION.
     TRY.
         lo_pdf->font( `Arial` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
     " a font that could not be created takes no number
     cl_abap_unit_assert=>assert_equals( exp = `F1` act = lo_pdf->font( `Courier` )->resource( ) ).
@@ -425,14 +425,14 @@ CLASS ltcl_pdf IMPLEMENTATION.
     DATA(lv_file) = lo_pdf->render( ).
     check_xref( lv_file ).
     TRY.
-        zabaputil_cl_util_context=>gzip_compress( CONV xstring( `00` ) ).
+        zabaputil_cl_util_util_context=>gzip_compress( CONV xstring( `00` ) ).
       CATCH cx_root.
         RETURN.
     ENDTRY.
     cl_abap_unit_assert=>assert_true( has( file = lv_file
                                            text = `/Filter /FlateDecode` ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( xstrlen( lv_file ) < xstrlen(
-        zabaputil_cl_util_context=>conv_get_xstring_by_string( lo_page->content( ) ) ) ) ).
+        zabaputil_cl_util_util_context=>conv_get_xstring_by_string( lo_page->content( ) ) ) ) ).
   ENDMETHOD.
 
   METHOD bookmarks_outline.
@@ -492,11 +492,11 @@ CLASS ltcl_pdf IMPLEMENTATION.
     DATA(lo_pdf) = zabaputil_cl_util_pdf=>create( compress = abap_false ).
     lo_pdf->add_page( ).
     lo_pdf->attach( name         = `b.xml`
-                    content      = zabaputil_cl_util_context=>conv_get_xstring_by_string( `<x/>` )
+                    content      = zabaputil_cl_util_util_context=>conv_get_xstring_by_string( `<x/>` )
                     mime         = `text/xml`
                     relationship = `Alternative` ).
     lo_pdf->attach( name    = `a.txt`
-                    content = zabaputil_cl_util_context=>conv_get_xstring_by_string( `hello` ) ).
+                    content = zabaputil_cl_util_util_context=>conv_get_xstring_by_string( `hello` ) ).
     lv_hex = lo_pdf->render( ).
     " the file as it is, its media type a PDF name
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_util_pdf_writer=>hex(
@@ -512,7 +512,7 @@ CLASS ltcl_pdf IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS lv_names ) ).
     " one name once: attached again, it is replaced
     lo_pdf->attach( name    = `a.txt`
-                    content = zabaputil_cl_util_context=>conv_get_xstring_by_string( `again` ) ).
+                    content = zabaputil_cl_util_util_context=>conv_get_xstring_by_string( `again` ) ).
     lv_hex = lo_pdf->render( ).
     DATA(lv_octets) = zabaputil_cl_util_pdf_writer=>hex( `/Type /EmbeddedFile /Subtype /application#2Foctet-stream` ).
     cl_abap_unit_assert=>assert_equals( exp = 1
@@ -526,7 +526,7 @@ CLASS ltcl_pdf IMPLEMENTATION.
     DATA lv_hex TYPE string.
     DATA(lo_pdf) = zabaputil_cl_util_pdf=>create( compress = abap_false ).
     lo_pdf->add_page( ).
-    lo_pdf->attach_invoice( zabaputil_cl_util_context=>conv_get_xstring_by_string( `<rsm:CrossIndustryInvoice/>` ) ).
+    lo_pdf->attach_invoice( zabaputil_cl_util_util_context=>conv_get_xstring_by_string( `<rsm:CrossIndustryInvoice/>` ) ).
     lv_hex = lo_pdf->render( ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_util_pdf_writer=>hex( `<pdfaid:part>3</pdfaid:part>` ) ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_util_pdf_writer=>hex(
@@ -539,23 +539,23 @@ CLASS ltcl_pdf IMPLEMENTATION.
     " XRechnung: its own file name; MINIMUM: data beside the document
     lo_pdf = zabaputil_cl_util_pdf=>create( compress = abap_false ).
     lo_pdf->add_page( ).
-    lo_pdf->attach_invoice( xml   = zabaputil_cl_util_context=>conv_get_xstring_by_string( `<x/>` )
+    lo_pdf->attach_invoice( xml   = zabaputil_cl_util_util_context=>conv_get_xstring_by_string( `<x/>` )
                             level = `xrechnung` ).
     lv_hex = lo_pdf->render( ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_util_pdf_writer=>hex(
         `<fx:DocumentFileName>xrechnung.xml</fx:DocumentFileName>` ) ) ).
     lo_pdf = zabaputil_cl_util_pdf=>create( compress = abap_false ).
     lo_pdf->add_page( ).
-    lo_pdf->attach_invoice( xml   = zabaputil_cl_util_context=>conv_get_xstring_by_string( `<x/>` )
+    lo_pdf->attach_invoice( xml   = zabaputil_cl_util_util_context=>conv_get_xstring_by_string( `<x/>` )
                             level = `MINIMUM` ).
     lv_hex = lo_pdf->render( ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabaputil_cl_util_pdf_writer=>hex( `/AFRelationship /Data` ) ) ).
 
     TRY.
-        lo_pdf->attach_invoice( xml   = zabaputil_cl_util_context=>conv_get_xstring_by_string( `<x/>` )
+        lo_pdf->attach_invoice( xml   = zabaputil_cl_util_util_context=>conv_get_xstring_by_string( `<x/>` )
                                 level = `COMFORT` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 

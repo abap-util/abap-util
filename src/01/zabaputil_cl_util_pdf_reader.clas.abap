@@ -241,7 +241,7 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
     mv_page = page.
 
     IF xstrlen( mv_content ) < 16 OR text( off = 0 len = 5 ) <> `%PDF-`.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: not a PDF file`.
     ENDIF.
@@ -255,14 +255,14 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
                          sub = `startxref`
                          occ = -1 ).
     IF lv_pos < 0.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: the file has no startxref`.
     ENDIF.
     DATA(lt_token) = tokens( substring( val = lv_end
                                         off = lv_pos + 9 ) ).
     IF lt_token IS INITIAL OR lt_token[ 1 ]-kind <> `N`.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: the file has no startxref`.
     ENDIF.
@@ -270,7 +270,7 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
     read_xref( lv_start ).
 
     IF mv_root = 0.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: the file has no catalog`.
     ENDIF.
@@ -281,7 +281,7 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
     collect_pages( num   = lv_pages
                    depth = 0 ).
     IF mv_page < 1 OR mv_page > lines( mt_page ).
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = |PDF: the file has no page { mv_page } - it has { lines( mt_page ) }|.
     ENDIF.
@@ -572,7 +572,7 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
     DATA lv_count TYPE i.
 
     IF offset <= 0 OR offset >= xstrlen( mv_content ).
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: the cross-reference of the file is damaged`.
     ENDIF.
@@ -582,7 +582,7 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
       DATA(lv_end) = find_bytes( val = `trailer`
                                  off = offset ).
       IF lv_end < 0.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = `PDF: the cross-reference table has no trailer`.
       ENDIF.
@@ -628,7 +628,7 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
       lv_trailer = ls_object-text.
       IF dict_value( dict = lv_trailer
                      key  = `Type` ) <> `/XRef`.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = `PDF: the cross-reference of the file is damaged`.
       ENDIF.
@@ -648,7 +648,7 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
         INSERT CONV i( ls_i-text ) INTO TABLE lt_section.
       ENDLOOP.
       IF lines( lt_width ) <> 3.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = `PDF: the cross-reference stream is damaged`.
       ENDIF.
@@ -699,7 +699,7 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
 
     IF dict_value( dict = lv_trailer
                    key  = `Encrypt` ) IS NOT INITIAL.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: an encrypted file cannot be imported`.
     ENDIF.
@@ -734,7 +734,7 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
     DATA(lv_obj) = find( val = lv_head
                          sub = `obj` ).
     IF lv_obj < 0.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = |PDF: there is no object at { offset }|.
     ENDIF.
@@ -838,11 +838,11 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
                                    sub  = `]`
                                    with = `` ) ).
     IF lv_filter <> `/FlateDecode`.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = |PDF: a stream with the filter { lv_filter } cannot be read|.
     ENDIF.
-    result = zabaputil_cl_util_context=>zlib_decompress( result ).
+    result = zabaputil_cl_util_util_context=>zlib_decompress( result ).
 
     " a PNG predictor: every row starts with its filter byte
     DATA(lv_parms) = dict_value( dict = object-text
@@ -1086,7 +1086,7 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
     ENDWHILE.
 
     " the form, in the size of the page; its resources as copied
-    DATA(lv_resources_text) = zabaputil_cl_util_context=>conv_get_string_by_xstring( CONV xstring( lv_resources_hex ) ).
+    DATA(lv_resources_text) = zabaputil_cl_util_util_context=>conv_get_string_by_xstring( CONV xstring( lv_resources_hex ) ).
     result = writer->add_stream( dict    = |/Type /XObject /Subtype /Form /BBox { mv_box } /Resources { lv_resources_text }|
                                  content = lv_content ).
 

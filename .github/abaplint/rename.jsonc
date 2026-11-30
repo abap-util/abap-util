@@ -1,12 +1,13 @@
 {
-    // Namespace rename. Renames every object from zabaputil_ to the placeholder
-    // prefix "znamespace_"; the build_rename workflow replaces the placeholder
-    // with the chosen prefix - "<name>_" for a customer name (max. 10
-    // characters) or a registered namespace (max. 10 characters with both
-    // slashes). `npm run rename` (test_rename) runs it against the placeholder,
-    // the longest prefix allowed: every object name stays at 29 characters or
-    // less, so the 11-character placeholder (zabaputil_ has 10) reaches the
-    // 30-character limit at most.
+    // Namespace rename - the same prefix swap every consumer makes when it
+    // vendors a class: zabaputil_<type>_util_ becomes <prefix>_<type>_
+    // (zabaputil_cl_util_util_context -> znamespace_cl_util_context; a
+    // consumer puts its own segment behind the type, z2ui5_cl_ui5_util_context).
+    // The placeholder "znamespace_" is the longest prefix allowed (a customer
+    // name of 10 characters, or a registered namespace of 10 with both
+    // slashes); the build_rename workflow replaces it with the chosen one.
+    // Every catalog name has at most 30 characters, so a renamed one has at
+    // most 30 - 18 + 14 = 26. The table keeps its whole name behind the prefix.
     "global": {
       "files": "/../../src/**/*.*"
     },
@@ -20,7 +21,12 @@
       "output": "output",
       "patterns": [
         {
-          "type": "CLAS|INTF|TABL",
+          "type": "CLAS|INTF",
+          "oldName": "^zabaputil_(cl|if|cx)_util_(.*)$",
+          "newName": "znamespace_$1_$2"
+        },
+        {
+          "type": "TABL",
           "oldName": "^zabaputil_(.*)$",
           "newName": "znamespace_$1"
         }

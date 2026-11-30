@@ -255,7 +255,7 @@ CLASS zabaputil_cl_util_pdf_source DEFINITION
         parent   TYPE i
         name     TYPE string
       CHANGING
-        nodes    TYPE zabaputil_cl_util_context=>ty_t_type_node.
+        nodes    TYPE zabaputil_cl_util_util_context=>ty_t_type_node.
 
     "! The statements that give a declared type a value, for call_example( )
     "! @parameter target  | what is assigned to: lo_form->address-city
@@ -278,13 +278,13 @@ CLASS zabaputil_cl_util_pdf_source DEFINITION
       IMPORTING
         name          TYPE string
       RETURNING
-        VALUE(result) TYPE zabaputil_cl_util_context=>ty_t_type_node.
+        VALUE(result) TYPE zabaputil_cl_util_util_context=>ty_t_type_node.
 
     "! The fields of a node of a type of the dictionary, as fields_of( )
     "! lists the declared ones
     CLASS-METHODS fields_of_ddic
       IMPORTING
-        nodes  TYPE zabaputil_cl_util_context=>ty_t_type_node
+        nodes  TYPE zabaputil_cl_util_util_context=>ty_t_type_node
         id     TYPE i
         path   TYPE string
         depth  TYPE i
@@ -749,9 +749,9 @@ CLASS zabaputil_cl_util_pdf_source IMPLEMENTATION.
 
   METHOD fields_of_ddic.
 
-    DATA ls_node  TYPE zabaputil_cl_util_context=>ty_s_type_node.
-    DATA ls_child TYPE zabaputil_cl_util_context=>ty_s_type_node.
-    DATA ls_field TYPE zabaputil_cl_util_context=>ty_s_type_node.
+    DATA ls_node  TYPE zabaputil_cl_util_util_context=>ty_s_type_node.
+    DATA ls_child TYPE zabaputil_cl_util_util_context=>ty_s_type_node.
+    DATA ls_field TYPE zabaputil_cl_util_util_context=>ty_s_type_node.
 
     IF NOT line_exists( nodes[ id = id ] ).
       RETURN.
@@ -797,7 +797,7 @@ CLASS zabaputil_cl_util_pdf_source IMPLEMENTATION.
     IF is_name( name ) = abap_false OR c_builtin CS | { name } | OR numeric_length( name ) > 0.
       RETURN.
     ENDIF.
-    result = zabaputil_cl_util_context=>rtti_get_t_type_node_by_name( name ).
+    result = zabaputil_cl_util_util_context=>rtti_get_t_type_node_by_name( name ).
 
   ENDMETHOD.
   METHOD numeric_length.
@@ -1409,7 +1409,7 @@ CLASS zabaputil_cl_util_pdf_source IMPLEMENTATION.
 
   METHOD nodes_of.
 
-    DATA ls_node TYPE zabaputil_cl_util_context=>ty_s_type_node.
+    DATA ls_node TYPE zabaputil_cl_util_util_context=>ty_s_type_node.
 
     ls_node-id     = lines( nodes ) + 1.
     ls_node-parent = parent.
@@ -1488,7 +1488,7 @@ CLASS zabaputil_cl_util_pdf_source IMPLEMENTATION.
   ENDMETHOD.
   METHOD sample_data.
 
-    DATA lt_node TYPE zabaputil_cl_util_context=>ty_t_type_node.
+    DATA lt_node TYPE zabaputil_cl_util_util_context=>ty_t_type_node.
 
     FIELD-SYMBOLS <data> TYPE any.
 
@@ -1514,7 +1514,7 @@ CLASS zabaputil_cl_util_pdf_source IMPLEMENTATION.
         IF NOT line_exists( lt_node[ parent = 1 ] ).
           RETURN.
         ENDIF.
-        result = zabaputil_cl_util_context=>rtti_create_data_by_nodes( lt_node ).
+        result = zabaputil_cl_util_util_context=>rtti_create_data_by_nodes( lt_node ).
         ASSIGN result->* TO <data>.
         zabaputil_cl_util_pdf_form=>sample( CHANGING data = <data> ).
       CATCH cx_root.

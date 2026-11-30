@@ -15,7 +15,7 @@ CLASS zabaputil_cl_util_pdf_barcode DEFINITION
     " left out, and FNC1 behind every value of a variable length that is not
     " the last. The scanner hands over ]C1 0204012345000009 3724 <GS> 10LOT42.
     " Which identifiers there are and which have a fixed length is what
-    " zabaputil_cl_util_context=>barcode_gs1_build( ) knows - the same that
+    " zabaputil_cl_util_util_context=>barcode_gs1_build( ) knows - the same that
     " barcode_gs1_parse( ) reads a scan with.
     "
     " The modules are drawn as bars, nothing else: the quiet zone of ten
@@ -286,7 +286,7 @@ CLASS zabaputil_cl_util_pdf_barcode IMPLEMENTATION.
     DATA(lt_symbol) = symbols( val ).
     DATA(lv_count) = lines( lt_symbol ).
     IF lv_count = 0.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `Barcode: there is no text to encode`.
     ENDIF.
@@ -434,7 +434,7 @@ CLASS zabaputil_cl_util_pdf_barcode IMPLEMENTATION.
                                  len = 1 ).
       IF find( val = c_ascii
                sub = lv_char ) < 0.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = |Barcode: Code 128 has no character "{ lv_char }" (position { sy-index })|.
       ENDIF.
@@ -445,8 +445,8 @@ CLASS zabaputil_cl_util_pdf_barcode IMPLEMENTATION.
 
   METHOD gs1_symbols.
 
-    DATA lt_gs1   TYPE zabaputil_cl_util_context=>ty_t_gs1.
-    DATA ls_gs1   TYPE zabaputil_cl_util_context=>ty_s_gs1.
+    DATA lt_gs1   TYPE zabaputil_cl_util_util_context=>ty_t_gs1.
+    DATA ls_gs1   TYPE zabaputil_cl_util_util_context=>ty_s_gs1.
     DATA lv_rest  TYPE string.
     DATA lv_close TYPE i.
     DATA lv_next  TYPE i.
@@ -457,7 +457,7 @@ CLASS zabaputil_cl_util_pdf_barcode IMPLEMENTATION.
       lv_close = find( val = lv_rest
                        sub = `)` ).
       IF lv_rest(1) <> `(` OR lv_close < 2.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = |Barcode: { val } is no GS1 data - (AI)value(AI)value|.
       ENDIF.
@@ -484,8 +484,8 @@ CLASS zabaputil_cl_util_pdf_barcode IMPLEMENTATION.
     " the element string as the utilities of GS1 write it: a group separator
     " behind every value of a variable length that is followed by another -
     " where GS1-128 has FNC1. An identifier GS1 does not know raises there
-    DATA(lv_separator) = zabaputil_cl_util_context=>conv_get_string_by_xstring( CONV xstring( `1D` ) ).
-    DATA(lv_data) = zabaputil_cl_util_context=>barcode_gs1_build( lt_gs1 ).
+    DATA(lv_separator) = zabaputil_cl_util_util_context=>conv_get_string_by_xstring( CONV xstring( `1D` ) ).
+    DATA(lv_data) = zabaputil_cl_util_util_context=>barcode_gs1_build( lt_gs1 ).
 
     INSERT c_fnc1 INTO TABLE result.
     SPLIT lv_data AT lv_separator INTO TABLE DATA(lt_field).
@@ -557,7 +557,7 @@ CLASS zabaputil_cl_util_pdf_barcode IMPLEMENTATION.
 
     DATA(lv_text) = condense( val ).
     IF lv_text CN `0123456789` OR ( strlen( lv_text ) <> 12 AND strlen( lv_text ) <> 13 ).
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = |PDF: { lv_text } is no EAN-13 - 12 or 13 digits|.
     ENDIF.
@@ -578,7 +578,7 @@ CLASS zabaputil_cl_util_pdf_barcode IMPLEMENTATION.
       IF substring( val = lv_text
                     off = 12
                     len = 1 ) <> |{ lv_check }|.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = |PDF: the check digit of the EAN-13 { lv_text } is { lv_check }|.
       ENDIF.
@@ -633,20 +633,20 @@ CLASS zabaputil_cl_util_pdf_barcode IMPLEMENTATION.
 
     DATA(lv_ecc) = to_upper( condense( ecc ) ).
     IF lv_ecc <> `L` AND lv_ecc <> `M` AND lv_ecc <> `Q` AND lv_ecc <> `H`.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = |PDF: { ecc } is no error correction of a QR code (L, M, Q, H)|.
     ENDIF.
 
     " the text as bytes of UTF-8
-    DATA(lv_bytes) = zabaputil_cl_util_context=>conv_get_xstring_by_string( CONV string( val ) ).
+    DATA(lv_bytes) = zabaputil_cl_util_util_context=>conv_get_xstring_by_string( CONV string( val ) ).
     DATA(lv_length) = xstrlen( lv_bytes ).
 
     " the smallest version the byte mode fits into
     lv_version = 1.
     DO.
       IF lv_version > 40.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = |PDF: the text is too long for a QR code ({ lv_length } bytes)|.
       ENDIF.
@@ -879,7 +879,7 @@ CLASS zabaputil_cl_util_pdf_barcode IMPLEMENTATION.
 
     " ASCII encodation: two digits in one codeword, a character above 127
     " after an upper shift
-    DATA(lt_cp) = zabaputil_cl_util_context=>c_get_codepoints( CONV string( val ) ).
+    DATA(lt_cp) = zabaputil_cl_util_util_context=>c_get_codepoints( CONV string( val ) ).
     WHILE lv_pos < lines( lt_cp ).
       DATA(lv_cp) = lt_cp[ lv_pos + 1 ].
       IF lv_cp >= 48 AND lv_cp <= 57 AND lv_pos + 1 < lines( lt_cp ).
@@ -891,7 +891,7 @@ CLASS zabaputil_cl_util_pdf_barcode IMPLEMENTATION.
         ENDIF.
       ENDIF.
       IF lv_cp > 255.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = `PDF: a Data Matrix takes characters up to U+00FF`.
       ELSEIF lv_cp > 127.
@@ -910,7 +910,7 @@ CLASS zabaputil_cl_util_pdf_barcode IMPLEMENTATION.
       ENDIF.
     ENDLOOP.
     IF ls_size-data < lines( lt_word ).
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: the text is too long for a Data Matrix`.
     ENDIF.
@@ -1005,7 +1005,7 @@ CLASS zabaputil_cl_util_pdf_barcode IMPLEMENTATION.
     ELSEIF lv_type = cs_type-datamatrix.
       result = datamatrix( val ).
     ELSE.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = |PDF: { type } is no barcode type (CODE128, EAN13, QR, DATAMATRIX)|.
     ENDIF.

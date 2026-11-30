@@ -2,8 +2,8 @@ INTERFACE zabaputil_if_util_pdf_font
   PUBLIC.
 
   " What a page and the layout need from a font: how a text is written
-  " into a content stream, and how wide it is. zabaputil_cl_util_pdf_fnt_std
-  " (the standard fonts every viewer has) and zabaputil_cl_util_pdf_fnt_ttf
+  " into a content stream, and how wide it is. zabaputil_cl_util_pdf_font_std
+  " (the standard fonts every viewer has) and zabaputil_cl_util_pdf_font_ttf
   " (an embedded TrueType file) implement it.
 
   "! The name of the font in the resource dictionary of the pages, `F1`

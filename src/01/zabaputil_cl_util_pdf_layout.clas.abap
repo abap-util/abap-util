@@ -667,7 +667,7 @@ CLASS zabaputil_cl_util_pdf_layout IMPLEMENTATION.
   METHOD font_check.
 
     IF mo_font IS NOT BOUND.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: set a font before content is added to the layout (set_font)`.
     ENDIF.
@@ -1221,7 +1221,7 @@ CLASS zabaputil_cl_util_pdf_layout IMPLEMENTATION.
         " added up in a field of the type of the value: the sum is written
         " as the values are
         IF <value> IS ASSIGNED AND lt_is_sum[ lv_index ] = abap_true.
-          DATA(lv_kind) = zabaputil_cl_util_context=>rtti_get_type_kind( <value> ).
+          DATA(lv_kind) = zabaputil_cl_util_util_context=>rtti_get_type_kind( <value> ).
           IF lv_kind CA `bsI8PFae`.
             IF lt_sum[ lv_index ] IS NOT BOUND.
               CREATE DATA lr_sum LIKE <value>.
@@ -1294,7 +1294,7 @@ CLASS zabaputil_cl_util_pdf_layout IMPLEMENTATION.
 
     " a component that is a structure, a table or a reference is no
     " text - and a string template of one is a runtime error
-    DATA(lv_kind) = zabaputil_cl_util_context=>rtti_get_type_kind( val ).
+    DATA(lv_kind) = zabaputil_cl_util_util_context=>rtti_get_type_kind( val ).
     IF lv_kind = `u` OR lv_kind = `v` OR lv_kind = `h` OR lv_kind = `l` OR lv_kind = `r`.
       RETURN.
     ENDIF.
@@ -1733,7 +1733,7 @@ CLASS zabaputil_cl_util_pdf_layout IMPLEMENTATION.
 
   METHOD style_font.
 
-    DATA lo_std TYPE REF TO zabaputil_cl_util_pdf_fnt_std.
+    DATA lo_std TYPE REF TO zabaputil_cl_util_pdf_font_std.
 
     IF bold = abap_true AND italic = abap_true.
       result = mo_bold_italic.
@@ -1753,7 +1753,7 @@ CLASS zabaputil_cl_util_pdf_layout IMPLEMENTATION.
     result = mo_font.
     TRY.
         lo_std ?= mo_font.
-        result = mo_pdf->font( zabaputil_cl_util_pdf_fnt_std=>styled( name   = lo_std->name( )
+        result = mo_pdf->font( zabaputil_cl_util_pdf_font_std=>styled( name   = lo_std->name( )
                                                                 bold   = bold
                                                                 italic = italic ) ).
       CATCH cx_sy_move_cast_error ##NO_HANDLER.
