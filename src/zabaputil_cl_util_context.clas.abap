@@ -1617,6 +1617,47 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    " ========== qRFC inbound queues ==========
+
+    TYPES:
+      BEGIN OF ty_s_qrfc_queue,
+        client  TYPE string,
+        qname   TYPE string,
+        dest    TYPE string,
+        "! READY, RUNNING, STOP, SYSFAIL, CPICERR, RETRY, WAITING, ...
+        qstate  TYPE string,
+        "! number of entries in the queue
+        qdeep   TYPE i,
+        errmess TYPE string,
+      END OF ty_s_qrfc_queue.
+    TYPES ty_t_qrfc_queue TYPE STANDARD TABLE OF ty_s_qrfc_queue WITH EMPTY KEY.
+
+    "! The qRFC inbound queues with their status and number of entries
+    "! (TRFC_QIN_OVERVIEW, the list of SMQ2). Standard ABAP only.
+    "! @parameter qname  | queue name, generic with `*`
+    "! @parameter client | initial: the current client
+    CLASS-METHODS qrfc_in_get_overview
+      IMPORTING
+        qname         TYPE clike DEFAULT `*`
+        client        TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE ty_t_qrfc_queue.
+
+    "! Restarts a qRFC inbound queue (TRFC_QIN_RESTART) - e.g. one that
+    "! stands in SYSFAIL, CPICERR or RETRY. Raises zabaputil_cx_util_error
+    "! with the name of the classic exception if the module refuses.
+    "! Standard ABAP only.
+    CLASS-METHODS qrfc_in_restart
+      IMPORTING
+        qname TYPE clike.
+
+    "! Sets the name of the inbound queue for the next qRFC call of this
+    "! LUW (TRFC_SET_QIN_PROPERTIES) - call it in front of
+    "! CALL FUNCTION ... IN BACKGROUND TASK. Standard ABAP only.
+    CLASS-METHODS qrfc_in_set_name
+      IMPORTING
+        qname TYPE clike.
+
     " ========== BAPI ==========
     " Calling BAPIs and function modules: one message table, one LUW
     " contract. The message table (ct_bapiret / it_bapiret) is ANY table
@@ -3908,6 +3949,20 @@ CLASS zabaputil_cl_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_s_user_info.
 
+    TYPES:
+      BEGIN OF ty_s_terminal_info,
+        "! network address of the front end, as text
+        address  TYPE string,
+        "! terminal name of the front end
+        terminal TYPE string,
+      END OF ty_s_terminal_info.
+
+    "! Network address and terminal name of the current user session
+    "! (TH_USER_INFO). Standard ABAP only.
+    CLASS-METHODS context_get_terminal_info
+      RETURNING
+        VALUE(result) TYPE ty_s_terminal_info.
+
     CLASS-METHODS cur_get_decimals
       IMPORTING
         val           TYPE clike
@@ -4069,6 +4124,23 @@ CLASS zabaputil_cl_util_context DEFINITION
         uname         TYPE clike OPTIONAL
       RETURNING
         VALUE(result) TYPE string.
+
+    "! Sets a user parameter (SPA/GPA, as in SU3) persistently - the
+    "! counterpart of param_get_user_default. Reads the user's parameters
+    "! (BAPI_USER_GET_DETAIL) and writes them back with the one changed
+    "! (BAPI_USER_CHANGE); a message of type E, A or X raises
+    "! zabaputil_cx_util_error. An initial value removes the parameter.
+    "! Standard ABAP only.
+    "! @parameter val         | parameter id
+    "! @parameter uname       | initial: the current user
+    "! @parameter with_commit | COMMIT WORK after the change (the default);
+    "! abap_false for callers that must not commit
+    CLASS-METHODS param_set_user_default
+      IMPORTING
+        val         TYPE clike
+        value       TYPE clike
+        uname       TYPE clike OPTIONAL
+        with_commit TYPE abap_bool DEFAULT abap_true.
 
     CLASS-METHODS job_get_status
       IMPORTING
@@ -4745,6 +4817,49 @@ CLASS zabaputil_cl_util_context DEFINITION
         t_exception   TYPE abap_func_excpbind_tab
       RETURNING
         VALUE(result) TYPE i.
+
+    " a data object of the type of the parameter `name` of an interface -
+    " not bound if the module has no such parameter
+    CLASS-METHODS sys_fm_param_ref
+      IMPORTING
+        t_interface   TYPE ty_t_fm_param
+        name          TYPE clike
+      RETURNING
+        VALUE(result) TYPE REF TO data.
+
+    " binds a text to the importing parameter `name`, typed as the module
+    " declares it - raises if the module has no such parameter or the
+    " text is longer than the parameter
+    CLASS-METHODS sys_fm_param_set
+      IMPORTING
+        function    TYPE clike
+        t_interface TYPE ty_t_fm_param
+        name        TYPE clike
+        value       TYPE clike
+      CHANGING
+        t_param     TYPE abap_func_parmbind_tab.
+
+    " four bytes as dotted IPv4 address - initial for anything else and
+    " for 0.0.0.0
+    CLASS-METHODS context_format_ipv4
+      IMPORTING
+        val           TYPE xstring
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " raises "<function> raised <exception>: <message>" for a sy-subrc
+    " of sys_fm_call that is not 0
+    CLASS-METHODS sys_fm_raise_subrc
+      IMPORTING
+        function    TYPE clike
+        subrc       TYPE i
+        t_exception TYPE abap_func_excpbind_tab.
+
+    " raises with the first message of type E, A or X of a BAPI's RETURN
+    CLASS-METHODS sys_fm_raise_return
+      IMPORTING
+        function TYPE clike
+        t_return TYPE ANY TABLE.
 
     CLASS-METHODS sys_langu
       IMPORTING
@@ -24482,4 +24597,496 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD sys_fm_param_ref.
+
+    DATA(lv_name) = c_trim_upper( name ).
+    LOOP AT t_interface INTO DATA(ls_interface) WHERE parameter = lv_name AND paramclass <> `X`.
+      result = sys_fm_create_param( ls_interface ).
+      RETURN.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD sys_fm_param_set.
+
+    DATA lv_length TYPE i.
+    FIELD-SYMBOLS <value> TYPE any.
+
+    DATA(lv_name) = c_trim_upper( name ).
+    DATA(lr_value) = sys_fm_param_ref( t_interface = t_interface
+                                       name        = lv_name ).
+    IF lr_value IS NOT BOUND.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |{ function }: no parameter { lv_name }|.
+    ENDIF.
+    ASSIGN lr_value->* TO <value>.
+
+    DATA(lv_value) = CONV string( value ).
+    IF rtti_get_type_kind( <value> ) = cl_abap_datadescr=>typekind_char.
+      lv_length = cl_abap_typedescr=>describe_by_data( <value> )->length / cv_char_util_charsize.
+      IF strlen( lv_value ) > lv_length.
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = |{ function }: { lv_value } is longer than { lv_name } ({ lv_length })|.
+      ENDIF.
+    ENDIF.
+    <value> = lv_value.
+
+    INSERT VALUE #( name  = lv_name
+                    kind  = abap_func_exporting
+                    value = lr_value ) INTO TABLE t_param.
+
+  ENDMETHOD.
+
+  METHOD sys_fm_raise_subrc.
+
+    IF subrc = 0.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_exception) = `OTHERS`.
+    LOOP AT t_exception INTO DATA(ls_exception) WHERE value = subrc.
+      lv_exception = ls_exception-name.
+    ENDLOOP.
+    DATA(lv_msg) = ``.
+    IF sy-msgid IS NOT INITIAL.
+      lv_msg = |: { text_get( msgid = sy-msgid
+                              msgno = sy-msgno
+                              v1    = sy-msgv1
+                              v2    = sy-msgv2
+                              v3    = sy-msgv3
+                              v4    = sy-msgv4 ) }|.
+    ENDIF.
+    RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      EXPORTING
+        val = |{ function } raised { lv_exception }{ lv_msg }|.
+
+  ENDMETHOD.
+
+  METHOD sys_fm_raise_return.
+
+    LOOP AT msg_get_t( t_return ) INTO DATA(ls_msg) WHERE type = `E` OR type = `A` OR type = `X`.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |{ function }: { ls_msg-text }|.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD context_get_terminal_info.
+
+    DATA lv_hex TYPE xstring.
+    FIELD-SYMBOLS <value> TYPE any.
+
+    x_raise_on_cloud( `context_get_terminal_info` ).
+
+    TRY.
+        DATA(lv_function) = `TH_USER_INFO`.
+        DATA(lt_interface) = sys_fm_get_interface( lv_function ).
+        DATA(lt_param) = VALUE abap_func_parmbind_tab( ).
+
+        DATA(lr_terminal) = sys_fm_param_ref( t_interface = lt_interface
+                                              name        = `TERMINAL` ).
+        IF lr_terminal IS BOUND.
+          INSERT VALUE #( name  = `TERMINAL`
+                          kind  = abap_func_importing
+                          value = lr_terminal ) INTO TABLE lt_param.
+        ENDIF.
+        " the address as text - not in every release
+        DATA(lr_addrstr) = sys_fm_param_ref( t_interface = lt_interface
+                                             name        = `ADDRSTR` ).
+        IF lr_addrstr IS BOUND.
+          INSERT VALUE #( name  = `ADDRSTR`
+                          kind  = abap_func_importing
+                          value = lr_addrstr ) INTO TABLE lt_param.
+        ENDIF.
+        " the IPv4 address as four bytes
+        DATA(lr_hostaddr) = sys_fm_param_ref( t_interface = lt_interface
+                                              name        = `HOSTADDR` ).
+        IF lr_hostaddr IS BOUND.
+          INSERT VALUE #( name  = `HOSTADDR`
+                          kind  = abap_func_importing
+                          value = lr_hostaddr ) INTO TABLE lt_param.
+        ENDIF.
+
+        DATA(lt_exception) = VALUE abap_func_excpbind_tab( ( name = `ERROR_MESSAGE` value = 1 )
+                                                            ( name = `OTHERS`        value = 2 ) ).
+        sys_fm_raise_subrc( function    = lv_function
+                            subrc       = sys_fm_call( function    = lv_function
+                                                       t_param     = lt_param
+                                                       t_exception = lt_exception )
+                            t_exception = lt_exception ).
+
+        IF lr_terminal IS BOUND.
+          ASSIGN lr_terminal->* TO <value>.
+          result-terminal = c_trim( CONV string( <value> ) ).
+        ENDIF.
+        IF lr_addrstr IS BOUND.
+          ASSIGN lr_addrstr->* TO <value>.
+          result-address = c_trim( CONV string( <value> ) ).
+        ENDIF.
+        IF result-address IS INITIAL AND lr_hostaddr IS BOUND.
+          ASSIGN lr_hostaddr->* TO <value>.
+          IF rtti_get_type_kind( <value> ) = cl_abap_datadescr=>typekind_hex.
+            lv_hex = <value>.
+            result-address = context_format_ipv4( lv_hex ).
+          ENDIF.
+        ENDIF.
+
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD context_format_ipv4.
+
+    DATA lv_byte TYPE x LENGTH 1.
+    DATA lv_zero TYPE x LENGTH 4.
+
+    " four bytes, and not all of them zero - anything else is no address
+    IF xstrlen( val ) <> 4 OR val = lv_zero.
+      RETURN.
+    ENDIF.
+    DATA(lv_offset) = 0.
+    DO 4 TIMES.
+      lv_byte = val+lv_offset(1).
+      DATA(lv_number) = CONV i( lv_byte ).
+      IF result IS NOT INITIAL.
+        result = result && `.`.
+      ENDIF.
+      result = |{ result }{ lv_number }|.
+      lv_offset = lv_offset + 1.
+    ENDDO.
+
+  ENDMETHOD.
+
+  METHOD qrfc_in_get_overview.
+
+    FIELD-SYMBOLS <qview> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>   TYPE any.
+    FIELD-SYMBOLS <field> TYPE any.
+
+    x_raise_on_cloud( `qrfc_in_get_overview` ).
+
+    DATA(lv_qname) = c_trim( CONV string( qname ) ).
+    IF lv_qname IS INITIAL.
+      lv_qname = `*`.
+    ENDIF.
+    DATA(lv_client) = c_trim( CONV string( client ) ).
+
+    TRY.
+        DATA(lv_function) = `TRFC_QIN_OVERVIEW`.
+        DATA(lt_interface) = sys_fm_get_interface( lv_function ).
+        DATA(lt_param) = VALUE abap_func_parmbind_tab( ).
+
+        sys_fm_param_set( EXPORTING function    = lv_function
+                                    t_interface = lt_interface
+                                    name        = `QNAME`
+                                    value       = lv_qname
+                          CHANGING  t_param     = lt_param ).
+        IF lv_client IS NOT INITIAL.
+          sys_fm_param_set( EXPORTING function    = lv_function
+                                      t_interface = lt_interface
+                                      name        = `CLIENT`
+                                      value       = lv_client
+                            CHANGING  t_param     = lt_param ).
+        ENDIF.
+
+        DATA(lr_qview) = sys_fm_param_ref( t_interface = lt_interface
+                                           name        = `QVIEW` ).
+        IF lr_qview IS NOT BOUND.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |{ lv_function }: no parameter QVIEW|.
+        ENDIF.
+        INSERT VALUE #( name  = `QVIEW`
+                        kind  = abap_func_tables
+                        value = lr_qview ) INTO TABLE lt_param.
+
+        DATA(lt_exception) = VALUE abap_func_excpbind_tab( ( name = `ERROR_MESSAGE` value = 1 )
+                                                            ( name = `OTHERS`        value = 2 ) ).
+        sys_fm_raise_subrc( function    = lv_function
+                            subrc       = sys_fm_call( function    = lv_function
+                                                       t_param     = lt_param
+                                                       t_exception = lt_exception )
+                            t_exception = lt_exception ).
+
+        " the row is read by name - a field a release does not have stays initial
+        ASSIGN lr_qview->* TO <qview>.
+        LOOP AT <qview> ASSIGNING <row>.
+          DATA(ls_queue) = VALUE ty_s_qrfc_queue( ).
+          ASSIGN COMPONENT `MANDT` OF STRUCTURE <row> TO <field>.
+          IF sy-subrc = 0.
+            ls_queue-client = <field>.
+          ENDIF.
+          ASSIGN COMPONENT `QNAME` OF STRUCTURE <row> TO <field>.
+          IF sy-subrc = 0.
+            ls_queue-qname = c_trim( CONV string( <field> ) ).
+          ENDIF.
+          ASSIGN COMPONENT `DEST` OF STRUCTURE <row> TO <field>.
+          IF sy-subrc = 0.
+            ls_queue-dest = c_trim( CONV string( <field> ) ).
+          ENDIF.
+          ASSIGN COMPONENT `QSTATE` OF STRUCTURE <row> TO <field>.
+          IF sy-subrc = 0.
+            ls_queue-qstate = c_trim( CONV string( <field> ) ).
+          ENDIF.
+          ASSIGN COMPONENT `QDEEP` OF STRUCTURE <row> TO <field>.
+          IF sy-subrc = 0.
+            ls_queue-qdeep = <field>.
+          ENDIF.
+          ASSIGN COMPONENT `ERRMESS` OF STRUCTURE <row> TO <field>.
+          IF sy-subrc = 0.
+            ls_queue-errmess = c_trim( CONV string( <field> ) ).
+          ENDIF.
+          INSERT ls_queue INTO TABLE result.
+        ENDLOOP.
+
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD qrfc_in_restart.
+
+    x_raise_on_cloud( `qrfc_in_restart` ).
+
+    DATA(lv_qname) = c_trim( CONV string( qname ) ).
+    IF lv_qname IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = `qrfc_in_restart: no queue`.
+    ENDIF.
+
+    TRY.
+        DATA(lv_function) = `TRFC_QIN_RESTART`.
+        DATA(lt_param) = VALUE abap_func_parmbind_tab( ).
+        sys_fm_param_set( EXPORTING function    = lv_function
+                                    t_interface = sys_fm_get_interface( lv_function )
+                                    name        = `QNAME`
+                                    value       = lv_qname
+                          CHANGING  t_param     = lt_param ).
+
+        DATA(lt_exception) = VALUE abap_func_excpbind_tab( ( name = `INVALID_PARAMETER`    value = 1 )
+                                                            ( name = `SYSTEM_FAILED`        value = 2 )
+                                                            ( name = `COMMUNICATION_FAILED` value = 3 )
+                                                            ( name = `ERROR_MESSAGE`        value = 4 )
+                                                            ( name = `OTHERS`               value = 5 ) ).
+        sys_fm_raise_subrc( function    = lv_function
+                            subrc       = sys_fm_call( function    = lv_function
+                                                       t_param     = lt_param
+                                                       t_exception = lt_exception )
+                            t_exception = lt_exception ).
+
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD qrfc_in_set_name.
+
+    x_raise_on_cloud( `qrfc_in_set_name` ).
+
+    DATA(lv_qname) = c_trim( CONV string( qname ) ).
+    IF lv_qname IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = `qrfc_in_set_name: no queue`.
+    ENDIF.
+    " a queue to write to has one name
+    IF lv_qname CA `*`.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = |qrfc_in_set_name: { lv_qname } is a pattern|.
+    ENDIF.
+
+    TRY.
+        DATA(lv_function) = `TRFC_SET_QIN_PROPERTIES`.
+        DATA(lt_param) = VALUE abap_func_parmbind_tab( ).
+        sys_fm_param_set( EXPORTING function    = lv_function
+                                    t_interface = sys_fm_get_interface( lv_function )
+                                    name        = `QIN_NAME`
+                                    value       = lv_qname
+                          CHANGING  t_param     = lt_param ).
+
+        DATA(lt_exception) = VALUE abap_func_excpbind_tab( ( name = `ERROR_MESSAGE` value = 1 )
+                                                            ( name = `OTHERS`        value = 2 ) ).
+        sys_fm_raise_subrc( function    = lv_function
+                            subrc       = sys_fm_call( function    = lv_function
+                                                       t_param     = lt_param
+                                                       t_exception = lt_exception )
+                            t_exception = lt_exception ).
+
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD param_set_user_default.
+
+    DATA lv_length TYPE i.
+    FIELD-SYMBOLS <parameter> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <return>    TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>       TYPE any.
+    FIELD-SYMBOLS <field>     TYPE any.
+
+    x_raise_on_cloud( `param_set_user_default` ).
+
+    DATA(lv_parid) = c_trim_upper( val ).
+    IF lv_parid IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        EXPORTING
+          val = `param_set_user_default: no parameter`.
+    ENDIF.
+    DATA(lv_uname) = COND string( WHEN uname IS NOT INITIAL
+                                  THEN to_upper( c_trim( uname ) )
+                                  ELSE CONV string( sy-uname ) ).
+    DATA(lv_value) = CONV string( value ).
+
+    TRY.
+        " BAPI_USER_CHANGE replaces the whole list - the parameters the
+        " user has are read first
+        DATA(lv_read) = `BAPI_USER_GET_DETAIL`.
+        DATA(lv_change) = `BAPI_USER_CHANGE`.
+        DATA(lt_read) = sys_fm_get_interface( lv_read ).
+        DATA(lt_change) = sys_fm_get_interface( lv_change ).
+
+        " PARAMETER1 carries the long values, PARAMETER is the older table
+        DATA(lv_table) = `PARAMETER1`.
+        DATA(lr_parameter) = sys_fm_param_ref( t_interface = lt_read
+                                               name        = lv_table ).
+        IF lr_parameter IS NOT BOUND OR sys_fm_param_ref( t_interface = lt_change
+                                                          name        = lv_table ) IS NOT BOUND.
+          lv_table = `PARAMETER`.
+          lr_parameter = sys_fm_param_ref( t_interface = lt_read
+                                           name        = lv_table ).
+        ENDIF.
+        DATA(lr_return) = sys_fm_param_ref( t_interface = lt_read
+                                            name        = `RETURN` ).
+        DATA(lr_parameterx) = sys_fm_param_ref( t_interface = lt_change
+                                                name        = `PARAMETERX` ).
+        IF lr_parameter IS NOT BOUND OR lr_return IS NOT BOUND OR lr_parameterx IS NOT BOUND.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            EXPORTING
+              val = |{ lv_change }: no parameter { lv_table }, PARAMETERX or RETURN|.
+        ENDIF.
+        ASSIGN lr_parameter->* TO <parameter>.
+        ASSIGN lr_return->* TO <return>.
+
+        DATA(lt_param) = VALUE abap_func_parmbind_tab( ).
+        sys_fm_param_set( EXPORTING function    = lv_read
+                                    t_interface = lt_read
+                                    name        = `USERNAME`
+                                    value       = lv_uname
+                          CHANGING  t_param     = lt_param ).
+        INSERT VALUE #( name  = lv_table
+                        kind  = abap_func_tables
+                        value = lr_parameter ) INTO TABLE lt_param.
+        INSERT VALUE #( name  = `RETURN`
+                        kind  = abap_func_tables
+                        value = lr_return ) INTO TABLE lt_param.
+        DATA(lt_exception) = VALUE abap_func_excpbind_tab( ( name = `ERROR_MESSAGE` value = 1 )
+                                                            ( name = `OTHERS`        value = 2 ) ).
+        sys_fm_raise_subrc( function    = lv_read
+                            subrc       = sys_fm_call( function    = lv_read
+                                                       t_param     = lt_param
+                                                       t_exception = lt_exception )
+                            t_exception = lt_exception ).
+        sys_fm_raise_return( function = lv_read
+                             t_return = <return> ).
+
+        LOOP AT <parameter> ASSIGNING <row>.
+          ASSIGN COMPONENT `PARID` OF STRUCTURE <row> TO <field>.
+          IF <field> = lv_parid.
+            DELETE <parameter>.
+          ENDIF.
+        ENDLOOP.
+        IF lv_value IS NOT INITIAL.
+          INSERT INITIAL LINE INTO TABLE <parameter> ASSIGNING <row>.
+          ASSIGN COMPONENT `PARID` OF STRUCTURE <row> TO <field>.
+          lv_length = cl_abap_typedescr=>describe_by_data( <field> )->length / cv_char_util_charsize.
+          IF strlen( lv_parid ) > lv_length.
+            RAISE EXCEPTION TYPE zabaputil_cx_util_error
+              EXPORTING
+                val = |param_set_user_default: { lv_parid } is longer than a parameter id ({ lv_length })|.
+          ENDIF.
+          <field> = lv_parid.
+          ASSIGN COMPONENT `PARVA` OF STRUCTURE <row> TO <field>.
+          lv_length = cl_abap_typedescr=>describe_by_data( <field> )->length / cv_char_util_charsize.
+          IF strlen( lv_value ) > lv_length.
+            RAISE EXCEPTION TYPE zabaputil_cx_util_error
+              EXPORTING
+                val = |param_set_user_default: the value is longer than a parameter value ({ lv_length })|.
+          ENDIF.
+          <field> = lv_value.
+        ENDIF.
+
+        " every field of the parameter table is to be taken over
+        ASSIGN lr_parameterx->* TO <row>.
+        DO.
+          ASSIGN COMPONENT sy-index OF STRUCTURE <row> TO <field>.
+          IF sy-subrc <> 0.
+            EXIT.
+          ENDIF.
+          <field> = abap_true.
+        ENDDO.
+
+        CLEAR <return>.
+        CLEAR lt_param.
+        sys_fm_param_set( EXPORTING function    = lv_change
+                                    t_interface = lt_change
+                                    name        = `USERNAME`
+                                    value       = lv_uname
+                          CHANGING  t_param     = lt_param ).
+        INSERT VALUE #( name  = `PARAMETERX`
+                        kind  = abap_func_exporting
+                        value = lr_parameterx ) INTO TABLE lt_param.
+        INSERT VALUE #( name  = lv_table
+                        kind  = abap_func_tables
+                        value = lr_parameter ) INTO TABLE lt_param.
+        INSERT VALUE #( name  = `RETURN`
+                        kind  = abap_func_tables
+                        value = lr_return ) INTO TABLE lt_param.
+        sys_fm_raise_subrc( function    = lv_change
+                            subrc       = sys_fm_call( function    = lv_change
+                                                       t_param     = lt_param
+                                                       t_exception = lt_exception )
+                            t_exception = lt_exception ).
+        sys_fm_raise_return( function = lv_change
+                             t_return = <return> ).
+
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    IF with_commit = abap_true.
+      COMMIT WORK AND WAIT.
+    ENDIF.
+
+  ENDMETHOD.
 ENDCLASS.

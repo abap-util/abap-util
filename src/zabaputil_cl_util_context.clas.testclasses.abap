@@ -8810,3 +8810,246 @@ CLASS ltcl_lock_namespace IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+
+"! ================================================================
+"! TERMINAL INFO, qRFC INBOUND QUEUES, USER PARAMETER (Standard ABAP)
+"! ================================================================
+CLASS ltcl_fm_wrappers DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+    METHODS terminal_info_answers  FOR TESTING.
+    METHODS ipv4_format            FOR TESTING.
+    METHODS queue_overview_answers FOR TESTING.
+    METHODS queue_restart_empty    FOR TESTING.
+    METHODS queue_name_empty       FOR TESTING.
+    METHODS queue_name_pattern     FOR TESTING.
+    METHODS user_param_empty       FOR TESTING.
+    METHODS param_ref_by_name      FOR TESTING.
+    METHODS param_set_binds        FOR TESTING.
+    METHODS param_set_unknown      FOR TESTING.
+    METHODS param_set_too_long     FOR TESTING.
+    METHODS subrc_zero             FOR TESTING.
+    METHODS subrc_named            FOR TESTING.
+    METHODS return_error_raises    FOR TESTING.
+    METHODS return_success_passes  FOR TESTING.
+
+    METHODS interface
+      RETURNING
+        VALUE(result) TYPE zabaputil_cl_util_context=>ty_t_fm_param.
+
+ENDCLASS.
+
+CLASS zabaputil_cl_util_context DEFINITION LOCAL FRIENDS ltcl_fm_wrappers.
+
+CLASS ltcl_fm_wrappers IMPLEMENTATION.
+
+  METHOD interface.
+    " one importing parameter of four characters
+    result = VALUE #( ( paramclass = `I`
+                        parameter  = `QNAME`
+                        exid       = `C`
+                        intlength  = 4 * zabaputil_cl_util_context=>cv_char_util_charsize ) ).
+  ENDMETHOD.
+
+  METHOD terminal_info_answers.
+    TRY.
+        zabaputil_cl_util_context=>context_get_terminal_info( ).
+        cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>check_abap_cloud( ) ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+        " ABAP Cloud, or a runtime without the module
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD ipv4_format.
+    cl_abap_unit_assert=>assert_equals( exp = `10.0.255.1`
+                                        act = zabaputil_cl_util_context=>context_format_ipv4( CONV xstring( `0A00FF01` ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `192.168.0.17`
+                                        act = zabaputil_cl_util_context=>context_format_ipv4( CONV xstring( `C0A80011` ) ) ).
+    " no address: nothing, all zero, not four bytes
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>context_format_ipv4( CONV xstring( `` ) ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>context_format_ipv4( CONV xstring( `00000000` ) ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>context_format_ipv4( CONV xstring( `0A00FF` ) ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>context_format_ipv4( CONV xstring( `0A00FF0102` ) ) ).
+  ENDMETHOD.
+
+  METHOD queue_overview_answers.
+    " a queue nobody has: no row
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_context=>qrfc_in_get_overview(
+                                                 qname = `ZABAPUTIL_NO_SUCH_QUEUE` ) ).
+        cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>check_abap_cloud( ) ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+        " ABAP Cloud, or a runtime without the module
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD queue_restart_empty.
+    TRY.
+        zabaputil_cl_util_context=>qrfc_in_restart( `` ).
+        cl_abap_unit_assert=>fail( `no exception for an empty queue name` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `qrfc_in_restart:*` ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD queue_name_empty.
+    TRY.
+        zabaputil_cl_util_context=>qrfc_in_set_name( `  ` ).
+        cl_abap_unit_assert=>fail( `no exception for an empty queue name` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `qrfc_in_set_name:*` ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD queue_name_pattern.
+    TRY.
+        zabaputil_cl_util_context=>qrfc_in_set_name( `ZABAPUTIL*` ).
+        cl_abap_unit_assert=>fail( `no exception for a pattern` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `qrfc_in_set_name:*` ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD user_param_empty.
+    " refused before any module is called - with and without a commit
+    TRY.
+        zabaputil_cl_util_context=>param_set_user_default( val   = ``
+                                                           value = `X` ).
+        cl_abap_unit_assert=>fail( `no exception for an empty parameter id` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `param_set_user_default:*` ).
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_context=>param_set_user_default( val         = ` `
+                                                           value       = `X`
+                                                           uname       = `ZABAPUTIL_NONE`
+                                                           with_commit = abap_false ).
+        cl_abap_unit_assert=>fail( `no exception for an empty parameter id` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD param_ref_by_name.
+    cl_abap_unit_assert=>assert_bound( zabaputil_cl_util_context=>sys_fm_param_ref( t_interface = interface( )
+                                                                                    name        = `qname` ) ).
+    cl_abap_unit_assert=>assert_not_bound( zabaputil_cl_util_context=>sys_fm_param_ref( t_interface = interface( )
+                                                                                        name        = `CLIENT` ) ).
+  ENDMETHOD.
+
+  METHOD param_set_binds.
+    DATA lt_param TYPE abap_func_parmbind_tab.
+    FIELD-SYMBOLS <value> TYPE any.
+
+    zabaputil_cl_util_context=>sys_fm_param_set( EXPORTING function    = `ZABAPUTIL_FM`
+                                                           t_interface = interface( )
+                                                           name        = `qname`
+                                                           value       = `AB*`
+                                                 CHANGING  t_param     = lt_param ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = lines( lt_param ) ).
+    LOOP AT lt_param INTO DATA(ls_param).
+      cl_abap_unit_assert=>assert_equals( exp = `QNAME`
+                                          act = ls_param-name ).
+      cl_abap_unit_assert=>assert_equals( exp = abap_func_exporting
+                                          act = ls_param-kind ).
+      ASSIGN ls_param-value->* TO <value>.
+      cl_abap_unit_assert=>assert_equals( exp = `AB*`
+                                          act = CONV string( <value> ) ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD param_set_unknown.
+    DATA lt_param TYPE abap_func_parmbind_tab.
+
+    TRY.
+        zabaputil_cl_util_context=>sys_fm_param_set( EXPORTING function    = `ZABAPUTIL_FM`
+                                                               t_interface = interface( )
+                                                               name        = `CLIENT`
+                                                               value       = `000`
+                                                     CHANGING  t_param     = lt_param ).
+        cl_abap_unit_assert=>fail( `no exception for a parameter the module does not have` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `ZABAPUTIL_FM*CLIENT*` ).
+    ENDTRY.
+    cl_abap_unit_assert=>assert_initial( lt_param ).
+  ENDMETHOD.
+
+  METHOD param_set_too_long.
+    DATA lt_param TYPE abap_func_parmbind_tab.
+
+    " a value that does not fit is refused, not cut
+    TRY.
+        zabaputil_cl_util_context=>sys_fm_param_set( EXPORTING function    = `ZABAPUTIL_FM`
+                                                               t_interface = interface( )
+                                                               name        = `QNAME`
+                                                               value       = `ABCDE`
+                                                     CHANGING  t_param     = lt_param ).
+        cl_abap_unit_assert=>fail( `no exception for a value longer than the parameter` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `ZABAPUTIL_FM*ABCDE*QNAME*` ).
+    ENDTRY.
+    cl_abap_unit_assert=>assert_initial( lt_param ).
+  ENDMETHOD.
+
+  METHOD subrc_zero.
+    zabaputil_cl_util_context=>sys_fm_raise_subrc(
+        function    = `ZABAPUTIL_FM`
+        subrc       = 0
+        t_exception = VALUE #( ( name = `OTHERS` value = 1 ) ) ).
+  ENDMETHOD.
+
+  METHOD subrc_named.
+    DATA(lt_exception) = VALUE abap_func_excpbind_tab( ( name = `INVALID_PARAMETER` value = 1 )
+                                                        ( name = `SYSTEM_FAILED`     value = 2 ) ).
+    TRY.
+        zabaputil_cl_util_context=>sys_fm_raise_subrc( function    = `ZABAPUTIL_FM`
+                                                       subrc       = 2
+                                                       t_exception = lt_exception ).
+        cl_abap_unit_assert=>fail( `no exception for sy-subrc 2` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `ZABAPUTIL_FM raised SYSTEM_FAILED*` ).
+    ENDTRY.
+    " a value no exception has
+    TRY.
+        zabaputil_cl_util_context=>sys_fm_raise_subrc( function    = `ZABAPUTIL_FM`
+                                                       subrc       = 9
+                                                       t_exception = lt_exception ).
+        cl_abap_unit_assert=>fail( `no exception for sy-subrc 9` ).
+      CATCH zabaputil_cx_util_error INTO lx.
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `ZABAPUTIL_FM raised OTHERS*` ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD return_error_raises.
+    DATA(lt_return) = VALUE zabaputil_cl_util_context=>ty_t_msg( ( type = `S` text = `saved` )
+                                                                 ( type = `E` text = `user is locked` ) ).
+    TRY.
+        zabaputil_cl_util_context=>sys_fm_raise_return( function = `ZABAPUTIL_FM`
+                                                        t_return = lt_return ).
+        cl_abap_unit_assert=>fail( `no exception for a message of type E` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `ZABAPUTIL_FM:*user is locked*` ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD return_success_passes.
+    DATA(lt_return) = VALUE zabaputil_cl_util_context=>ty_t_msg( ( type = `S` text = `saved` )
+                                                                 ( type = `W` text = `check the value` ) ).
+    zabaputil_cl_util_context=>sys_fm_raise_return( function = `ZABAPUTIL_FM`
+                                                    t_return = lt_return ).
+    zabaputil_cl_util_context=>sys_fm_raise_return( function = `ZABAPUTIL_FM`
+                                                    t_return = VALUE zabaputil_cl_util_context=>ty_t_msg( ) ).
+  ENDMETHOD.
+
+ENDCLASS.
