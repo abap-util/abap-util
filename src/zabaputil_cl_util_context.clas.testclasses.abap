@@ -2795,7 +2795,7 @@ CLASS ltcl_dyn_call DEFINITION FINAL
   FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
 
   PRIVATE SECTION.
-    METHODS interface_method FOR TESTING.
+    METHODS interface_method FOR TESTING RAISING cx_static_check.
     METHODS missing_member   FOR TESTING.
     METHODS typed_values     FOR TESTING.
 
@@ -2995,10 +2995,12 @@ CLASS ltcl_calendar_ops IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD count_workdays_invalid_date.
-    " 30 February: the loop never met it and ran forever
+    " 30 February: the loop never met it and ran forever - a variable, so
+    " the syntax check does not reject the literal
+    DATA(lv_invalid) = `20240230`.
     TRY.
         zabaputil_cl_util_context=>cal_count_workdays( date_from = CONV d( `20240101` )
-                                                       date_to   = CONV d( `20240230` ) ).
+                                                       date_to   = CONV d( lv_invalid ) ).
         cl_abap_unit_assert=>fail( `invalid date - must raise` ).
       CATCH zabaputil_cx_util_error ##NO_HANDLER.
     ENDTRY.
@@ -8444,7 +8446,8 @@ CLASS ltcl_calendar_ext IMPLEMENTATION.
                                                                      time = ls_utc-time
                                                                      tz   = `UTC` ).
     " whole seconds - cut on a system, rounded by the transpiled runtime
-    DATA(lv_diff) = abs( ls_utc-timestampl - lv_stamp ).
+    DATA lv_diff TYPE timestampl.
+    lv_diff = abs( ls_utc-timestampl - lv_stamp ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_diff < 1 ) ).
     DATA(ls_user) = zabaputil_cl_util_context=>time_get_user_now( ).
     cl_abap_unit_assert=>assert_not_initial( ls_user-date ).

@@ -71,7 +71,7 @@ CLASS zabaputil_cl_pdf_form DEFINITION
         "! size is set; EAN13, QR or DATAMATRIX by its symbology
         barcode    TYPE string VALUE `BARCODE`,
         "! empty space of the height h (flow)
-        space      TYPE string VALUE `SPACE`,
+        spacer     TYPE string VALUE `SPACE`,
         "! the flow goes on on a new page
         page_break TYPE string VALUE `PAGE_BREAK`,
         "! the elements of the block of its name, once per row of a table of
@@ -138,8 +138,8 @@ CLASS zabaputil_cl_pdf_form DEFINITION
         "! (and of the data, when the row has no component of that name);
         "! in an absolute form its y is from the top of the block
         block      TYPE string,
-        "! the text has markup: <b>bold</b>, <i>italic</i>, <u>underlined</u>,
-        "! <color=CC0000>red</color> - of the font of the element, its cuts
+        "! the text has markup: &lt;b&gt;bold&lt;/b&gt;, &lt;i&gt;italic&lt;/i&gt;, &lt;u&gt;underlined&lt;/u&gt;,
+        "! &lt;color=CC0000&gt;red&lt;/color&gt; - of the font of the element, its cuts
         markup     TYPE abap_bool,
         "! at a fixed position: turned counter-clockwise around x, y, in
         "! degrees - a watermark across the page
@@ -343,7 +343,7 @@ CLASS zabaputil_cl_pdf_form DEFINITION
 
     "! A form as text: what get( ) of a data class returns. XML, written the
     "! same on every release and runtime, without what is initial:
-    "! <form version="1"><FORMAT>A4</FORMAT>...<T_ELEMENT><item>...</item></T_ELEMENT></form>
+    "! &lt;form version="1"&gt;&lt;FORMAT&gt;A4&lt;/FORMAT&gt;...&lt;T_ELEMENT&gt;&lt;item&gt;...&lt;/item&gt;&lt;/T_ELEMENT&gt;&lt;/form&gt;
     "! @parameter val | the form
     CLASS-METHODS stringify
       IMPORTING
@@ -1355,7 +1355,7 @@ CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
                     with_data = lv_with_data ).
       lv_bottom = lo_layout->y( ).
 
-      IF <element>-type = cs_type-space OR <element>-type = cs_type-page_break.
+      IF <element>-type = cs_type-spacer OR <element>-type = cs_type-page_break.
         CONTINUE.
       ENDIF.
 
@@ -2816,7 +2816,7 @@ CLASS zabaputil_cl_pdf_form IMPLEMENTATION.
       WHEN cs_type-line.
         layout->rule( ).
 
-      WHEN cs_type-space.
+      WHEN cs_type-spacer.
         layout->add_space( element-h ).
 
       WHEN cs_type-page_break.

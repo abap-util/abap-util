@@ -772,7 +772,7 @@ CLASS zabaputil_cl_pdf_font_ttf IMPLEMENTATION.
     LOOP AT mt_missing INTO DATA(lv_cp).
       INSERT lv_cp INTO TABLE result.
     ENDLOOP.
-    SORT result.
+    SORT result BY table_line.
 
   ENDMETHOD.
 

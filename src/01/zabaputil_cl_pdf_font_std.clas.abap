@@ -221,7 +221,7 @@ CLASS zabaputil_cl_pdf_font_std IMPLEMENTATION.
     DATA lt_code TYPE STANDARD TABLE OF i WITH EMPTY KEY.
 
     lt_code = mt_missing.
-    SORT lt_code.
+    SORT lt_code BY table_line.
     LOOP AT lt_code INTO DATA(lv_cp).
       INSERT char( lv_cp ) INTO TABLE result.
     ENDLOOP.
