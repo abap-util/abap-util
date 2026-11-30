@@ -575,6 +575,10 @@ DATA(lv_text)     = lo_log->to_string( ).
 DATA(lt_logs) = zabaputil_cl_util_context=>bal_search(
     object    = `ZMY_APP`
     date_from = lv_start_date ).
+" msg_count of each header: its number of messages (Standard ABAP)
+
+" The messages of one log, by the handle the search returned
+DATA(lt_msgs) = zabaputil_cl_util_context=>bal_read_by_handle( lt_logs[ 1 ]-log_handle ).
 
 " Read the latest message / messages of a specific type
 DATA(ls_last)   = zabaputil_cl_util_context=>bal_read_latest(  object = `ZMY_APP`  subobject = `IMPORT`  id = `RUN1` ).

@@ -2747,10 +2747,32 @@ CLASS ltcl_bal_ops DEFINITION FINAL
 
   PRIVATE SECTION.
     METHODS delete_without_keys FOR TESTING.
+    METHODS read_without_handle FOR TESTING.
+    METHODS read_unknown_handle FOR TESTING.
 
 ENDCLASS.
 
 CLASS ltcl_bal_ops IMPLEMENTATION.
+
+  METHOD read_without_handle.
+    " no handle is no log: a text that says so, before any BAL call
+    TRY.
+        zabaputil_cl_util_context=>bal_read_by_handle( `` ).
+        cl_abap_unit_assert=>fail( `no handle must raise` ).
+      CATCH zabaputil_cx_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `*no log handle*` ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD read_unknown_handle.
+    " a handle no log has raises - it is never an empty log
+    TRY.
+        zabaputil_cl_util_context=>bal_read_by_handle( `ZABAPUTIL_NO_LOG_HANDLE_00000000` ).
+        cl_abap_unit_assert=>fail( `an unknown handle must raise` ).
+      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
 
   METHOD delete_without_keys.
     " no keys are no filter - they would delete every log of the client
