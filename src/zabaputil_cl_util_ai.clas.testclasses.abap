@@ -68,7 +68,7 @@ CLASS ltcl_ai IMPLEMENTATION.
 
     DATA(lv_body) = zabaputil_cl_util_ai=>request_body( messages = conversation( )
                                                         config   = ls_config ).
-    DATA(li_json) = zabaputil_cl_util_ajson=>parse( lv_body ).
+    DATA(li_json) = zabaputil_cl_ajson=>parse( lv_body ).
 
     cl_abap_unit_assert=>assert_equals( exp = `claude-opus-5-5`
                                         act = li_json->get_string( `/model` ) ).
@@ -102,7 +102,7 @@ CLASS ltcl_ai IMPLEMENTATION.
     DATA(ls_config) = zabaputil_cl_util_ai=>config_default( zabaputil_cl_util_ai=>cs_provider-anthropic ).
     ls_config-fallback = abap_false.
 
-    DATA(li_json) = zabaputil_cl_util_ajson=>parse( zabaputil_cl_util_ai=>request_body(
+    DATA(li_json) = zabaputil_cl_ajson=>parse( zabaputil_cl_util_ai=>request_body(
                                                    messages = VALUE #( ( role = `user` content = `Hi` ) )
                                                    config   = ls_config ) ).
 
@@ -149,7 +149,7 @@ CLASS ltcl_ai IMPLEMENTATION.
 
     DATA(lv_body) = zabaputil_cl_util_ai=>request_body( messages = conversation( )
                                                         config   = ls_config ).
-    DATA(li_json) = zabaputil_cl_util_ajson=>parse( lv_body ).
+    DATA(li_json) = zabaputil_cl_ajson=>parse( lv_body ).
 
     cl_abap_unit_assert=>assert_equals( exp = `gpt-model`
                                         act = li_json->get_string( `/model` ) ).

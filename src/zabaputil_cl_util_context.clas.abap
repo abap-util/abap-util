@@ -6602,7 +6602,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
   METHOD json_parse.
     TRY.
 
-        zabaputil_cl_util_ajson=>parse( val )->to_abap( EXPORTING iv_corresponding = abap_true
+        zabaputil_cl_ajson=>parse( val )->to_abap( EXPORTING iv_corresponding = abap_true
                                                IMPORTING ev_container     = data ).
 
       CATCH cx_root INTO DATA(x).
@@ -6615,7 +6615,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
   METHOD json_stringify.
     TRY.
 
-        DATA(li_ajson) = CAST zabaputil_if_util_ajson( zabaputil_cl_util_ajson=>create_empty( ) ).
+        DATA(li_ajson) = CAST zabaputil_if_ajson( zabaputil_cl_ajson=>create_empty( ) ).
         result = li_ajson->set( iv_path = `/`
                                 iv_val  = any )->stringify( ).
 
@@ -7339,7 +7339,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     ELSE.
 
       TRY.
-          CALL METHOD zabaputil_cl_util_srt_type=>(`CREATE_BY_DATA_OBJECT`)
+          CALL METHOD zabaputil_cl_srt_typedescr=>(`CREATE_BY_DATA_OBJECT`)
             EXPORTING
               data_object = data
             RECEIVING
@@ -20586,7 +20586,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     " literal, so a namespace rename carries it along (rtti_get_ref_type_name).
     " ZCL_SRTTI_TYPEDESCR is the stand-alone S-RTTI project, installed
     " separately or not at all - a name this repository does not own
-    DATA lo_shipped TYPE REF TO zabaputil_cl_util_srt_type.
+    DATA lo_shipped TYPE REF TO zabaputil_cl_srt_typedescr.
     DATA(lv_classname) = COND string( WHEN rtti_check_class_exists( `ZCL_SRTTI_TYPEDESCR` ) = abap_true
                                       THEN `ZCL_SRTTI_TYPEDESCR`
                                       ELSE rtti_get_ref_type_name( lo_shipped ) ).
@@ -22125,9 +22125,9 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
           ASSIGN lr_all->* TO <all>.
         ENDIF.
 
-        DATA li_json TYPE REF TO zabaputil_if_util_ajson.
+        DATA li_json TYPE REF TO zabaputil_if_ajson.
         IF lv_params IS NOT INITIAL AND <all> IS ASSIGNED.
-          li_json = zabaputil_cl_util_ajson=>parse( lv_params ).
+          li_json = zabaputil_cl_ajson=>parse( lv_params ).
           li_json->to_abap( EXPORTING iv_corresponding = abap_true
                             IMPORTING ev_container     = <all> ).
         ENDIF.
