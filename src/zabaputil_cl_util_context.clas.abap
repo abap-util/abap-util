@@ -2995,7 +2995,7 @@ CLASS zabaputil_cl_util_context DEFINITION
 
     TYPES:
       BEGIN OF ty_s_lock_object,
-        "! the lock object (DD25L-VIEWNAME), ENQUEUE_<name> its module
+        "! the lock object (DD25L-VIEWNAME), ENQUEUE_&lt;name&gt; its module
         name    TYPE string,
         tabname TYPE string,
       END OF ty_s_lock_object.
@@ -3203,7 +3203,7 @@ CLASS zabaputil_cl_util_context DEFINITION
 
     "! Starts the report as a background job (JOB_OPEN, JOB_SUBMIT,
     "! JOB_CLOSE) and returns its name and count, the key job_get_status
-    "! takes. job_name: initial is JOB_<date><time>. A job that cannot be
+    "! takes. job_name: initial is JOB_&lt;date&gt;&lt;time&gt;. A job that cannot be
     "! submitted or closed is deleted again and raises
     "! zabaputil_cx_util_error. Not on ABAP Cloud (application jobs).
     "! start_date / start_time: the job starts then instead of at once
@@ -14527,10 +14527,16 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
   METHOD bal_cloud_stamp.
 
     " a packed time stamp or an ISO text - the digits in their order
-    DATA(lv_digits) = replace( val   = val
-                               regex = `[^0-9]`
-                               with  = ``
-                               occ   = 0 ).
+    " (no regex: POSIX is deprecated, PCRE is not there before 7.55)
+    DATA lv_digits TYPE string.
+    DATA(lv_text) = CONV string( val ).
+    DATA(lv_off) = 0.
+    WHILE lv_off < strlen( lv_text ).
+      IF lv_text+lv_off(1) CA `0123456789`.
+        lv_digits = lv_digits && lv_text+lv_off(1).
+      ENDIF.
+      lv_off = lv_off + 1.
+    ENDWHILE.
     IF strlen( lv_digits ) < 14.
       RETURN.
     ENDIF.
@@ -16227,7 +16233,8 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
   METHOD changdoc_read.
 
     DATA lr_rows  TYPE REF TO data.
-    FIELD-SYMBOLS <rows> TYPE ANY TABLE.
+    FIELD-SYMBOLS <rows>    TYPE ANY TABLE.
+    FIELD-SYMBOLS <editpos> TYPE STANDARD TABLE.
 
     TRY.
         IF check_abap_cloud( ).
@@ -16268,8 +16275,9 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
         lv_objectclas = objectclass.
         lv_objectid   = objectid.
 
+        " a TABLES parameter takes a standard table only
         CREATE DATA lr_rows TYPE STANDARD TABLE OF (`CDRED`).
-        ASSIGN lr_rows->* TO <rows>.
+        ASSIGN lr_rows->* TO <editpos>.
 
         lv_fm = `CHANGEDOCUMENT_READ`.
         CALL FUNCTION lv_fm
@@ -16279,7 +16287,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
             date_of_change = date_from
             date_until     = date_to
           TABLES
-            editpos        = <rows>
+            editpos        = <editpos>
           EXCEPTIONS
             no_position_found = 1
             error_message     = 2
@@ -16294,7 +16302,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
               EXPORTING
                 val = |CHANGEDOCUMENT_READ failed (sy-subrc { sy-subrc })|.
         ENDCASE.
-        result = changdoc_map( rows     = <rows>
+        result = changdoc_map( rows     = <editpos>
                                objectid = ``
                                date_to  = '99991231' ).
 
@@ -16567,7 +16575,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
           ENDIF.
           IF lv_base CP `DEQUEUE_*`.
             " _WAIT is a parameter of the enqueue only
-            DELETE lt_extra WHERE name = `_WAIT`.
+            DELETE lt_extra WHERE name = CONV abap_parmname( `_WAIT` ).
           ENDIF.
           DATA(lo_lock) = dyn_call_obj( class_name = `CL_ABAP_LOCK_OBJECT_FACTORY`
                                         name       = `GET_INSTANCE`
@@ -19112,7 +19120,8 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
     DATA lv_text     TYPE string.
     DATA lr_number   TYPE REF TO data.
 
-    FIELD-SYMBOLS <number> TYPE any.
+    " typed numeric: the format NUMBER = is checked statically, not for TYPE any
+    FIELD-SYMBOLS <number> TYPE p.
 
     DATA(lv_kind) = rtti_get_type_kind( val ).
 
@@ -21904,8 +21913,7 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
           " a BTP destination: the provider hands out the RFC destination name
           DATA(lv_class) = `CL_RFC_DESTINATION_PROVIDER`.
           DATA(lv_create) = `CREATE_BY_CLOUD_DESTINATION`.
-          CALL METHOD (lv_class)=>(lv_create)
-            PARAMETER-TABLE VALUE abap_parmbind_tab(
+          DATA(lt_create) = VALUE abap_parmbind_tab(
               ( name  = `I_NAME`
                 kind  = cl_abap_objectdescr=>exporting
                 value = sys_method_param( type_name = lv_class
@@ -21916,15 +21924,18 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
                                               method    = lv_create )
                 kind  = cl_abap_objectdescr=>receiving
                 value = REF #( lo_provider ) ) ).
+          CALL METHOD (lv_class)=>(lv_create)
+            PARAMETER-TABLE lt_create.
           DATA(lv_returning) = sys_method_returning( type_name = `IF_RFC_DEST`
                                                      method    = `GET_DESTINATION_NAME` ).
           DATA(lr_name) = sys_method_param( type_name = `IF_RFC_DEST`
                                             method    = `GET_DESTINATION_NAME`
                                             parameter = lv_returning ).
+          DATA(lt_name) = VALUE abap_parmbind_tab( ( name  = lv_returning
+                                                     kind  = cl_abap_objectdescr=>receiving
+                                                     value = lr_name ) ).
           CALL METHOD lo_provider->(`IF_RFC_DEST~GET_DESTINATION_NAME`)
-            PARAMETER-TABLE VALUE abap_parmbind_tab( ( name  = lv_returning
-                                                       kind  = cl_abap_objectdescr=>receiving
-                                                       value = lr_name ) ).
+            PARAMETER-TABLE lt_name.
           ASSIGN lr_name->* TO FIELD-SYMBOL(<name>).
           lv_destination = <name>.
         ENDIF.
@@ -21972,11 +21983,12 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
     TRY.
         DATA(lv_class) = `CL_MIME_REPOSITORY_API`.
+        DATA(lt_get_api) = VALUE abap_parmbind_tab( ( name  = sys_method_returning( type_name = lv_class
+                                                                                    method    = `GET_API` )
+                                                      kind  = cl_abap_objectdescr=>receiving
+                                                      value = REF #( lo_api ) ) ).
         CALL METHOD (lv_class)=>(`GET_API`)
-          PARAMETER-TABLE VALUE abap_parmbind_tab( ( name  = sys_method_returning( type_name = lv_class
-                                                                                   method    = `GET_API` )
-                                                     kind  = cl_abap_objectdescr=>receiving
-                                                     value = REF #( lo_api ) ) ).
+          PARAMETER-TABLE lt_get_api.
 
         CALL METHOD lo_api->(`IF_MR_API~GET`)
           EXPORTING
@@ -22016,11 +22028,12 @@ CLASS zabaputil_cl_util_context IMPLEMENTATION.
 
     TRY.
         DATA(lv_class) = `CL_MIME_REPOSITORY_API`.
+        DATA(lt_get_api) = VALUE abap_parmbind_tab( ( name  = sys_method_returning( type_name = lv_class
+                                                                                    method    = `GET_API` )
+                                                      kind  = cl_abap_objectdescr=>receiving
+                                                      value = REF #( lo_api ) ) ).
         CALL METHOD (lv_class)=>(`GET_API`)
-          PARAMETER-TABLE VALUE abap_parmbind_tab( ( name  = sys_method_returning( type_name = lv_class
-                                                                                   method    = `GET_API` )
-                                                     kind  = cl_abap_objectdescr=>receiving
-                                                     value = REF #( lo_api ) ) ).
+          PARAMETER-TABLE lt_get_api.
 
         DATA(lv_url) = CONV string( url ).
         DATA(lv_package) = CONV string( package ).

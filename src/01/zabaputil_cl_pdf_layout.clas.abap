@@ -317,7 +317,7 @@ CLASS zabaputil_cl_pdf_layout DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_pdf_layout.
 
-    "! The fonts of the cuts that markup asks for (<b>, <i>, both); a cut
+    "! The fonts of the cuts that markup asks for (&lt;b&gt;, &lt;i&gt;, both); a cut
     "! that is not set is the current font - of a standard font its cut
     METHODS set_font_styles
       IMPORTING
@@ -328,7 +328,7 @@ CLASS zabaputil_cl_pdf_layout DEFINITION
         VALUE(result) TYPE REF TO zabaputil_cl_pdf_layout.
 
     "! A text with markup, wrapped at the right margin like text( ):
-    "! <b>bold</b>, <i>italic</i>, <u>underlined</u>, <color=CC0000>red</color>,
+    "! &lt;b&gt;bold&lt;/b&gt;, &lt;i&gt;italic&lt;/i&gt;, &lt;u&gt;underlined&lt;/u&gt;, &lt;color=CC0000&gt;red&lt;/color&gt;,
     "! nested as they are opened; a `<` that opens none of them is a `<`
     "! @parameter val   | the text
     "! @parameter align | L, C, R or J
