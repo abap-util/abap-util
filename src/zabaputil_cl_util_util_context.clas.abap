@@ -27495,14 +27495,25 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
 
   METHOD conv_alpha_in_by_type.
 
-    FIELD-SYMBOLS <char> TYPE c.
+    FIELD-SYMBOLS <char>  TYPE c.
+    FIELD-SYMBOLS <field> TYPE any.
+    FIELD-SYMBOLS <exit>  TYPE any.
+    DATA lr_field TYPE REF TO data.
 
     TRY.
         DATA(lo_elem) = CAST cl_abap_elemdescr( cl_abap_typedescr=>describe_by_data( val ) ).
         IF lo_elem->type_kind <> cl_abap_typedescr=>typekind_char OR lo_elem->is_ddic_type( ) = abap_false.
           RETURN.
         ENDIF.
-        IF lo_elem->get_ddic_field( )-convexit <> `ALPHA`.
+        " the DDIC field by name: ABAP Cloud releases neither DFIES nor
+        " GET_DDIC_FIELD - there the CREATE DATA raises and nothing converts
+        CREATE DATA lr_field TYPE (`DFIES`).
+        ASSIGN lr_field->* TO <field>.
+        CALL METHOD lo_elem->(`GET_DDIC_FIELD`)
+          RECEIVING
+            p_flddescr = <field>.
+        ASSIGN COMPONENT `CONVEXIT` OF STRUCTURE <field> TO <exit>.
+        IF sy-subrc <> 0 OR <exit> <> `ALPHA`.
           RETURN.
         ENDIF.
         ASSIGN val TO <char>.
