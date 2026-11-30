@@ -35,6 +35,7 @@ jobs:
           - abap2UI5/abap2UI5
           - abap2UI5-addons/ui-toolkit
           - abap2UI5-addons/lock-manager
+          - abap-util/abap-pdf
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
