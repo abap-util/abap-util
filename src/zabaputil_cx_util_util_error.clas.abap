@@ -98,7 +98,7 @@ CLASS zabaputil_cx_util_util_error IMPLEMENTATION.
           TRY.
               DATA(lt_msg) = zabaputil_cl_util_util_context=>msg_get_t( val ).
               DATA lt_text TYPE string_table.
-              LOOP AT lt_msg REFERENCE INTO DATA(lr_msg) WHERE text IS NOT INITIAL.
+              LOOP AT lt_msg REFERENCE INTO DATA(lr_msg) WHERE text IS NOT INITIAL. "#EC CI_SORTSEQ
                 INSERT lr_msg->text INTO TABLE lt_text.
               ENDLOOP.
               lv_text = concat_lines_of( table = lt_text
