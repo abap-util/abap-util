@@ -6052,6 +6052,7 @@ CLASS ltcl_sync_downstream DEFINITION FINAL
     METHODS test_diff_ms_initial       FOR TESTING RAISING cx_static_check.
     METHODS test_diff_ms_leap_day      FOR TESTING RAISING cx_static_check.
     METHODS test_srtti_pair_roundtrip  FOR TESTING RAISING cx_static_check.
+    METHODS html_get_plain_text        FOR TESTING RAISING cx_static_check.
 
 ENDCLASS.
 
@@ -6333,6 +6334,28 @@ CLASS ltcl_sync_downstream IMPLEMENTATION.
         exp = 86400000
         act = zabaputil_cl_util_util_context=>time_diff_milliseconds( time_from = `20250228120000.0000000`
                                                                  time_to   = `20250301120000.0000000` ) ).
+
+  ENDMETHOD.
+
+  METHOD html_get_plain_text.
+
+    " tags become blanks, entities their characters, an unclosed tag takes
+    " the rest with it - and a `<` of the text is no tag
+    cl_abap_unit_assert=>assert_equals(
+        exp = `a b`
+        act = zabaputil_cl_util_util_context=>html_get_plain( `<td>a</td><td>b</td>` ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = `x < y & z`
+        act = zabaputil_cl_util_util_context=>html_get_plain( `<p>x &lt; y &amp; z</p>` ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = `a`
+        act = zabaputil_cl_util_util_context=>html_get_plain( `a <b` ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = `1 < 2 3`
+        act = zabaputil_cl_util_util_context=>html_get_plain( `1 < 2<br>3` ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = `a < b > c`
+        act = zabaputil_cl_util_util_context=>html_get_plain( `a < b > c` ) ).
 
   ENDMETHOD.
 
