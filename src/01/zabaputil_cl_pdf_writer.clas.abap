@@ -355,7 +355,7 @@ CLASS zabaputil_cl_pdf_writer IMPLEMENTATION.
 
   METHOD hex.
 
-    result = CONV string( zabaputil_cl_util_context=>conv_get_xstring_by_string( CONV string( val ) ) ).
+    result = zabaputil_cl_util_context=>conv_get_xstring_by_string( CONV string( val ) ).
 
   ENDMETHOD.
 

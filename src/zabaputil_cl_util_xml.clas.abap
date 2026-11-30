@@ -206,8 +206,11 @@ CLASS zabaputil_cl_util_xml IMPLEMENTATION.
 
   METHOD prop_set.
 
-    DELETE mt_prop WHERE n = n.
-    INSERT VALUE #( n = n
+    " typed like the key component, so the DELETE uses the sorted key
+    DATA(lv_n) = CONV string( n ).
+
+    DELETE mt_prop WHERE n = lv_n.
+    INSERT VALUE #( n = lv_n
                     v = v ) INTO TABLE mt_prop.
 
   ENDMETHOD.

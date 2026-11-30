@@ -404,7 +404,7 @@ CLASS ltcl_form IMPLEMENTATION.
 
   METHOD flow_space_and_break.
     ms_form-t_element = VALUE #( ( type = zabaputil_cl_pdf_form=>cs_type-text       text = `a` h = 0 )
-                                 ( type = zabaputil_cl_pdf_form=>cs_type-space      text = ``  h = 30 )
+                                 ( type = zabaputil_cl_pdf_form=>cs_type-spacer      text = ``  h = 30 )
                                  ( type = zabaputil_cl_pdf_form=>cs_type-text       text = `b` h = 0 )
                                  ( type = zabaputil_cl_pdf_form=>cs_type-page_break text = ``  h = 0 )
                                  ( type = zabaputil_cl_pdf_form=>cs_type-text       text = `c` h = 0 ) ).
@@ -848,7 +848,7 @@ CLASS ltcl_form IMPLEMENTATION.
   METHOD absolute_has_no_flow.
     " a space and a page break mean nothing on a canvas
     ms_form-absolute = abap_true.
-    ms_form-t_element = VALUE #( ( type = zabaputil_cl_pdf_form=>cs_type-space h = 50 )
+    ms_form-t_element = VALUE #( ( type = zabaputil_cl_pdf_form=>cs_type-spacer h = 50 )
                                  ( type = zabaputil_cl_pdf_form=>cs_type-page_break )
                                  ( type = zabaputil_cl_pdf_form=>cs_type-text x = 10 y = 30 text = `Here` ) ).
     DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( ms_form ).
@@ -868,7 +868,7 @@ CLASS ltcl_form IMPLEMENTATION.
 
     DATA(ls_flow) = ms_form.
     ls_flow-margin_left = 30.
-    ls_flow-t_element = VALUE #( ( type = zabaputil_cl_pdf_form=>cs_type-space h = 80 )
+    ls_flow-t_element = VALUE #( ( type = zabaputil_cl_pdf_form=>cs_type-spacer h = 80 )
                                  ( type     = zabaputil_cl_pdf_form=>cs_type-table
                                    source   = `t_items`
                                    t_column = lt_column ) ).
@@ -1273,9 +1273,9 @@ CLASS ltcl_form IMPLEMENTATION.
     DATA(lo_pdf) = zabaputil_cl_pdf_form=>build( ms_form ).
     DATA(ls_plain) = zabaputil_cl_pdf_form=>new_form( ).
     ls_plain-t_element = VALUE #( ( type = zabaputil_cl_pdf_form=>cs_type-text text = `a` )
-                                  ( type = zabaputil_cl_pdf_form=>cs_type-space h = 5 )
+                                  ( type = zabaputil_cl_pdf_form=>cs_type-spacer h = 5 )
                                   ( type = zabaputil_cl_pdf_form=>cs_type-text text = `b` )
-                                  ( type = zabaputil_cl_pdf_form=>cs_type-space h = 5 )
+                                  ( type = zabaputil_cl_pdf_form=>cs_type-spacer h = 5 )
                                   ( type = zabaputil_cl_pdf_form=>cs_type-text text = `c` ) ).
     cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_pdf_form=>build( ls_plain )->page( 1 )->content( )
                                         act = lo_pdf->page( 1 )->content( ) ).
@@ -1313,7 +1313,7 @@ CLASS ltcl_form IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `56.693 742.677 ` ) ).
     " below it: the flow 15 mm further down
     DATA(ls_flow) = zabaputil_cl_pdf_form=>new_form( ).
-    ls_flow-t_element = VALUE #( ( type = zabaputil_cl_pdf_form=>cs_type-space h = 15 )
+    ls_flow-t_element = VALUE #( ( type = zabaputil_cl_pdf_form=>cs_type-spacer h = 15 )
                                  ( type = zabaputil_cl_pdf_form=>cs_type-text text = `below` ) ).
     DATA(lv_below) = zabaputil_cl_pdf_form=>build( ls_flow )->page( 1 )->content( ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS lv_below ) ).
@@ -1432,7 +1432,7 @@ CLASS ltcl_form IMPLEMENTATION.
     " the margins leave, as high as it was; a space is the distance between
     " two, a page break begins the page again at its top margin
     ms_form-t_element = VALUE #( ( type = zabaputil_cl_pdf_form=>cs_type-text       name = `a` text = `a` )
-                                 ( type = zabaputil_cl_pdf_form=>cs_type-space      h = 30 )
+                                 ( type = zabaputil_cl_pdf_form=>cs_type-spacer      h = 30 )
                                  ( type = zabaputil_cl_pdf_form=>cs_type-text       name = `b` text = `b` align = `R` )
                                  ( type = zabaputil_cl_pdf_form=>cs_type-line       name = `rule` )
                                  ( type = zabaputil_cl_pdf_form=>cs_type-rect       name = `box` x = 5 y = 6 w = 7 h = 8 )
