@@ -1,0 +1,43 @@
+{
+  "prefix": "zabaputil",
+  "segment": "util",
+  "maxLength": 30,
+  "mirrors": [
+    {
+      "repo": "abap-util/mirror-ajson",
+      "target": "src/00/01",
+      "names": {
+        "zabaputil_cl_ajson": "zabaputil_cl_util_ajs",
+        "zabaputil_cl_ajson_refinitlib": "zabaputil_cl_util_ajs_rilib",
+        "zabaputil_cl_ajson_mapping": "zabaputil_cl_util_ajs_map",
+        "zabaputil_cl_ajson_filter_lib": "zabaputil_cl_util_ajs_flib",
+        "zabaputil_cl_ajson_utilities": "zabaputil_cl_util_ajs_utils",
+        "zabaputil_cx_ajson_error": "zabaputil_cx_util_ajs_error",
+        "zabaputil_if_ajson": "zabaputil_if_util_ajs",
+        "zabaputil_if_ajson_types": "zabaputil_if_util_ajs_types",
+        "zabaputil_if_ajson_filter": "zabaputil_if_util_ajs_filter",
+        "zabaputil_if_ajson_mapping": "zabaputil_if_util_ajs_map",
+        "zabaputil_if_ajson_refinit": "zabaputil_if_util_ajs_rinit",
+        "zabaputil_if_ajson_iterator": "zabaputil_if_util_ajs_iter"
+      }
+    },
+    {
+      "repo": "abap-util/mirror-srtti",
+      "target": "src/00/02",
+      "names": {
+        "zabaputil_cl_srt_aunit": "zabaputil_cl_util_srt_aunit",
+        "zabaputil_cl_srt_classdescr": "zabaputil_cl_util_srt_class",
+        "zabaputil_cl_srt_complexdescr": "zabaputil_cl_util_srt_complex",
+        "zabaputil_cl_srt_datadescr": "zabaputil_cl_util_srt_data",
+        "zabaputil_cl_srt_elemdescr": "zabaputil_cl_util_srt_elem",
+        "zabaputil_cl_srt_intfdescr": "zabaputil_cl_util_srt_intf",
+        "zabaputil_cl_srt_objectdescr": "zabaputil_cl_util_srt_object",
+        "zabaputil_cl_srt_refdescr": "zabaputil_cl_util_srt_ref",
+        "zabaputil_cl_srt_structdescr": "zabaputil_cl_util_srt_struct",
+        "zabaputil_cl_srt_tabledescr": "zabaputil_cl_util_srt_table",
+        "zabaputil_cl_srt_typedescr": "zabaputil_cl_util_srt_type",
+        "zabaputil_cx_srt": "zabaputil_cx_util_srt"
+      }
+    }
+  ]
+}

@@ -581,7 +581,7 @@ CLASS zabaputil_cl_util_pdf_page IMPLEMENTATION.
                           off = 1 ).
     ENDIF.
     IF strlen( lv_hex ) <> 6 OR lv_hex CN `0123456789ABCDEF`.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = |PDF: { val } is not a colour (RRGGBB in hex)|.
     ENDIF.
@@ -672,7 +672,7 @@ CLASS zabaputil_cl_util_pdf_page IMPLEMENTATION.
   METHOD text_width.
 
     IF mo_font IS NOT BOUND.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: set a font before a text is measured or written (set_font)`.
     ENDIF.
@@ -688,7 +688,7 @@ CLASS zabaputil_cl_util_pdf_page IMPLEMENTATION.
 
     result = me.
     IF mo_font IS NOT BOUND.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: set a font before a text is measured or written (set_font)`.
     ENDIF.
@@ -709,7 +709,7 @@ CLASS zabaputil_cl_util_pdf_page IMPLEMENTATION.
 
     " a standard font with a fallback font: the characters it does not
     " have are written in the other one, piece by piece
-    DATA lo_std TYPE REF TO zabaputil_cl_util_pdf_fnt_std.
+    DATA lo_std TYPE REF TO zabaputil_cl_util_pdf_font_std.
     TRY.
         lo_std ?= mo_font.
       CATCH cx_sy_move_cast_error ##NO_HANDLER.
@@ -1066,7 +1066,7 @@ CLASS zabaputil_cl_util_pdf_page IMPLEMENTATION.
 
     result = me.
     IF mo_font IS NOT BOUND.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: set a font before a text is measured or written (set_font)`.
     ENDIF.

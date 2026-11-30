@@ -61,7 +61,7 @@ CLASS ltcl_barcode IMPLEMENTATION.
     TRY.
         zabaputil_cl_util_pdf_barcode=>code128( |A{ cl_abap_char_utilities=>horizontal_tab }B| ).
         cl_abap_unit_assert=>fail( `a tab is no character of Code 128 B` ).
-      CATCH zabaputil_cx_util_error INTO DATA(lx_error).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx_error).
         cl_abap_unit_assert=>assert_char_cp( exp = `*position 2*`
                                              act = lx_error->get_text( ) ).
     ENDTRY.
@@ -71,7 +71,7 @@ CLASS ltcl_barcode IMPLEMENTATION.
     TRY.
         zabaputil_cl_util_pdf_barcode=>code128( `` ).
         cl_abap_unit_assert=>fail( `an empty text has no symbol` ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 
@@ -79,7 +79,7 @@ CLASS ltcl_barcode IMPLEMENTATION.
     TRY.
         zabaputil_cl_util_pdf_barcode=>code128( `(AB)12` ).
         cl_abap_unit_assert=>fail( `an identifier is a number` ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 
@@ -89,7 +89,7 @@ CLASS ltcl_barcode IMPLEMENTATION.
     TRY.
         zabaputil_cl_util_pdf_barcode=>code128( `(23)12345` ).
         cl_abap_unit_assert=>fail( `23 is no application identifier` ).
-      CATCH zabaputil_cx_util_error INTO DATA(lx_error).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx_error).
         cl_abap_unit_assert=>assert_char_cp( exp = `*(23)*`
                                              act = lx_error->get_text( ) ).
     ENDTRY.
@@ -158,13 +158,13 @@ CLASS ltcl_symbols IMPLEMENTATION.
     TRY.
         zabaputil_cl_util_pdf_barcode=>ean13( `4006381333932` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error INTO DATA(lx).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
         cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `is 1` ) ).
     ENDTRY.
     TRY.
         zabaputil_cl_util_pdf_barcode=>ean13( `12345` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 
@@ -218,14 +218,14 @@ CLASS ltcl_symbols IMPLEMENTATION.
         zabaputil_cl_util_pdf_barcode=>qr( val = `x`
                                       ecc = `X` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
     TRY.
         zabaputil_cl_util_pdf_barcode=>qr( val = repeat( val = `x`
                                                     occ = 3000 )
                                       ecc = `H` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 
@@ -280,7 +280,7 @@ CLASS ltcl_symbols IMPLEMENTATION.
         zabaputil_cl_util_pdf_barcode=>modules( type = `PDF417`
                                            val  = `x` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 

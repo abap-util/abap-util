@@ -184,7 +184,7 @@ CLASS ltcl_image IMPLEMENTATION.
 
   METHOD has_gzip.
     TRY.
-        zabaputil_cl_util_context=>gzip_compress( CONV xstring( `00` ) ).
+        zabaputil_cl_util_util_context=>gzip_compress( CONV xstring( `00` ) ).
         result = abap_true.
       CATCH cx_root.
         result = abap_false.
@@ -249,7 +249,7 @@ CLASS ltcl_image IMPLEMENTATION.
     DATA lv_idat TYPE xstring.
     lv_idat = lo_image->mv_idat.
     cl_abap_unit_assert=>assert_equals( exp = CONV xstring( `00FF000000FF00000000FFFFFFFF` )
-                                        act = zabaputil_cl_util_context=>zlib_decompress( lv_idat ) ).
+                                        act = zabaputil_cl_util_util_context=>zlib_decompress( lv_idat ) ).
   ENDMETHOD.
 
   METHOD png_palette_write.
@@ -335,7 +335,7 @@ CLASS ltcl_image IMPLEMENTATION.
     DATA(lo_inter) = image( image_inter( ) ).
     lv_idat = lo_inter->mv_idat.
     cl_abap_unit_assert=>assert_equals( exp = CONV xstring( `00010203` )
-                                        act = zabaputil_cl_util_context=>zlib_decompress( lv_idat ) ).
+                                        act = zabaputil_cl_util_util_context=>zlib_decompress( lv_idat ) ).
 
     " 5 x 5 RGB
     lv_png = `89504E470D0A1A0A0000000D4948445200000005000000050802000001750A81240000006149444154789C015600A9FF00A5` &&
@@ -347,7 +347,7 @@ CLASS ltcl_image IMPLEMENTATION.
     lo_inter = image( CONV xstring( lv_png ) ).
     lv_idat = lo_inter->mv_idat.
     cl_abap_unit_assert=>assert_equals( exp = CONV xstring( lv_rows )
-                                        act = zabaputil_cl_util_context=>zlib_decompress( lv_idat ) ).
+                                        act = zabaputil_cl_util_util_context=>zlib_decompress( lv_idat ) ).
 
     " 10 x 3 grey of one bit: eight pixels a byte
     lv_png = `89504E470D0A1A0A0000000D494844520000000A000000030100000001F541934E0000001549444154789C6374606C00C20A` &&
@@ -356,7 +356,7 @@ CLASS ltcl_image IMPLEMENTATION.
     lo_inter = image( CONV xstring( lv_png ) ).
     lv_idat = lo_inter->mv_idat.
     cl_abap_unit_assert=>assert_equals( exp = CONV xstring( lv_rows )
-                                        act = zabaputil_cl_util_context=>zlib_decompress( lv_idat ) ).
+                                        act = zabaputil_cl_util_util_context=>zlib_decompress( lv_idat ) ).
 
     " 3 x 3 RGBA: the alpha channel is split off the plain rows
     lv_png = `89504E470D0A1A0A0000000D4948445200000003000000030806000001212F85290000003349444154789C633954E6ABC5C2` &&
@@ -366,7 +366,7 @@ CLASS ltcl_image IMPLEMENTATION.
     DATA(lo_image) = image( CONV xstring( lv_png ) ).
     lv_idat = lo_image->mv_idat.
     cl_abap_unit_assert=>assert_equals( exp = CONV xstring( lv_rows )
-                                        act = zabaputil_cl_util_context=>zlib_decompress( lv_idat ) ).
+                                        act = zabaputil_cl_util_util_context=>zlib_decompress( lv_idat ) ).
     DATA lv_color TYPE xstring.
     DATA lv_alpha TYPE xstring.
     lo_image->png_split_alpha( IMPORTING color = lv_color
@@ -382,7 +382,7 @@ CLASS ltcl_image IMPLEMENTATION.
     TRY.
         image( lv_head ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 
@@ -390,13 +390,13 @@ CLASS ltcl_image IMPLEMENTATION.
     TRY.
         image( CONV xstring( `474946383961010001000000` ) ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
     DATA lv_empty TYPE xstring.
     TRY.
         image( lv_empty ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 
@@ -407,7 +407,7 @@ CLASS ltcl_image IMPLEMENTATION.
     TRY.
         image( lv_head ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 

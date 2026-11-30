@@ -2,7 +2,7 @@ name: build_rename
 
 # Renames every class to a chosen name and pushes the result to the branch
 # rename_<name> - ready to pull with abapGit next to another installation in
-# the same system. A customer name (ZMYUTIL: zabaputil_cl_util_context becomes
+# the same system. A customer name (ZMYUTIL: zabaputil_cl_util_util_context becomes
 # zmyutil_cl_util_context, branch rename_zmyutil) or a registered namespace
 # (/MYNS/: /myns/cl_util_context, branch rename_myns). The rename is the plain
 # abaplint rename with .github/abaplint/rename.jsonc; this workflow only sets

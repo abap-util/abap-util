@@ -57,7 +57,7 @@ CLASS ltcl_crypt IMPLEMENTATION.
   METHOD md5_raw.
     cl_abap_unit_assert=>assert_equals(
         exp = CONV xstring( `900150983CD24FB0D6963F7D28E17F72` )
-        act = zabaputil_cl_util_context=>hash_calculate_raw( val       = CONV xstring( `616263` )
+        act = zabaputil_cl_util_util_context=>hash_calculate_raw( val       = CONV xstring( `616263` )
                                                              algorithm = `MD5` ) ).
   ENDMETHOD.
 
@@ -127,13 +127,13 @@ CLASS ltcl_crypt IMPLEMENTATION.
     TRY.
         lo_pdf->set_password( `` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
     lo_pdf->set_pdfa( )->set_password( `o` ).
     TRY.
         lo_pdf->render( ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error INTO DATA(lx).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
         cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `PDF/A` ) ).
     ENDTRY.
     " a page whose font has to be copied
@@ -147,7 +147,7 @@ CLASS ltcl_crypt IMPLEMENTATION.
     TRY.
         lo_pdf->render( ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error INTO lx.
+      CATCH zabaputil_cx_util_util_error INTO lx.
         cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `another file` ) ).
     ENDTRY.
   ENDMETHOD.

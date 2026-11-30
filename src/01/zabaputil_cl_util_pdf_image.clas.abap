@@ -166,13 +166,13 @@ CLASS zabaputil_cl_util_pdf_image IMPLEMENTATION.
       mv_format = `JPEG`.
       read_jpeg( ).
     ELSE.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: the image is neither a JPEG nor a PNG file`.
     ENDIF.
 
     IF mv_width <= 0 OR mv_height <= 0.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: the image file has no size (damaged header)`.
     ENDIF.
@@ -206,7 +206,7 @@ CLASS zabaputil_cl_util_pdf_image IMPLEMENTATION.
   METHOD u8.
 
     IF off < 0 OR off >= xstrlen( mv_content ).
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: the image file is damaged (it ends too early)`.
     ENDIF.
@@ -226,7 +226,7 @@ CLASS zabaputil_cl_util_pdf_image IMPLEMENTATION.
     " into memory, and a larger value would not fit into an integer
     DATA(lv_high) = u16( off ).
     IF lv_high >= 32768.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: the image file is damaged (a length is out of range)`.
     ENDIF.
@@ -332,23 +332,23 @@ CLASS zabaputil_cl_util_pdf_image IMPLEMENTATION.
       WHEN 2 OR 6.
         mv_colors = 3.
       WHEN OTHERS.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = |PDF: PNG colour type { mv_color_type } is not supported|.
     ENDCASE.
 
     IF mv_idat IS INITIAL.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: the PNG file has no image data`.
     ENDIF.
     IF mv_color_type = 3 AND mv_palette IS INITIAL.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: the PNG file has no palette`.
     ENDIF.
     IF ( mv_color_type = 4 OR mv_color_type = 6 ) AND mv_depth <> 8 AND mv_depth <> 16.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: the PNG file is damaged (bit depth of an image with alpha channel)`.
     ENDIF.
@@ -425,12 +425,12 @@ CLASS zabaputil_cl_util_pdf_image IMPLEMENTATION.
                      |/ColorSpace /DeviceGray /BitsPerComponent { mv_depth } /Filter /FlateDecode | &&
                      |/DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent { mv_depth } | &&
                      |/Columns { mv_width } >>|
-          content  = zabaputil_cl_util_context=>zlib_compress( lv_alpha )
+          content  = zabaputil_cl_util_util_context=>zlib_compress( lv_alpha )
           compress = abap_false ).
 
       result = writer->add_stream(
           dict     = |{ lv_dict } /Filter /FlateDecode { lv_parms } /SMask { lv_mask } 0 R|
-          content  = zabaputil_cl_util_context=>zlib_compress( lv_color )
+          content  = zabaputil_cl_util_util_context=>zlib_compress( lv_color )
           compress = abap_false ).
 
     ELSE.
@@ -481,7 +481,7 @@ CLASS zabaputil_cl_util_pdf_image IMPLEMENTATION.
                         ( x0 = 0 y0 = 1 dx = 1 dy = 2 ) ).
 
     lv_packed = mv_idat.
-    lv_raw = zabaputil_cl_util_context=>zlib_decompress( lv_packed ).
+    lv_raw = zabaputil_cl_util_util_context=>zlib_decompress( lv_packed ).
 
     " the samples of a pixel, alpha included, and their bits
     DATA(lv_channels) = mv_colors.
@@ -567,7 +567,7 @@ CLASS zabaputil_cl_util_pdf_image IMPLEMENTATION.
       INSERT lv_line INTO TABLE lt_hex.
     ENDLOOP.
     lv_raw = concat_lines_of( lt_hex ).
-    result = zabaputil_cl_util_context=>zlib_compress( lv_raw ).
+    result = zabaputil_cl_util_util_context=>zlib_compress( lv_raw ).
 
   ENDMETHOD.
 
@@ -599,7 +599,7 @@ CLASS zabaputil_cl_util_pdf_image IMPLEMENTATION.
 
     DO rows TIMES.
       IF next + 1 + row_bytes > lv_length.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = `PDF: the PNG file is damaged (image data too short)`.
       ENDIF.
@@ -718,7 +718,7 @@ CLASS zabaputil_cl_util_pdf_image IMPLEMENTATION.
 
     " everything in hex characters: two per byte
     lv_packed = mv_idat.
-    lv_raw = zabaputil_cl_util_context=>zlib_decompress( lv_packed ).
+    lv_raw = zabaputil_cl_util_util_context=>zlib_decompress( lv_packed ).
 
     DATA(lv_sample) = mv_depth DIV 4.
     DATA(lv_color_len) = mv_colors * lv_sample.
@@ -726,7 +726,7 @@ CLASS zabaputil_cl_util_pdf_image IMPLEMENTATION.
     DATA(lv_row_len) = 2 + mv_width * lv_pixel.
 
     IF strlen( lv_raw ) < lv_row_len * mv_height.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: the PNG file is damaged (image data too short)`.
     ENDIF.

@@ -69,7 +69,7 @@ CLASS ltcl_writer IMPLEMENTATION.
     " from the table to the end the file is ASCII
     lv_x = substring( val = lv_hex
                       off = lv_pos + 2 ).
-    lv_tail = zabaputil_cl_util_context=>conv_get_string_by_xstring( lv_x ).
+    lv_tail = zabaputil_cl_util_util_context=>conv_get_string_by_xstring( lv_x ).
     SPLIT lv_tail AT |\n| INTO TABLE DATA(lt_line).
 
     cl_abap_unit_assert=>assert_equals( exp = `xref`
@@ -166,7 +166,7 @@ CLASS ltcl_writer IMPLEMENTATION.
 
   METHOD hex_utf16_bmp.
     " A, a-umlaut, the euro sign
-    DATA(lv_text) = zabaputil_cl_util_context=>conv_get_string_by_xstring( CONV xstring( `41C3A4E282AC` ) ).
+    DATA(lv_text) = zabaputil_cl_util_util_context=>conv_get_string_by_xstring( CONV xstring( `41C3A4E282AC` ) ).
     cl_abap_unit_assert=>assert_equals( exp = `FEFF004100E420AC`
                                         act = zabaputil_cl_util_pdf_writer=>hex_utf16( lv_text ) ).
     cl_abap_unit_assert=>assert_equals( exp = `FEFF`
@@ -175,7 +175,7 @@ CLASS ltcl_writer IMPLEMENTATION.
 
   METHOD hex_utf16_astral.
     " U+1F600 is the surrogate pair D83D DE00
-    DATA(lv_text) = zabaputil_cl_util_context=>conv_get_string_by_xstring( CONV xstring( `F09F9880` ) ).
+    DATA(lv_text) = zabaputil_cl_util_util_context=>conv_get_string_by_xstring( CONV xstring( `F09F9880` ) ).
     cl_abap_unit_assert=>assert_equals( exp = `FEFFD83DDE00`
                                         act = zabaputil_cl_util_pdf_writer=>hex_utf16( lv_text ) ).
   ENDMETHOD.
@@ -240,13 +240,13 @@ CLASS ltcl_writer IMPLEMENTATION.
         lo_writer->set_object( id  = 5
                                val = `1` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
     TRY.
         lo_writer->set_stream( id      = 0
                                content = CONV xstring( `00` ) ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 
@@ -263,7 +263,7 @@ CLASS ltcl_writer IMPLEMENTATION.
 
   METHOD stream_deflated.
     TRY.
-        zabaputil_cl_util_context=>gzip_compress( CONV xstring( `00` ) ).
+        zabaputil_cl_util_util_context=>gzip_compress( CONV xstring( `00` ) ).
       CATCH cx_root.
         RETURN.
     ENDTRY.

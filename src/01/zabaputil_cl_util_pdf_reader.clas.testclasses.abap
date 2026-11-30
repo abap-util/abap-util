@@ -193,19 +193,19 @@ CLASS ltcl_reader IMPLEMENTATION.
     TRY.
         lo_reader = NEW #( file_encrypted( ) ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error INTO DATA(lx).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
         cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `encrypted` ) ).
     ENDTRY.
     TRY.
-        lo_reader = NEW #( zabaputil_cl_util_context=>conv_get_xstring_by_string( `no PDF at all, not even close` ) ).
+        lo_reader = NEW #( zabaputil_cl_util_util_context=>conv_get_xstring_by_string( `no PDF at all, not even close` ) ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
     TRY.
         lo_reader = NEW #( content = file_classic( )
                            page    = 2 ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error INTO lx.
+      CATCH zabaputil_cx_util_util_error INTO lx.
         cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `has 1` ) ).
     ENDTRY.
   ENDMETHOD.

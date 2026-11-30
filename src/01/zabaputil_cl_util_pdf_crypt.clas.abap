@@ -261,7 +261,7 @@ CLASS zabaputil_cl_util_pdf_crypt IMPLEMENTATION.
 
   METHOD md5.
 
-    result = zabaputil_cl_util_context=>hash_calculate_raw( val       = val
+    result = zabaputil_cl_util_util_context=>hash_calculate_raw( val       = val
                                                            algorithm = `MD5` ).
 
   ENDMETHOD.
@@ -283,7 +283,7 @@ CLASS zabaputil_cl_util_pdf_crypt IMPLEMENTATION.
     DATA lv_pad TYPE xstring.
 
     lv_pad = `28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A`.
-    DATA(lv_bytes) = zabaputil_cl_util_context=>conv_get_xstring_by_string( CONV string( val ) ).
+    DATA(lv_bytes) = zabaputil_cl_util_util_context=>conv_get_xstring_by_string( CONV string( val ) ).
     IF xstrlen( lv_bytes ) > 32.
       lv_bytes = lv_bytes(32).
     ENDIF.
@@ -575,7 +575,7 @@ CLASS zabaputil_cl_util_pdf_crypt IMPLEMENTATION.
                     b = lv_low
                     c = lv_salt ).
     DATA(lv_key) = md5( lv_data ).
-    lv_iv = zabaputil_cl_util_context=>uuid_get_c32( ).
+    lv_iv = zabaputil_cl_util_util_context=>uuid_get_c32( ).
     DATA(lv_cipher) = aes_cbc( key = lv_key
                                iv  = lv_iv
                                val = val ).
@@ -629,7 +629,7 @@ CLASS zabaputil_cl_util_pdf_crypt IMPLEMENTATION.
             ENDIF.
         ENDCASE.
       ENDIF.
-      lv_hex = zabaputil_cl_util_context=>conv_get_xstring_by_string( lv_char ).
+      lv_hex = zabaputil_cl_util_util_context=>conv_get_xstring_by_string( lv_char ).
       INSERT lv_hex INTO TABLE lt_hex.
       lv_off = lv_off + 1.
     ENDWHILE.

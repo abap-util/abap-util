@@ -777,7 +777,7 @@ CLASS ltcl_form IMPLEMENTATION.
     " the name from a reference typed with the class: in a renamed copy of
     " this repository it is the renamed class
     DATA lo_demo TYPE REF TO zabaputil_cl_util_pdf_demo.
-    DATA(li_data) = zabaputil_cl_util_pdf_form=>data_sample( zabaputil_cl_util_context=>rtti_get_ref_type_name( lo_demo ) ).
+    DATA(li_data) = zabaputil_cl_util_pdf_form=>data_sample( zabaputil_cl_util_util_context=>rtti_get_ref_type_name( lo_demo ) ).
     cl_abap_unit_assert=>assert_bound( li_data ).
     " the class sets nothing: a text shows its name, a table has three rows
     cl_abap_unit_assert=>assert_equals( exp = `NAME in CITY`
@@ -795,15 +795,15 @@ CLASS ltcl_form IMPLEMENTATION.
     DATA lt_name TYPE string_table.
     DATA lo_writer TYPE REF TO zabaputil_cl_util_pdf_writer.
     DATA li_data   TYPE REF TO zabaputil_if_util_pdf_data.
-    lt_name = VALUE #( ( zabaputil_cl_util_context=>rtti_get_ref_type_name( lo_writer ) )
-                       ( zabaputil_cl_util_context=>rtti_get_ref_type_name( li_data ) )
+    lt_name = VALUE #( ( zabaputil_cl_util_util_context=>rtti_get_ref_type_name( lo_writer ) )
+                       ( zabaputil_cl_util_util_context=>rtti_get_ref_type_name( li_data ) )
                        ( `ZABAPUTIL_NO_SUCH_CLASS` )
                        ( `` ) ).
     LOOP AT lt_name INTO DATA(lv_name).
       TRY.
           zabaputil_cl_util_pdf_form=>data_sample( lv_name ).
           cl_abap_unit_assert=>fail( lv_name ).
-        CATCH zabaputil_cx_util_error ##NO_HANDLER.
+        CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
       ENDTRY.
     ENDLOOP.
   ENDMETHOD.
@@ -811,7 +811,7 @@ CLASS ltcl_form IMPLEMENTATION.
   METHOD form_with_its_data_class.
     " what an editor does for its preview: the form names its class
     DATA lo_demo TYPE REF TO zabaputil_cl_util_pdf_demo.
-    ms_form-data_class = zabaputil_cl_util_context=>rtti_get_ref_type_name( lo_demo ).
+    ms_form-data_class = zabaputil_cl_util_util_context=>rtti_get_ref_type_name( lo_demo ).
     ms_form-t_element = VALUE #( ( type = zabaputil_cl_util_pdf_form=>cs_type-text
                                    text = `Order {BSTNK}` ) ).
     DATA(lo_pdf) = zabaputil_cl_util_pdf_form=>build( val  = ms_form
@@ -1726,7 +1726,7 @@ CLASS ltcl_form IMPLEMENTATION.
       TRY.
           zabaputil_cl_util_pdf_form=>parse( lv_text ).
           cl_abap_unit_assert=>fail( lv_text ).
-        CATCH zabaputil_cx_util_error ##NO_HANDLER.
+        CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
       ENDTRY.
     ENDLOOP.
   ENDMETHOD.
@@ -1736,7 +1736,7 @@ CLASS ltcl_form IMPLEMENTATION.
     DATA lo_name TYPE REF TO zabaputil_cl_util_pdf_demo.
     DATA(lo_demo) = NEW zabaputil_cl_util_pdf_demo( ).
     DATA(ls_form) = zabaputil_cl_util_pdf_form=>form_of( lo_demo ).
-    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_util_context=>rtti_get_ref_type_name( lo_name )
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_util_util_context=>rtti_get_ref_type_name( lo_name )
                                         act = ls_form-data_class ).
     cl_abap_unit_assert=>assert_equals( exp = `A4` act = ls_form-format ).
     cl_abap_unit_assert=>assert_equals( exp = 11 act = lines( ls_form-t_element ) ).
@@ -1754,7 +1754,7 @@ CLASS ltcl_form IMPLEMENTATION.
     TRY.
         zabaputil_cl_util_pdf_form=>form_of( li_none ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 

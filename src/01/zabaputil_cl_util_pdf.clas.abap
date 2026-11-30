@@ -7,7 +7,7 @@ CLASS zabaputil_cl_util_pdf DEFINITION
 
     " A PDF document, written in plain ABAP: no Adobe Document Services, no
     " spool, no kernel call beyond the byte conversion and the deflate of
-    " zabaputil_cl_util_context. The same source runs on NW 7.02, Standard
+    " zabaputil_cl_util_util_context. The same source runs on NW 7.02, Standard
     " ABAP and ABAP Cloud.
     "
     "   DATA(lo_pdf) = zabaputil_cl_util_pdf=>create( unit = `mm` ).
@@ -18,7 +18,7 @@ CLASS zabaputil_cl_util_pdf DEFINITION
     "
     " The classes behind it: zabaputil_cl_util_pdf_page draws at fixed
     " positions, zabaputil_cl_util_pdf_layout flows text and tables over pages,
-    " zabaputil_cl_util_pdf_fnt_std / _font_ttf and zabaputil_cl_util_pdf_image are
+    " zabaputil_cl_util_pdf_font_std / _font_ttf and zabaputil_cl_util_pdf_image are
     " the resources, zabaputil_cl_util_pdf_writer writes the file.
 
     "! A new, empty document
@@ -371,7 +371,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
       WHEN `in`.
         result->mv_scale = 72.
       WHEN OTHERS.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = |PDF: { unit } is not a unit (pt, mm, cm, in)|.
     ENDCASE.
@@ -405,7 +405,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
         width = 612.
         height = 1008.
       WHEN OTHERS.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = |PDF: { format } is not a page format (A3, A4, A5, LETTER, LEGAL)|.
     ENDCASE.
@@ -460,7 +460,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
   METHOD page.
 
     IF val < 1 OR val > lines( mt_page ).
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = |PDF: there is no page { val }|.
     ENDIF.
@@ -486,7 +486,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    DATA(lo_std) = NEW zabaputil_cl_util_pdf_fnt_std( name     = ls_font-name
+    DATA(lo_std) = NEW zabaputil_cl_util_pdf_font_std( name     = ls_font-name
                                                   resource = |F{ lines( mt_font ) + 1 }| ).
     IF mo_fallback IS BOUND.
       lo_std->set_fallback( mo_fallback ).
@@ -499,7 +499,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
 
   METHOD set_fallback_font.
 
-    DATA lo_std TYPE REF TO zabaputil_cl_util_pdf_fnt_std.
+    DATA lo_std TYPE REF TO zabaputil_cl_util_pdf_font_std.
 
     mo_fallback = val.
     LOOP AT mt_font ASSIGNING FIELD-SYMBOL(<font>).
@@ -515,8 +515,8 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
 
   METHOD missing_chars.
 
-    DATA lo_std TYPE REF TO zabaputil_cl_util_pdf_fnt_std.
-    DATA lo_ttf TYPE REF TO zabaputil_cl_util_pdf_fnt_ttf.
+    DATA lo_std TYPE REF TO zabaputil_cl_util_pdf_font_std.
+    DATA lo_ttf TYPE REF TO zabaputil_cl_util_pdf_font_ttf.
 
     LOOP AT mt_font ASSIGNING FIELD-SYMBOL(<font>).
       TRY.
@@ -531,7 +531,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
       TRY.
           lo_ttf ?= <font>-font.
           LOOP AT lo_ttf->missing( ) INTO DATA(lv_cp).
-            lv_char = zabaputil_cl_util_pdf_fnt_std=>char( lv_cp ).
+            lv_char = zabaputil_cl_util_pdf_font_std=>char( lv_cp ).
             IF NOT line_exists( result[ table_line = lv_char ] ).
               INSERT lv_char INTO TABLE result.
             ENDIF.
@@ -546,7 +546,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
 
     DATA ls_font TYPE ty_s_font.
 
-    ls_font-font = NEW zabaputil_cl_util_pdf_fnt_ttf( content  = content
+    ls_font-font = NEW zabaputil_cl_util_pdf_font_ttf( content  = content
                                                   resource = |F{ lines( mt_font ) + 1 }|
                                                   subset   = subset
                                                   index    = index ).
@@ -595,7 +595,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
     DATA(lv_level) = to_upper( condense( level ) ).
     IF lv_level <> `MINIMUM` AND lv_level <> `BASIC WL` AND lv_level <> `BASIC` AND lv_level <> `EN 16931`
         AND lv_level <> `EXTENDED` AND lv_level <> `XRECHNUNG`.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = |PDF: { level } is no level of Factur-X (MINIMUM, BASIC WL, BASIC, EN 16931, EXTENDED, XRECHNUNG)|.
     ENDIF.
@@ -619,7 +619,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
     DATA(lv_fx) = `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#`.
     add_xmp( |<rdf:Description rdf:about="" xmlns:fx="{ lv_fx }">| &&
              |<fx:DocumentType>INVOICE</fx:DocumentType>| &&
-             |<fx:DocumentFileName>{ zabaputil_cl_util_context=>c_escape_xml( lv_name ) }</fx:DocumentFileName>| &&
+             |<fx:DocumentFileName>{ zabaputil_cl_util_util_context=>c_escape_xml( lv_name ) }</fx:DocumentFileName>| &&
              |<fx:Version>1.0</fx:Version>| &&
              |<fx:ConformanceLevel>{ lv_level }</fx:ConformanceLevel>| &&
              |</rdf:Description>| ).
@@ -659,7 +659,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
   METHOD set_password.
 
     IF owner IS INITIAL.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: an encrypted file needs an owner password`.
     ENDIF.
@@ -692,7 +692,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
 
     " the properties of the document, as the info dictionary has them
     LOOP AT mt_info ASSIGNING FIELD-SYMBOL(<info>).
-      DATA(lv_text) = zabaputil_cl_util_context=>c_escape_xml( <info>-text ).
+      DATA(lv_text) = zabaputil_cl_util_util_context=>c_escape_xml( <info>-text ).
       CASE <info>-key.
         WHEN `Title`.
           lv_dc = |{ lv_dc }<dc:title><rdf:Alt><rdf:li xml:lang="x-default">{ lv_text }</rdf:li></rdf:Alt></dc:title>|.
@@ -707,7 +707,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
       ENDCASE.
     ENDLOOP.
 
-    result = |<?xpacket begin="{ zabaputil_cl_util_context=>conv_get_string_by_xstring( CONV xstring( `EFBBBF` ) ) }" | &&
+    result = |<?xpacket begin="{ zabaputil_cl_util_util_context=>conv_get_string_by_xstring( CONV xstring( `EFBBBF` ) ) }" | &&
              |id="W5M0MpCehiHzreSzNTczkc9d"?>\n| &&
              |<x:xmpmeta xmlns:x="adobe:ns:meta/">\n| &&
              |<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n| &&
@@ -769,7 +769,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
       ls_attachment-relationship = `Unspecified`.
     ENDIF.
     IF ls_attachment-name IS INITIAL.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_error
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
         EXPORTING
           val = `PDF: an attachment needs a file name`.
     ENDIF.
@@ -783,14 +783,14 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
 
     DATA lv_x TYPE x LENGTH 1.
 
-    DATA(lv_bytes) = zabaputil_cl_util_context=>conv_get_xstring_by_string( CONV string( val ) ).
+    DATA(lv_bytes) = zabaputil_cl_util_util_context=>conv_get_xstring_by_string( CONV string( val ) ).
     DATA(lv_off) = 0.
     WHILE lv_off < xstrlen( lv_bytes ).
       lv_x = lv_bytes+lv_off(1).
       DATA(lv_code) = CONV i( lv_x ).
       IF ( lv_code >= 48 AND lv_code <= 57 ) OR ( lv_code >= 65 AND lv_code <= 90 )
           OR ( lv_code >= 97 AND lv_code <= 122 ) OR lv_code = 43 OR lv_code = 45 OR lv_code = 46.
-        result = result && zabaputil_cl_util_context=>conv_get_string_by_xstring( CONV xstring( lv_x ) ).
+        result = result && zabaputil_cl_util_util_context=>conv_get_string_by_xstring( CONV xstring( lv_x ) ).
       ELSE.
         result = |{ result }#{ lv_x }|.
       ENDIF.
@@ -810,7 +810,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
     ENDIF.
 
     " the time of the document, in the form of a PDF date
-    DATA(lv_stamp) = |{ zabaputil_cl_util_context=>time_get_timestamp( ) }|.
+    DATA(lv_stamp) = |{ zabaputil_cl_util_util_context=>time_get_timestamp( ) }|.
     lv_date = |D:{ substring( val = lv_stamp
                               len = 14 ) }Z|.
 
@@ -870,7 +870,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
       DATA(lv_zadb) = writer->add_object( `<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>` ).
       fonts = | /Helv { lv_helv } 0 R /ZaDb { lv_zadb } 0 R|.
     ENDIF.
-    DATA(lo_helvetica) = NEW zabaputil_cl_util_pdf_fnt_std( name     = `Helvetica`
+    DATA(lo_helvetica) = NEW zabaputil_cl_util_pdf_font_std( name     = `Helvetica`
                                                         resource = `Helv` ).
     DATA(lv_resources) = |/Resources << /Font <<{ fonts } >> >>|.
 
@@ -887,7 +887,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
         DATA(lv_baseline) = ( <field>-height - <field>-size ) / 2 + <field>-size / 5.
         lv_ap = writer->add_stream(
             dict    = |/Type /XObject /Subtype /Form { lv_box } { lv_resources }|
-            content = zabaputil_cl_util_context=>conv_get_xstring_by_string(
+            content = zabaputil_cl_util_util_context=>conv_get_xstring_by_string(
                           |{ lv_frame }\n/Tx BMC q BT /Helv { zabaputil_cl_util_pdf_writer=>num( <field>-size ) } Tf 0 g | &&
                           |2 { zabaputil_cl_util_pdf_writer=>num( lv_baseline ) } Td | &&
                           |{ lo_helvetica->zabaputil_if_util_pdf_font~encode( <field>-value ) } Tj ET Q EMC| ) ).
@@ -901,13 +901,13 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
         DATA(lv_h) = <field>-height.
         lv_on = writer->add_stream(
             dict    = |/Type /XObject /Subtype /Form { lv_box }|
-            content = zabaputil_cl_util_context=>conv_get_xstring_by_string(
+            content = zabaputil_cl_util_util_context=>conv_get_xstring_by_string(
                           |{ lv_frame }\nq 0 G { zabaputil_cl_util_pdf_writer=>num( lv_w / 8 ) } w 1 J 1 j | &&
                           |{ zabaputil_cl_util_pdf_writer=>num( lv_w * 2 / 10 ) } { zabaputil_cl_util_pdf_writer=>num( lv_h * 5 / 10 ) } m | &&
                           |{ zabaputil_cl_util_pdf_writer=>num( lv_w * 4 / 10 ) } { zabaputil_cl_util_pdf_writer=>num( lv_h * 25 / 100 ) } l | &&
                           |{ zabaputil_cl_util_pdf_writer=>num( lv_w * 8 / 10 ) } { zabaputil_cl_util_pdf_writer=>num( lv_h * 8 / 10 ) } l S Q| ) ).
         lv_off = writer->add_stream( dict    = |/Type /XObject /Subtype /Form { lv_box }|
-                                     content = zabaputil_cl_util_context=>conv_get_xstring_by_string( lv_frame ) ).
+                                     content = zabaputil_cl_util_util_context=>conv_get_xstring_by_string( lv_frame ) ).
         DATA(lv_state) = COND string( WHEN <field>-checked = abap_true THEN `/Yes` ELSE `/Off` ).
         lv_dict = |{ lv_dict }/FT /Btn /V { lv_state } /AS { lv_state } /DA (/ZaDb 0 Tf 0 g) | &&
                   |/MK << /CA (4) /BC [0.5] >> /AP << /N << /Yes { lv_on } 0 R /Off { lv_off } 0 R >> >> >>|.
@@ -1074,11 +1074,11 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
 
     " PDF/A embeds every font: a standard font is a reason to stop
     IF mv_pdfa = abap_true.
-      DATA lo_std TYPE REF TO zabaputil_cl_util_pdf_fnt_std.
+      DATA lo_std TYPE REF TO zabaputil_cl_util_pdf_font_std.
       LOOP AT mt_font ASSIGNING FIELD-SYMBOL(<std>).
         TRY.
             lo_std ?= <std>-font.
-            RAISE EXCEPTION TYPE zabaputil_cx_util_error
+            RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
               EXPORTING
                 val = |PDF/A: the standard font { lo_std->name( ) } is not embedded - use font_ttf( )|.
           CATCH cx_sy_move_cast_error ##NO_HANDLER.
@@ -1087,7 +1087,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
       " the appearance of a text field is in Helvetica
       LOOP AT mt_page INTO DATA(lo_field_page).
         IF lo_field_page->fields( ) IS NOT INITIAL.
-          RAISE EXCEPTION TYPE zabaputil_cx_util_error
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
             EXPORTING
               val = `PDF/A: the fields of a form are written in Helvetica, which is not embedded`.
         ENDIF.
@@ -1095,7 +1095,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
       " nor does it show the missing glyph
       DATA(lt_missing) = missing_chars( ).
       IF lt_missing IS NOT INITIAL.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = |PDF/A: the fonts have no glyph for { concat_lines_of( table = lt_missing
                                                                          sep   = ` ` ) }|.
@@ -1110,11 +1110,11 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
     DATA lo_crypt TYPE REF TO zabaputil_cl_util_pdf_crypt.
     IF mv_owner IS NOT INITIAL.
       IF mv_pdfa = abap_true.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_error
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = `PDF/A: an archive file is not encrypted`.
       ENDIF.
-      lv_crypt_file_id = to_upper( zabaputil_cl_util_context=>uuid_get_c32( ) ).
+      lv_crypt_file_id = to_upper( zabaputil_cl_util_util_context=>uuid_get_c32( ) ).
       lo_crypt = NEW #( user        = mv_user
                         owner       = mv_owner
                         permissions = mv_permission
@@ -1183,7 +1183,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
       DATA(lv_page_index) = sy-tabix.
 
       DATA(lv_content) = lo_writer->add_stream(
-          zabaputil_cl_util_context=>conv_get_xstring_by_string( lo_page->content( ) ) ).
+          zabaputil_cl_util_util_context=>conv_get_xstring_by_string( lo_page->content( ) ) ).
 
       CLEAR lv_annots.
       LOOP AT lo_page->annotations( ) INTO DATA(lv_annotation).
@@ -1252,12 +1252,12 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
     DATA lv_pdf_date TYPE string.
     DATA lv_file_id  TYPE string.
     IF mv_pdfa = abap_true.
-      DATA(lv_stamp) = |{ zabaputil_cl_util_context=>time_get_timestamp( ) }|.
+      DATA(lv_stamp) = |{ zabaputil_cl_util_util_context=>time_get_timestamp( ) }|.
       lv_date = |{ lv_stamp(4) }-{ lv_stamp+4(2) }-{ lv_stamp+6(2) }T{ lv_stamp+8(2) }:{ lv_stamp+10(2) }:{ lv_stamp+12(2) }+00:00|.
       lv_pdf_date = |D:{ lv_stamp(14) }+00'00'|.
       DATA(lv_metadata) = lo_writer->add_stream(
           dict     = `/Type /Metadata /Subtype /XML`
-          content  = zabaputil_cl_util_context=>conv_get_xstring_by_string( xmp( lv_date ) )
+          content  = zabaputil_cl_util_util_context=>conv_get_xstring_by_string( xmp( lv_date ) )
           compress = abap_false ).
       DATA(lv_profile) = lo_writer->add_stream( dict    = `/N 3`
                                                 content = srgb_profile( ) ).
@@ -1265,7 +1265,7 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
           |<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB IEC61966-2.1) | &&
           |/Info (sRGB IEC61966-2.1) /DestOutputProfile { lv_profile } 0 R >>| ).
       lv_catalog_extra = |{ lv_catalog_extra } /Metadata { lv_metadata } 0 R /OutputIntents [{ lv_intent } 0 R]|.
-      lv_file_id = substring( val = to_upper( zabaputil_cl_util_context=>hash_calculate(
+      lv_file_id = substring( val = to_upper( zabaputil_cl_util_util_context=>hash_calculate(
                                                   |{ lv_stamp }{ lines( mt_page ) }{ lines( mt_font ) }{ lv_kids }| ) )
                               len = 32 ).
     ENDIF.

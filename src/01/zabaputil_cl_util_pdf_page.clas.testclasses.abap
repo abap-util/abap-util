@@ -66,7 +66,7 @@ CLASS ltcl_page IMPLEMENTATION.
     mo_page = NEW #( width  = 600
                      height = 800
                      scale  = 1 ).
-    mo_font = NEW zabaputil_cl_util_pdf_fnt_std( name     = `Courier`
+    mo_font = NEW zabaputil_cl_util_pdf_font_std( name     = `Courier`
                                              resource = `F1` ).
   ENDMETHOD.
 
@@ -169,12 +169,12 @@ CLASS ltcl_page IMPLEMENTATION.
                        y   = 20
                        val = `Hi` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
     TRY.
         mo_page->text_width( `Hi` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabaputil_cx_util_error ##NO_HANDLER.
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
   ENDMETHOD.
 
@@ -216,7 +216,7 @@ CLASS ltcl_page IMPLEMENTATION.
       TRY.
           mo_page->set_fill_color( lv_bad ).
           cl_abap_unit_assert=>fail( lv_bad ).
-        CATCH zabaputil_cx_util_error ##NO_HANDLER.
+        CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
       ENDTRY.
     ENDLOOP.
     cl_abap_unit_assert=>assert_initial( mo_page->content( ) ).
