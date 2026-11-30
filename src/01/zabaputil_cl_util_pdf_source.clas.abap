@@ -836,7 +836,7 @@ CLASS zabaputil_cl_util_pdf_source IMPLEMENTATION.
     ENDIF.
     IF has_interface( val ) = abap_false.
       INSERT VALUE #( type = `Warning`
-                      text = `The public section names no interface of a form (INTERFACES ...if_pdf_data.): the class is no form.` )
+                      text = `The public section names no interface of a form (INTERFACES ...pdf_data.): the class is no form.` )
              INTO TABLE result.
     ENDIF.
 
@@ -1069,7 +1069,7 @@ CLASS zabaputil_cl_util_pdf_source IMPLEMENTATION.
     " it has none: the interface the class names, if it names one of a form
     DATA(lv_interface) = interface.
     LOOP AT statements( public_section( val ) ) INTO DATA(lv_statement).
-      IF lv_statement CP `INTERFACES *IF_PDF_DATA`.
+      IF lv_statement CP `INTERFACES *PDF_DATA`.
         lv_interface = substring_after( val = lv_statement
                                         sub = ` ` ).
         EXIT.
@@ -1399,7 +1399,7 @@ CLASS zabaputil_cl_util_pdf_source IMPLEMENTATION.
   METHOD has_interface.
 
     LOOP AT statements( public_section( val ) ) INTO DATA(lv_statement).
-      IF lv_statement CP `INTERFACES *IF_PDF_DATA`.
+      IF lv_statement CP `INTERFACES *PDF_DATA`.
         result = abap_true.
         RETURN.
       ENDIF.

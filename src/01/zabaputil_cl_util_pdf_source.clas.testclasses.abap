@@ -365,6 +365,11 @@ CLASS ltcl_source IMPLEMENTATION.
 
   METHOD interface_of_a_form.
     cl_abap_unit_assert=>assert_true( zabaputil_cl_util_pdf_source=>has_interface( mv_class ) ).
+    " under every name a copy gives it: the catalog's, a consumer's (z2ui5_if_utk_pdf_data)
+    cl_abap_unit_assert=>assert_true(
+        zabaputil_cl_util_pdf_source=>has_interface( |CLASS zcl_a DEFINITION.\n  PUBLIC SECTION.\n    INTERFACES zabaputil_if_util_pdf_data.\nENDCLASS.| ) ).
+    cl_abap_unit_assert=>assert_true(
+        zabaputil_cl_util_pdf_source=>has_interface( |CLASS zcl_a DEFINITION.\n  PUBLIC SECTION.\n    INTERFACES z2ui5_if_utk_pdf_data.\nENDCLASS.| ) ).
     cl_abap_unit_assert=>assert_false(
         zabaputil_cl_util_pdf_source=>has_interface( |CLASS zcl_a DEFINITION.\n  PUBLIC SECTION.\n    INTERFACES zif_other.\nENDCLASS.| ) ).
     " in a comment it is not named
