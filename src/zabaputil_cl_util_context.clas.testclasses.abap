@@ -2808,10 +2808,10 @@ CLASS ltcl_dyn_call IMPLEMENTATION.
   METHOD interface_method.
     " the cloud branches of tr_* reach XCO this way: GET_NODE_TYPE is a
     " method of the interface only (no alias in the class), so it is
-    " called as ZABAPUTIL_IF_UTIL_AJSON~GET_NODE_TYPE, its one importing
+    " called as ZABAPUTIL_IF_AJSON~GET_NODE_TYPE, its one importing
     " parameter filled from arg
     FIELD-SYMBOLS <value> TYPE any.
-    DATA(lo_json) = zabaputil_cl_util_ajson=>parse( `{"a":"x"}` ).
+    DATA(lo_json) = zabaputil_cl_ajson=>parse( `{"a":"x"}` ).
     DATA(lr_value) = zabaputil_cl_util_context=>dyn_call( obj  = lo_json
                                                          name = `get_node_type`
                                                          arg  = `/a` ).
@@ -2822,7 +2822,7 @@ CLASS ltcl_dyn_call IMPLEMENTATION.
 
   METHOD missing_member.
     TRY.
-        zabaputil_cl_util_context=>dyn_call( obj  = zabaputil_cl_util_ajson=>create_empty( )
+        zabaputil_cl_util_context=>dyn_call( obj  = zabaputil_cl_ajson=>create_empty( )
                                              name = `NO_SUCH_MEMBER` ).
         cl_abap_unit_assert=>fail( ).
       CATCH zabaputil_cx_util_error ##NO_HANDLER.
@@ -6069,8 +6069,8 @@ CLASS ltcl_sync_downstream IMPLEMENTATION.
   METHOD test_impl_intf_app.
 
     cl_abap_unit_assert=>assert_true(
-        zabaputil_cl_util_context=>rtti_check_class_impl_intf( class = `ZABAPUTIL_CL_UTIL_AJSON`
-                                                               intf  = `ZABAPUTIL_IF_UTIL_AJSON` ) ).
+        zabaputil_cl_util_context=>rtti_check_class_impl_intf( class = `ZABAPUTIL_CL_AJSON`
+                                                               intf  = `ZABAPUTIL_IF_AJSON` ) ).
 
   ENDMETHOD.
 
@@ -6078,8 +6078,8 @@ CLASS ltcl_sync_downstream IMPLEMENTATION.
 
     " the interface name is normalised the way a class name is
     cl_abap_unit_assert=>assert_true(
-        zabaputil_cl_util_context=>rtti_check_class_impl_intf( class = `ZABAPUTIL_CL_UTIL_AJSON`
-                                                               intf  = `zabaputil_if_util_ajson` ) ).
+        zabaputil_cl_util_context=>rtti_check_class_impl_intf( class = `ZABAPUTIL_CL_AJSON`
+                                                               intf  = `zabaputil_if_ajson` ) ).
 
   ENDMETHOD.
 
@@ -6088,7 +6088,7 @@ CLASS ltcl_sync_downstream IMPLEMENTATION.
     " exists, is a class, implements something else entirely
     cl_abap_unit_assert=>assert_false(
         zabaputil_cl_util_context=>rtti_check_class_impl_intf( class = `ZABAPUTIL_CL_UTIL_CONTEXT`
-                                                               intf  = `ZABAPUTIL_IF_UTIL_AJSON` ) ).
+                                                               intf  = `ZABAPUTIL_IF_AJSON` ) ).
 
   ENDMETHOD.
 
@@ -6096,7 +6096,7 @@ CLASS ltcl_sync_downstream IMPLEMENTATION.
 
     cl_abap_unit_assert=>assert_false(
         zabaputil_cl_util_context=>rtti_check_class_impl_intf( class = `ZCL_THIS_CLASS_DOES_NOT_EXIST`
-                                                               intf  = `ZABAPUTIL_IF_UTIL_AJSON` ) ).
+                                                               intf  = `ZABAPUTIL_IF_AJSON` ) ).
 
   ENDMETHOD.
 
@@ -6104,8 +6104,8 @@ CLASS ltcl_sync_downstream IMPLEMENTATION.
 
     " an interface is not a class - it cannot be created, so it is no app
     cl_abap_unit_assert=>assert_false(
-        zabaputil_cl_util_context=>rtti_check_class_impl_intf( class = `ZABAPUTIL_IF_UTIL_AJSON`
-                                                               intf  = `ZABAPUTIL_IF_UTIL_AJSON` ) ).
+        zabaputil_cl_util_context=>rtti_check_class_impl_intf( class = `ZABAPUTIL_IF_AJSON`
+                                                               intf  = `ZABAPUTIL_IF_AJSON` ) ).
 
   ENDMETHOD.
 
@@ -6113,10 +6113,10 @@ CLASS ltcl_sync_downstream IMPLEMENTATION.
 
     " what a consumer does with it: the implementation pre-check of a
     " dynamically named class, with no name spelled out at all
-    DATA li_app TYPE REF TO zabaputil_if_util_ajson.
+    DATA li_app TYPE REF TO zabaputil_if_ajson.
     DATA lo_app TYPE REF TO object.
 
-    lo_app = zabaputil_cl_util_ajson=>create_empty( ).
+    lo_app = zabaputil_cl_ajson=>create_empty( ).
     cl_abap_unit_assert=>assert_true(
         zabaputil_cl_util_context=>rtti_check_class_impl_intf(
             class = zabaputil_cl_util_context=>rtti_get_classname_by_ref( lo_app )
@@ -6128,10 +6128,10 @@ CLASS ltcl_sync_downstream IMPLEMENTATION.
 
     " the name a dynamic lookup needs, taken from a declaration - which a
     " namespace rename rewrites - instead of a literal, which it does not
-    DATA li_app TYPE REF TO zabaputil_if_util_ajson.
+    DATA li_app TYPE REF TO zabaputil_if_ajson.
 
     cl_abap_unit_assert=>assert_equals(
-        exp = `ZABAPUTIL_IF_UTIL_AJSON`
+        exp = `ZABAPUTIL_IF_AJSON`
         act = zabaputil_cl_util_context=>rtti_get_ref_type_name( li_app ) ).
 
   ENDMETHOD.
@@ -6207,7 +6207,7 @@ CLASS ltcl_sync_downstream IMPLEMENTATION.
 
     " the answer is cached per upper-case name, so the spelling of the FIRST
     " question must not decide the answer to every later one
-    DATA li_app TYPE REF TO zabaputil_if_util_ajson.
+    DATA li_app TYPE REF TO zabaputil_if_ajson.
     DATA(lv_name) = zabaputil_cl_util_context=>rtti_get_ref_type_name( li_app ).
 
     cl_abap_unit_assert=>assert_false( zabaputil_cl_util_context=>rtti_check_class_exists( `zz_no_such_class_4711` ) ).

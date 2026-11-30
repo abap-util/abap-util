@@ -59,7 +59,7 @@ abap-util (master catalog, this repo)             Downstream projects (vendored 
 
    **Decided in the 2026-11 review (the next sync must not re-open these):**
    - The table lookups of `boolean_check_by_data`, `rtti_check_class_exists`, `rtti_check_class_impl_intf` and `rtti_get_t_attri_by_any` stay `ASSIGN itab[ ... ]` here; abap2UI5 writes them as `READ TABLE ... REFERENCE INTO`, which this repository's lint forbids (`forbidden_statement`). Same behaviour, not a sync item.
-   - `xml_srtti_descr` names the S-RTTI mirror by this repository's prefix (`zabaputil_cl_util_srt_type`); a consumer's own prefix there is a rename, not drift.
+   - `xml_srtti_descr` names the S-RTTI mirror by this repository's prefix (`zabaputil_cl_srt_typedescr`); a consumer's own prefix there is a rename, not drift.
    - `zabaputil_cl_util_http=>client_request_cloud` / `client_execute_cloud` call the client, request and response objects by their interface names (`IF_WEB_HTTP_CLIENT~EXECUTE`, `IF_WEB_HTTP_REQUEST~SET_TEXT`, ...). abap2UI5's copy still uses the bare names, which resolve only where the implementing class declares aliases - the master is right, the copy is to be refreshed.
    - `_read_e070` fills `transport` with the request (STRKORR) and `task` with the task (TRKORR), and `bus_tr_add` writes to `task`. Before 2026-11 the two were swapped; a consumer copy that still swaps them is outdated, not ahead.
    - `lang_sap_to_iso` keeps the SAP language key case-sensitive (`c` Catalan, `C` Czech) - never upper-case it.
@@ -198,7 +198,7 @@ A consumer that vendors a class of this catalog without a manifest is compared b
 
 ## Rules for AI Assistants
 
-1. **Do not modify `src/00/01/` (ajson) and `src/00/02/` (S-RTTI)** — copied by `vendor-mirror.yaml` from this organization's mirror repositories ([mirror-ajson](https://github.com/abap-util/mirror-ajson), [mirror-srtti](https://github.com/abap-util/mirror-srtti)), which rename the upstream projects to `zabaputil_*_util_` (`zabaputil_cl_util_ajson`, `zabaputil_cl_util_srt_type`, ...; until 2026-11 `zabaputil_cl_ajson`, `zabaputil_cl_srt_typedescr` - each mirror's README lists the shortened names) and apply their local patches. A change belongs there (upstream, or the mirror's `.github/scripts/patch.mjs`); abap2UI5 vendors from the same two mirrors and renames on its side.
+1. **Do not modify `src/00/01/` (ajson) and `src/00/02/` (S-RTTI)** — copied by `vendor-mirror.yaml` from this organization's mirror repositories ([mirror-ajson](https://github.com/abap-util/mirror-ajson), [mirror-srtti](https://github.com/abap-util/mirror-srtti)), which rename the upstream projects to `zabaputil_` and apply their local patches. A change belongs there (upstream, or the mirror's `.github/scripts/patch.mjs`); abap2UI5 vendors from the same two mirrors and renames on its side.
 2. **Never break the master-catalog contract** (see above): this repository must remain the superset of all utility methods across all consumers — for *every* vendored class, not only the context class. Methods added downstream are merged back here by the periodic AI sync, and unit tests live here.
 3. **Always run `npx abaplint`** before considering changes complete.
 4. **Multi-environment compatibility** — code must work on NW 7.02, Standard ABAP, and ABAP Cloud. No direct use of on-premise-only or cloud-only APIs without a dynamic-call branch.
