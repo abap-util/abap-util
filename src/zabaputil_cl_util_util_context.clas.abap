@@ -1359,11 +1359,16 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     "! variable-length field that is followed by another field.
     "! @parameter separator      | separator instead of GS (ASCII 29)
     "! @parameter human_readable | abap_true: `(01)...(10)...` for the label text
+    "! @parameter check_digit    | abap_true: the value of a GS1 key that ends
+    "!                             with a check digit (SSCC, GTIN, GLN, GSRN),
+    "!                             given as its digits one short, gets the check
+    "!                             digit; a value of the full length stays as it is
     CLASS-METHODS barcode_gs1_build
       IMPORTING
         t_gs1          TYPE ty_t_gs1
         separator      TYPE clike     OPTIONAL
         human_readable TYPE abap_bool DEFAULT abap_false
+        check_digit    TYPE abap_bool DEFAULT abap_false
       RETURNING
         VALUE(result)  TYPE string.
 
@@ -21510,11 +21515,15 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
     ENDIF.
 
     LOOP AT t_gs1 INTO DATA(ls_gs1).
+      DATA(ls_rule) = barcode_gs1_find_rule( ls_gs1-ai ).
+      IF check_digit = abap_true AND ls_rule-check = abap_true AND ls_rule-ai_len = strlen( ls_gs1-ai )
+          AND strlen( ls_gs1-value ) = ls_rule-len - 1 AND ls_gs1-value CO `0123456789`.
+        ls_gs1-value = ls_gs1-value && barcode_gs1_calc_check_digit( ls_gs1-value ).
+      ENDIF.
       IF human_readable = abap_true.
         result = |{ result }({ ls_gs1-ai }){ ls_gs1-value }|.
         CONTINUE.
       ENDIF.
-      DATA(ls_rule) = barcode_gs1_find_rule( ls_gs1-ai ).
       IF ls_rule IS INITIAL OR ls_rule-ai_len <> strlen( ls_gs1-ai ).
         RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING

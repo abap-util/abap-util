@@ -11,6 +11,7 @@ CLASS ltcl_barcode DEFINITION FINAL
     METHODS a_blank_is_a_symbol   FOR TESTING.
     METHODS gs1_sscc              FOR TESTING.
     METHODS gs1_variable_length   FOR TESTING.
+    METHODS gs1_check_digit       FOR TESTING.
     METHODS no_such_character     FOR TESTING.
     METHODS nothing_to_encode     FOR TESTING.
     METHODS no_gs1_data           FOR TESTING.
@@ -55,6 +56,24 @@ CLASS ltcl_barcode IMPLEMENTATION.
         exp = `11010011100111101011101100110011010010001100110011011001110110111010111011000110110011001101100110011001001000100011010001` &&
               `11010011001111010111011001000100101111011101000110111010001110110110111000101100100111011001110010110000100101100011101011`
         act = zabaputil_cl_util_pdf_barcode=>code128( `(02)04012345000009(37)24(10)LOT42` ) ).
+  ENDMETHOD.
+
+  METHOD gs1_check_digit.
+    " a key one digit short is the key with its check digit; a full one -
+    " the SSCC of gs1_sscc, whose last digit is not its check digit - is
+    " encoded as it is
+    cl_abap_unit_assert=>assert_equals(
+        exp = zabaputil_cl_util_pdf_barcode=>code128( `(00)340123450000000017` )
+        act = zabaputil_cl_util_pdf_barcode=>code128( `(00)34012345000000001` ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = zabaputil_cl_util_pdf_barcode=>code128( `(02)04012345000009(37)24(10)LOT42` )
+        act = zabaputil_cl_util_pdf_barcode=>code128( `(02)0401234500000(37)24(10)LOT42` ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = `(00)340123450000000017(37)24`
+        act = zabaputil_cl_util_pdf_barcode=>gs1_text( `(00)34012345000000001(37)24` ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = `(00)340123450000000018`
+        act = zabaputil_cl_util_pdf_barcode=>gs1_text( `(00)340123450000000018` ) ).
   ENDMETHOD.
 
   METHOD no_such_character.

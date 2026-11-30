@@ -19,6 +19,7 @@ CLASS ltcl_page DEFINITION FINAL
     METHODS text_without_font       FOR TESTING.
     METHODS text_color_bracketed    FOR TESTING.
     METHODS text_color_like_fill    FOR TESTING.
+    METHODS text_color_after_restore FOR TESTING.
     METHODS colors                  FOR TESTING.
     METHODS color_invalid           FOR TESTING.
     METHODS line_and_width          FOR TESTING.
@@ -199,6 +200,22 @@ CLASS ltcl_page IMPLEMENTATION.
                    val = `Hi` ).
     cl_abap_unit_assert=>assert_equals( exp = |1 0 0 rg\nBT /F1 12 Tf 10 780 Td <4869> Tj ET|
                                         act = mo_page->content( ) ).
+  ENDMETHOD.
+
+  METHOD text_color_after_restore.
+    " the fill colour set between save( ) and restore( ) is gone with Q: a
+    " black text after it is black again - not the grey the state is in
+    mo_page->set_font( mo_font ).
+    mo_page->set_fill_color( `E8E8E8` ).
+    mo_page->save( ).
+    mo_page->set_fill_color( `000000` ).
+    mo_page->restore( ).
+    mo_page->text( x   = 10
+                   y   = 20
+                   val = `Hi` ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = |0.91 0.91 0.91 rg\nq\n0 0 0 rg\nQ\nq 0 0 0 rg BT /F1 12 Tf 10 780 Td <4869> Tj ET Q|
+        act = mo_page->content( ) ).
   ENDMETHOD.
 
   METHOD colors.

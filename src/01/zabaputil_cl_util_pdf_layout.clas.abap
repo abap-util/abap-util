@@ -33,6 +33,15 @@ CLASS zabaputil_cl_util_pdf_layout DEFINITION
         width TYPE f,
         "! L, C or R
         align TYPE string,
+        "! the cells of the data rows as a barcode of their text instead of
+        "! the text: CODE128, EAN13, QR or DATAMATRIX
+        "! (zabaputil_cl_util_pdf_barcode=>cs_type); empty for the text. The
+        "! header row and the sums stay texts, an empty cell stays empty. The
+        "! symbol fills the cell with its quiet zone inside
+        symbology TYPE string,
+        "! the height of the bars of a linear barcode, 10 mm without it; the
+        "! largest side of a matrix code, the width of the column without it
+        height    TYPE f,
       END OF ty_s_column.
     TYPES ty_t_column TYPE STANDARD TABLE OF ty_s_column WITH EMPTY KEY.
     "! the rows of a table as texts, a string_table per row
@@ -378,7 +387,10 @@ CLASS zabaputil_cl_util_pdf_layout DEFINITION
 
     TYPES:
       BEGIN OF ty_s_cell,
-        t_line TYPE string_table,
+        t_line  TYPE string_table,
+        "! a cell of a barcode column: its text, and how high the symbol is
+        barcode TYPE string,
+        height  TYPE f,
       END OF ty_s_cell.
     TYPES ty_t_cell TYPE STANDARD TABLE OF ty_s_cell WITH EMPTY KEY.
 
@@ -487,6 +499,14 @@ CLASS zabaputil_cl_util_pdf_layout DEFINITION
         VALUE(result) TYPE string_table.
 
     METHODS table_header.
+    "! The box of the barcode of a cell: as wide as the column inside its
+    "! padding; a matrix code is square
+    METHODS barcode_box
+      IMPORTING
+        column TYPE ty_s_column
+      EXPORTING
+        width  TYPE f
+        height TYPE f.
 
     "! The rows of a table, its sums among them
     METHODS table_lines
@@ -1408,6 +1428,32 @@ CLASS zabaputil_cl_util_pdf_layout IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD barcode_box.
+
+    " 10 mm of bars: the unit of the document is mv_scale points
+    CONSTANTS lc_bars_pt TYPE f VALUE '28.3465'.
+
+    DATA(lv_pad) = 3 / mv_scale.
+    width = column-width - lv_pad * 2.
+    IF width < 0.
+      width = 0.
+    ENDIF.
+    DATA(lv_symbology) = to_upper( condense( column-symbology ) ).
+    IF lv_symbology = zabaputil_cl_util_pdf_barcode=>cs_type-qr OR lv_symbology = zabaputil_cl_util_pdf_barcode=>cs_type-datamatrix.
+      height = width.
+      IF column-height > 0 AND column-height < width.
+        height = column-height.
+      ENDIF.
+      width = height.
+      RETURN.
+    ENDIF.
+    height = column-height.
+    IF height <= 0.
+      height = lc_bars_pt / mv_scale.
+    ENDIF.
+
+  ENDMETHOD.
+
   METHOD carry_cells.
 
     " a cell per column: the sum carried, or nothing
@@ -1483,6 +1529,7 @@ CLASS zabaputil_cl_util_pdf_layout IMPLEMENTATION.
     DATA lv_fit     TYPE i.
     DATA lv_reserve TYPE f.
     DATA lv_fresh   TYPE f.
+    DATA lv_need    TYPE i.
 
     CONSTANTS lc_tolerance TYPE f VALUE '0.001'.
 
@@ -1495,6 +1542,20 @@ CLASS zabaputil_cl_util_pdf_layout IMPLEMENTATION.
       CLEAR lv_cell.
       IF lv_index <= lines( cells ).
         lv_cell = cells[ lv_index ].
+      ENDIF.
+      CLEAR ls_wrapped.
+      " a data row of a barcode column: the symbol, as many lines high as
+      " it needs - so a row with a barcode is never cut
+      IF <column>-symbology IS NOT INITIAL AND kind = cs_kind-data AND lv_cell IS NOT INITIAL.
+        ls_wrapped-barcode = lv_cell.
+        barcode_box( EXPORTING column = <column>
+                     IMPORTING height = ls_wrapped-height ).
+        lv_need = ceil( ls_wrapped-height / lv_height - lc_tolerance ).
+        IF lv_need > lv_lines.
+          lv_lines = lv_need.
+        ENDIF.
+        INSERT ls_wrapped INTO TABLE lt_wrapped.
+        CONTINUE.
       ENDIF.
       ls_wrapped-t_line = wrap_font( font  = font
                                      val   = lv_cell
@@ -1582,6 +1643,15 @@ CLASS zabaputil_cl_util_pdf_layout IMPLEMENTATION.
     DATA lv_align  TYPE string.
     DATA lv_fill   TYPE string.
     DATA lv_width  TYPE f.
+    DATA lv_bar_x  TYPE f.
+    DATA lv_bar_w  TYPE f.
+    DATA lv_bar_h  TYPE f.
+    DATA lv_bar_y  TYPE f.
+    DATA lv_module TYPE f.
+    DATA lv_quiet  TYPE i.
+    DATA lv_cols   TYPE i.
+    DATA lv_symbology TYPE string.
+    DATA lt_module TYPE string_table.
 
     DATA(lv_pad) = 3 / mv_scale.
     DATA(lv_height) = line_height( ).
@@ -1640,6 +1710,48 @@ CLASS zabaputil_cl_util_pdf_layout IMPLEMENTATION.
 
       lv_text_y = mv_y + lv_pad + baseline( font ).
       ASSIGN cells[ lv_index ] TO FIELD-SYMBOL(<wrapped>).
+      IF <wrapped>-barcode IS NOT INITIAL AND first = 1.
+        barcode_box( EXPORTING column = <column>
+                     IMPORTING width  = lv_bar_w
+                               height = lv_bar_h ).
+        CASE lv_align.
+          WHEN `R`.
+            lv_bar_x = lv_x + <column>-width - lv_pad - lv_bar_w.
+          WHEN `C`.
+            lv_bar_x = lv_x + ( <column>-width - lv_bar_w ) / 2.
+          WHEN OTHERS.
+            lv_bar_x = lv_x + lv_pad.
+        ENDCASE.
+        " the quiet zone a scanner needs is inside the box - a cell has
+        " its lines around it, nobody can leave it free there
+        lv_symbology = to_upper( condense( <column>-symbology ) ).
+        lt_module = zabaputil_cl_util_pdf_barcode=>modules( type = lv_symbology
+                                                       val  = <wrapped>-barcode ).
+        lv_quiet = SWITCH #( lv_symbology
+                             WHEN zabaputil_cl_util_pdf_barcode=>cs_type-qr         THEN 4
+                             WHEN zabaputil_cl_util_pdf_barcode=>cs_type-datamatrix THEN 1
+                             WHEN zabaputil_cl_util_pdf_barcode=>cs_type-ean13      THEN 11
+                             ELSE 10 ).
+        lv_cols = 1.
+        IF lt_module IS NOT INITIAL.
+          lv_cols = strlen( lt_module[ 1 ] ).
+        ENDIF.
+        lv_module = lv_bar_w / ( lv_cols + 2 * lv_quiet ).
+        lv_bar_x = lv_bar_x + lv_quiet * lv_module.
+        lv_bar_y = mv_y + lv_pad.
+        IF lines( lt_module ) > 1.
+          lv_bar_y = lv_bar_y + lv_quiet * lv_module.
+          lv_bar_h = lv_bar_w - 2 * lv_quiet * lv_module.
+        ENDIF.
+        lv_bar_w = lv_cols * lv_module.
+        zabaputil_cl_util_pdf_barcode=>draw_symbol( page = mo_page
+                                               type = lv_symbology
+                                               val  = <wrapped>-barcode
+                                               x    = lv_bar_x
+                                               y    = lv_bar_y
+                                               w    = lv_bar_w
+                                               h    = lv_bar_h ).
+      ENDIF.
       LOOP AT <wrapped>-t_line INTO DATA(lv_line) FROM first TO last.
         mo_page->text( x     = lv_text_x
                        y     = lv_text_y

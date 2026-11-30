@@ -6662,6 +6662,7 @@ CLASS ltcl_barcode_gs1 DEFINITION FINAL
     METHODS parse_errors             FOR TESTING.
     METHODS build_roundtrip          FOR TESTING.
     METHODS build_human_readable     FOR TESTING.
+    METHODS build_check_digit     FOR TESTING.
     METHODS get_value_prefix         FOR TESTING.
     METHODS check_digit              FOR TESTING.
 
@@ -6876,6 +6877,40 @@ CLASS ltcl_barcode_gs1 IMPLEMENTATION.
         exp = `(01)09506000134352(10)ABC`
         act = zabaputil_cl_util_util_context=>barcode_gs1_build( t_gs1          = lt_gs1
                                                             human_readable = abap_true ) ).
+
+  ENDMETHOD.
+
+  METHOD build_check_digit.
+
+    " a key one digit short gets its check digit, a full one stays as it is,
+    " and a value that is no key, or no digits, is not touched
+    DATA(lt_gs1) = VALUE zabaputil_cl_util_util_context=>ty_t_gs1( ( ai = `00` value = `34012345000000001` )
+                                                              ( ai = `01` value = `09506000134352` )
+                                                              ( ai = `414` value = `401234500000` )
+                                                              ( ai = `02` value = `0401234500000` )
+                                                              ( ai = `10` value = `1234567890123` ) ).
+
+    cl_abap_unit_assert=>assert_equals(
+        exp = `(00)340123450000000017(01)09506000134352(414)4012345000009(02)04012345000009(10)1234567890123`
+        act = zabaputil_cl_util_util_context=>barcode_gs1_build( t_gs1          = lt_gs1
+                                                            human_readable = abap_true
+                                                            check_digit    = abap_true ) ).
+
+    " without the option nothing is added
+    cl_abap_unit_assert=>assert_equals(
+        exp = `(00)34012345000000001`
+        act = zabaputil_cl_util_util_context=>barcode_gs1_build(
+                  t_gs1          = VALUE #( ( ai = `00` value = `34012345000000001` ) )
+                  human_readable = abap_true ) ).
+
+    " what is built with it is what the parser accepts with its check
+    DATA(lv_code) = zabaputil_cl_util_util_context=>barcode_gs1_build( t_gs1       = lt_gs1
+                                                                  check_digit = abap_true ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = `340123450000000017`
+        act = zabaputil_cl_util_util_context=>barcode_gs1_get_value(
+                  t_gs1 = zabaputil_cl_util_util_context=>barcode_gs1_parse( lv_code )
+                  ai    = `00` ) ).
 
   ENDMETHOD.
 
