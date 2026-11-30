@@ -14,6 +14,9 @@
     "errorNamespace": "."
   },
   "rules": {
+    "abapdoc_html_tag": true,
+    "sort_empty_key": true,
+    "strict_sql": true,
     // no method has RETURNING next to EXPORTING or CHANGING: bad style, and
     // before 7.40 it does not compile - the downport leaves it as it is
     "mix_returning": true,
