@@ -67,7 +67,7 @@ CLASS zabaputil_cl_util_pdf_form DEFINITION
         "! a JPEG or PNG file
         image      TYPE string VALUE `IMAGE`,
         "! a barcode of the text, Code 128 by default - GS1-128 for data in
-        "! the notation (00)340123450000000018 - and the text below it when
+        "! the notation (00)340123450000000017 - and the text below it when
         "! size is set; EAN13, QR or DATAMATRIX by its symbology
         barcode    TYPE string VALUE `BARCODE`,
         "! empty space of the height h (flow)
@@ -92,6 +92,13 @@ CLASS zabaputil_cl_util_pdf_form DEFINITION
         width TYPE ty_length,
         "! L, C or R
         align TYPE string,
+        "! a barcode of the value in every row instead of its text: CODE128,
+        "! EAN13, QR or DATAMATRIX (zabaputil_cl_util_pdf_barcode=>cs_type) -
+        "! GS1 data in the notation (00)... is GS1-128; empty for the text
+        symbology TYPE string,
+        "! the height of the bars in mm, 10 without it; of a matrix code its
+        "! side, the width of the column without it
+        height    TYPE ty_length,
       END OF ty_s_column.
     TYPES ty_t_column TYPE STANDARD TABLE OF ty_s_column WITH EMPTY KEY.
 
@@ -2883,6 +2890,8 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
       ls_column-title = <column>-title.
       ls_column-width = <column>-width.
       ls_column-align = <column>-align.
+      ls_column-symbology = <column>-symbology.
+      ls_column-height = <column>-height.
       INSERT ls_column INTO TABLE lt_column.
     ENDLOOP.
 
@@ -2913,7 +2922,11 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    " printed without its rows: three rows that name their components
+    " printed without its rows: three rows that name their components - as
+    " texts, also in a barcode column
+    LOOP AT lt_column ASSIGNING FIELD-SYMBOL(<layout_column>).
+      CLEAR <layout_column>-symbology.
+    ENDLOOP.
     LOOP AT lt_column INTO ls_column.
       INSERT |\{{ ls_column-name }\}| INTO TABLE lt_cell.
     ENDLOOP.
@@ -3090,10 +3103,13 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
       page->set_font( font = lo_font
                       size = element-size ).
       page->set_text_color( element_color( element ) ).
-      " an EAN-13 of twelve digits reads with the check digit it encodes
+      " an EAN-13 of twelve digits reads with the check digit it encodes, and
+      " so does a GS1 key that is given one digit short
       DATA(lv_readable) = condense( text ).
       IF lv_symbology = zabaputil_cl_util_pdf_barcode=>cs_type-ean13 AND strlen( lv_readable ) = 12.
         lv_readable = lv_readable && zabaputil_cl_util_util_context=>barcode_gs1_calc_check_digit( lv_readable ).
+      ELSEIF lv_symbology <> zabaputil_cl_util_pdf_barcode=>cs_type-ean13 AND strlen( lv_readable ) > 0 AND lv_readable(1) = `(`.
+        lv_readable = zabaputil_cl_util_pdf_barcode=>gs1_text( lv_readable ).
       ENDIF.
       page->text( x     = x + lv_width / 2
                   y     = y + lv_bars + ( element-size / 4 + lo_font->ascent( element-size ) ) / pdf->scale( )

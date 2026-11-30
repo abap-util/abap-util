@@ -50,6 +50,9 @@ CLASS ltcl_layout DEFINITION FINAL
     METHODS table_zebra             FOR TESTING.
     METHODS table_border_none       FOR TESTING.
     METHODS table_border_rows       FOR TESTING.
+    METHODS table_barcode_column    FOR TESTING.
+    METHODS table_matrix_column     FOR TESTING.
+    METHODS table_barcode_invalid   FOR TESTING.
     METHODS area_lines_and_parts    FOR TESTING.
     METHODS area_first_page         FOR TESTING.
     METHODS area_image              FOR TESTING.
@@ -344,6 +347,61 @@ CLASS ltcl_layout IMPLEMENTATION.
         xsdbool( lv_content CS `q 0 0 0 rg BT /F1 10 Tf 536.28 761.78 Td <37> Tj ET Q` ) ).
     cl_abap_unit_assert=>assert_true(
         xsdbool( lv_content CS `q 0 0 0 rg BT /F1 10 Tf 530.28 743.28 Td <3132> Tj ET Q` ) ).
+  ENDMETHOD.
+
+  METHOD table_barcode_column.
+    " the name as text and as Code 128: the header row stays a text, a data
+    " row is as many lines high as the bars need - 30 points are three
+    " lines of 12.5 - and an empty cell is an empty cell of one line
+    DATA(lt_row) = VALUE ty_t_row( ( name = `AB` qty = 1 )
+                                   ( name = ``   qty = 2 ) ).
+    mo_layout->table( columns = VALUE #( ( name = `NAME` title = `Name` width = 100 align = `L` )
+                                         ( name = `NAME` title = `Code` width = 200 symbology = `CODE128` height = 30 ) )
+                      rows    = lt_row ).
+    cl_abap_unit_assert=>assert_equals( exp = `130.5` act = num( mo_layout->y( ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = shown( page = 1
+                                                     text = `AB` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = shown( page = 1
+                                                     text = `Code` ) ).
+    DATA(lv_content) = mo_pdf->page( 1 )->content( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `50 729.89 100 43.5 re S` ) ).
+
+    " one filled rectangle per bar, the first at the left of the column
+    " inside its padding, 3 points below the top of the row - 30 high
+    DATA(lv_modules) = zabaputil_cl_util_pdf_barcode=>code128( `AB` ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 + count( val = lv_modules
+                                                         sub = `01` )
+                                        act = count( val = lv_content
+                                                     sub = ` re f` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |153 740.39 | ) ).
+  ENDMETHOD.
+
+  METHOD table_matrix_column.
+    " a QR code is square: the width of the column inside its padding, or
+    " the height when that is smaller
+    DATA(lt_row) = VALUE ty_t_row( ( name = `AB` qty = 1 ) ).
+    mo_layout->table( columns = VALUE #( ( name = `NAME` width = 56 symbology = `QR` ) )
+                      rows    = lt_row ).
+    " 50 points of the symbol are four lines: 50 + 6
+    cl_abap_unit_assert=>assert_equals( exp = `106` act = num( mo_layout->y( ) ) ).
+    fresh( ).
+    mo_layout->table( columns = VALUE #( ( name = `NAME` width = 56 symbology = `qr` height = 21 ) )
+                      rows    = lt_row ).
+    " 21 points are two lines
+    cl_abap_unit_assert=>assert_equals( exp = `81` act = num( mo_layout->y( ) ) ).
+  ENDMETHOD.
+
+  METHOD table_barcode_invalid.
+    " what the symbology cannot encode is an error, as of a barcode element
+    DATA(lt_row) = VALUE ty_t_row( ( name = `AB` qty = 1 ) ).
+    TRY.
+        mo_layout->table( columns = VALUE #( ( name = `NAME` width = 100 symbology = `EAN13` ) )
+                          rows    = lt_row ).
+        cl_abap_unit_assert=>fail( `AB is no EAN-13` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
   ENDMETHOD.
 
   METHOD table_cell_wraps.

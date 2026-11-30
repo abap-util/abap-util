@@ -10,10 +10,14 @@ CLASS zabaputil_cl_util_pdf_barcode DEFINITION
     " every printable ASCII character - digits at half the width.
     "
     " A text in the GS1 notation - application identifiers in parentheses,
-    " (00)340123450000000018 or (02)04012345000009(37)24(10)LOT42 - is
+    " (00)340123450000000017 or (02)04012345000009(37)24(10)LOT42 - is
     " written as GS1-128: FNC1 behind the start character, the parentheses
     " left out, and FNC1 behind every value of a variable length that is not
     " the last. The scanner hands over ]C1 0204012345000009 3724 <GS> 10LOT42.
+    " A GS1 key with a check digit - SSCC, GTIN, GLN, GSRN - may be given one
+    " digit short: (00)34012345000000001 is encoded with its check digit 7,
+    " and gs1_text( ) is the text to print below the bars. A key of its full
+    " length is encoded as it is.
     " Which identifiers there are and which have a fixed length is what
     " zabaputil_cl_util_util_context=>barcode_gs1_build( ) knows - the same that
     " barcode_gs1_parse( ) reads a scan with.
@@ -42,6 +46,15 @@ CLASS zabaputil_cl_util_pdf_barcode DEFINITION
     "! B does not have (outside of ASCII 32 to 126) and for an empty text
     "! @parameter val | the text, or GS1 data in parentheses
     CLASS-METHODS code128
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! GS1 data as it is printed below its bars: the check digits of the
+    "! keys that are given one digit short added, as code128( ) encodes them
+    "! @parameter val | GS1 data in parentheses, (00)34012345000000001
+    CLASS-METHODS gs1_text
       IMPORTING
         val           TYPE clike
       RETURNING
@@ -254,6 +267,12 @@ CLASS zabaputil_cl_util_pdf_barcode DEFINITION
         VALUE(result) TYPE string_table.
 
     "! The data of GS1 notation as symbols
+    CLASS-METHODS gs1_pairs
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE zabaputil_cl_util_util_context=>ty_t_gs1.
+
     CLASS-METHODS gs1_symbols
       IMPORTING
         val           TYPE string
@@ -443,9 +462,16 @@ CLASS zabaputil_cl_util_pdf_barcode IMPLEMENTATION.
 
   ENDMETHOD.
 
-  METHOD gs1_symbols.
+  METHOD gs1_text.
 
-    DATA lt_gs1   TYPE zabaputil_cl_util_util_context=>ty_t_gs1.
+    result = zabaputil_cl_util_util_context=>barcode_gs1_build( t_gs1          = gs1_pairs( |{ val }| )
+                                                           human_readable = abap_true
+                                                           check_digit    = abap_true ).
+
+  ENDMETHOD.
+
+  METHOD gs1_pairs.
+
     DATA ls_gs1   TYPE zabaputil_cl_util_util_context=>ty_s_gs1.
     DATA lv_rest  TYPE string.
     DATA lv_close TYPE i.
@@ -478,14 +504,19 @@ CLASS zabaputil_cl_util_pdf_barcode IMPLEMENTATION.
         lv_rest = substring( val = lv_rest
                              off = lv_next ).
       ENDIF.
-      INSERT ls_gs1 INTO TABLE lt_gs1.
+      INSERT ls_gs1 INTO TABLE result.
     ENDWHILE.
+
+  ENDMETHOD.
+
+  METHOD gs1_symbols.
 
     " the element string as the utilities of GS1 write it: a group separator
     " behind every value of a variable length that is followed by another -
     " where GS1-128 has FNC1. An identifier GS1 does not know raises there
     DATA(lv_separator) = zabaputil_cl_util_util_context=>conv_get_string_by_xstring( CONV xstring( `1D` ) ).
-    DATA(lv_data) = zabaputil_cl_util_util_context=>barcode_gs1_build( lt_gs1 ).
+    DATA(lv_data) = zabaputil_cl_util_util_context=>barcode_gs1_build( t_gs1       = gs1_pairs( val )
+                                                                  check_digit = abap_true ).
 
     INSERT c_fnc1 INTO TABLE result.
     SPLIT lv_data AT lv_separator INTO TABLE DATA(lt_field).

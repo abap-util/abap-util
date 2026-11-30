@@ -138,6 +138,8 @@ CLASS ltcl_form DEFINITION FINAL
     METHODS barcode_fixed           FOR TESTING.
     METHODS barcode_in_the_flow     FOR TESTING.
     METHODS barcode_absolute        FOR TESTING.
+    METHODS barcode_column          FOR TESTING.
+    METHODS barcode_readable_gs1    FOR TESTING.
     METHODS barcode_ean13_readable  FOR TESTING.
     METHODS placeholders_of_a_text  FOR TESTING.
 
@@ -1570,6 +1572,50 @@ CLASS ltcl_form IMPLEMENTATION.
     DATA(lv_content) = zabaputil_cl_util_pdf_form=>build( ms_form )->page( 1 )->content( ).
     cl_abap_unit_assert=>assert_true( xsdbool( count( val = lv_content
                                                       sub = ` re f` ) > 20 ) ).
+  ENDMETHOD.
+
+  METHOD barcode_column.
+    " a column of the table as Code 128: bars in every row, no text
+    ms_data-t_items = VALUE #( ( pos = 1 text = `LOT42` )
+                               ( pos = 2 text = `LOT43` ) ).
+    ms_form-t_element = VALUE #(
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-table source = `T_ITEMS`
+          t_column = VALUE #( ( name = `POS` title = `Pos` width = 20 )
+                              ( name = `TEXT` title = `Lot` symbology = `CODE128` height = 8 ) ) ) ).
+    DATA(lo_pdf) = zabaputil_cl_util_pdf_form=>build( val  = ms_form
+                                                 data = ms_data ).
+    DATA(lv_content) = lo_pdf->page( 1 )->content( ).
+    DATA(lv_bars) = 1 + count( val = zabaputil_cl_util_pdf_barcode=>code128( `LOT42` )
+                               sub = `01` ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 * lv_bars
+                                        act = count( val = lv_content
+                                                     sub = ` re f` ) ).
+    cl_abap_unit_assert=>assert_false( xsdbool( lv_content CS lo_pdf->font( )->encode( `LOT42` ) ) ).
+
+    " without data the rows are the placeholders, as texts - also those an
+    " EAN-13 could not encode
+    ms_form-t_element[ 1 ]-t_column[ 2 ]-symbology = `EAN13`.
+    lv_content = zabaputil_cl_util_pdf_form=>build( ms_form )->page( 1 )->content( ).
+    cl_abap_unit_assert=>assert_equals( exp = 0
+                                        act = count( val = lv_content
+                                                     sub = ` re f` ) ).
+
+    " the text of the form keeps the column's barcode
+    DATA(ls_form) = zabaputil_cl_util_pdf_form=>parse( zabaputil_cl_util_pdf_form=>stringify( ms_form ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `EAN13`
+                                        act = ls_form-t_element[ 1 ]-t_column[ 2 ]-symbology ).
+    cl_abap_unit_assert=>assert_equals( exp = `8.00`
+                                        act = |{ ls_form-t_element[ 1 ]-t_column[ 2 ]-height }| ).
+  ENDMETHOD.
+
+  METHOD barcode_readable_gs1.
+    " below the bars the SSCC reads with the check digit the bars encode
+    ms_form-absolute = abap_true.
+    ms_form-t_element = VALUE #( ( type = zabaputil_cl_util_pdf_form=>cs_type-barcode x = 100 y = 50 h = 20 size = 8
+                                   text = `(00)34012345000000001` ) ).
+    DATA(lo_pdf) = zabaputil_cl_util_pdf_form=>build( ms_form ).
+    DATA(lv_content) = lo_pdf->page( 1 )->content( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS lo_pdf->font( )->encode( `(00)340123450000000017` ) ) ).
   ENDMETHOD.
 
   METHOD placeholders_of_a_text.
