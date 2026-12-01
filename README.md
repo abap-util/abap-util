@@ -910,9 +910,13 @@ The rules every change keeps - compatibility with all three targets, the master-
 The full API reference with all methods, parameters and further examples lives at **[abap-util.github.io/docs](https://abap-util.github.io/docs/)**.
 
 #### Credits
-* [ajson](https://github.com/sbcgua/ajson)
-* [S-RTTI](https://github.com/sandraros/S-RTTI)
+* [ajson](https://github.com/sbcgua/ajson) (MIT, Copyright (c) 2020 Alexander Tsybulsky) - the classes of `src/00/01`
+* [S-RTTI](https://github.com/sandraros/S-RTTI) (MIT, Copyright (c) 2019 sandraros) - the classes of `src/00/02`
 * [steampunkification](https://github.com/heliconialabs/steampunkification)
+
+The notices and licences of ajson and S-RTTI are in
+[LICENSES-THIRD-PARTY.txt](LICENSES-THIRD-PARTY.txt); a project that vendors those classes takes
+that file along.
 
 #### Contribution & Support
 Pull requests are welcome - bug fixes, new methods and better documentation alike. If you run into a problem, open an issue.
