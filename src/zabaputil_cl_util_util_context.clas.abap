@@ -5960,6 +5960,8 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       CHANGING
         filter TYPE any.
 
+    "! a message of a log (BAL_S_MSG) as ty_s_msg - its problem class goes
+    "! into the meta data (t_meta, name PROBCLASS)
     CLASS-METHODS bal_std_map_msg
       IMPORTING
         msg           TYPE any
@@ -15780,6 +15782,14 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
     ASSIGN COMPONENT `TIME_STMP` OF STRUCTURE msg TO <comp>.
     IF sy-subrc = 0.
       result-timestampl = <comp>.
+    ENDIF.
+    " the problem class of the message (1 very important ... 4 additional
+    " information, initial: none given) - ty_s_msg has no field for it, so
+    " it travels in the meta data, also when it is initial
+    ASSIGN COMPONENT `PROBCLASS` OF STRUCTURE msg TO <comp>.
+    IF sy-subrc = 0.
+      INSERT VALUE #( n = `PROBCLASS`
+                      v = condense( CONV string( <comp> ) ) ) INTO TABLE result-t_meta.
     ENDIF.
 
     " text_get types the variables as the message needs them - the

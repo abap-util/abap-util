@@ -9967,3 +9967,76 @@ CLASS ltcl_input_checks IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+
+CLASS ltcl_bal_map DEFINITION DEFERRED.
+CLASS zabaputil_cl_util_util_context DEFINITION LOCAL FRIENDS ltcl_bal_map.
+
+CLASS ltcl_bal_map DEFINITION FINAL FOR TESTING
+  RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+    TYPES:
+      " the fields of BAL_S_MSG the mapping reads
+      BEGIN OF ty_s_bal_msg,
+        msgty     TYPE c LENGTH 1,
+        msgid     TYPE c LENGTH 20,
+        msgno     TYPE n LENGTH 3,
+        msgv1     TYPE c LENGTH 50,
+        probclass TYPE c LENGTH 1,
+      END OF ty_s_bal_msg.
+
+    METHODS problem_class_in_meta    FOR TESTING.
+    METHODS no_problem_class_field   FOR TESTING.
+
+ENDCLASS.
+
+
+CLASS ltcl_bal_map IMPLEMENTATION.
+
+  METHOD problem_class_in_meta.
+
+    DATA ls_bal TYPE ty_s_bal_msg.
+
+    " a free text: no message class, the text is the first variable
+    ls_bal-msgty     = `E`.
+    ls_bal-msgv1     = `Something failed`.
+    ls_bal-probclass = `2`.
+    DATA(ls_msg) = zabaputil_cl_util_util_context=>bal_std_map_msg( ls_bal ).
+
+    cl_abap_unit_assert=>assert_equals( exp = `Something failed`
+                                        act = ls_msg-text ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = lines( ls_msg-t_meta ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `PROBCLASS`
+                                        act = ls_msg-t_meta[ 1 ]-n ).
+    cl_abap_unit_assert=>assert_equals( exp = `2`
+                                        act = ls_msg-t_meta[ 1 ]-v ).
+
+    " a message without a class given still says so: the entry is there, empty
+    CLEAR ls_bal-probclass.
+    ls_msg = zabaputil_cl_util_util_context=>bal_std_map_msg( ls_bal ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = lines( ls_msg-t_meta ) ).
+    cl_abap_unit_assert=>assert_initial( ls_msg-t_meta[ 1 ]-v ).
+
+  ENDMETHOD.
+
+  METHOD no_problem_class_field.
+
+    TYPES:
+      BEGIN OF ty_s_plain,
+        msgty TYPE c LENGTH 1,
+        msgv1 TYPE c LENGTH 50,
+      END OF ty_s_plain.
+    DATA ls_plain TYPE ty_s_plain.
+
+    ls_plain-msgty = `I`.
+    ls_plain-msgv1 = `Done`.
+    DATA(ls_msg) = zabaputil_cl_util_util_context=>bal_std_map_msg( ls_plain ).
+
+    cl_abap_unit_assert=>assert_initial( ls_msg-t_meta ).
+
+  ENDMETHOD.
+
+ENDCLASS.
