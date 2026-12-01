@@ -1286,6 +1286,27 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Does conv_string_to_number read val as a number, without leaving
+    "! anything out: digits, one sign in front or behind, dots and commas as
+    "! conv_string_to_number reads them (`1.234,56`, `1,000,000`, `3,14`), and
+    "! blanks or apostrophes between the digits as thousands separators.
+    "! A letter, a second decimal separator (`1,234.5.6`) or no digit at all
+    "! is no number - conv_string_to_number answers 0 or skips the letter
+    "! there, so an input from a user is checked here first.
+    CLASS-METHODS check_is_number_text
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! The date format of the user as the pattern conv_string_to_date,
+    "! conv_date_to_string and check_is_date_valid take (`DD.MM.YYYY`,
+    "! `MM/DD/YYYY`, ...) - read from how a date is written for the user; `YYYY-MM-DD` where the
+    "! format is none of the six Gregorian ones
+    CLASS-METHODS user_format_date_pattern
+      RETURNING
+        VALUE(result) TYPE string.
+
     "! Is val, surrounding blanks aside, one to nine digits - a text that
     "! converts into an i without rounding (`1.5`), a sign (`+1`, `-1`), an
     "! exponent (`1e3`) or an overflow. For a number that comes from outside
@@ -5665,6 +5686,9 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " the user CX_ABAP_FOREIGN_LOCK named at the last failed enqueue (ABAP
     " Cloud) - lock_get_owner answers with it there
     CLASS-DATA gv_lock_owner TYPE string.
+    " the handles (BAL_T_LOGH) the last bal_std_load_handles read from the
+    " database itself - without the logs that were in memory already
+    CLASS-DATA gr_bal_std_loaded TYPE REF TO data.
     CLASS-DATA gv_check_cloud_cached TYPE abap_bool.
 
     " Guards uuid_get_c32 against re-entering itself through the exception it
@@ -5871,6 +5895,12 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         handles       TYPE ANY TABLE
       RETURNING
         VALUE(result) TYPE ty_t_msg.
+
+    "! takes the logs behind the handles (BAL_T_LOGH) out of the memory of
+    "! the session again (BAL_LOG_REFRESH) - for logs a read loaded itself
+    CLASS-METHODS bal_std_refresh
+      IMPORTING
+        handles TYPE ANY TABLE.
 
     "! the messages of one log object (IF_BALI_LOG)
     CLASS-METHODS bal_cloud_read_items
@@ -13804,6 +13834,15 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
           ENDIF.
           ASSIGN lr_handles->* TO <handles>.
           result = bal_std_read_msgs( <handles> ).
+          " a read keeps nothing in memory: the logs it loaded go out
+          " again - a log that was there before (written or changed in this
+          " session and not saved yet) stays
+          IF gr_bal_std_loaded IS BOUND.
+            FIELD-SYMBOLS <loaded_r> TYPE ANY TABLE.
+            ASSIGN gr_bal_std_loaded->* TO <loaded_r>.
+            bal_std_refresh( <loaded_r> ).
+            CLEAR gr_bal_std_loaded.
+          ENDIF.
 
         CATCH cx_root INTO DATA(lx_read).
           RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
@@ -13868,12 +13907,18 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
               log_already_loaded = 3
               error_message      = 4
               OTHERS             = 5.
-          IF sy-subrc <> 0 AND sy-subrc <> 3.
+          DATA(lv_load_subrc) = sy-subrc.
+          IF lv_load_subrc <> 0 AND lv_load_subrc <> 3.
             RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
               EXPORTING
-                val = |bal_read_by_handle: log { lv_handle } not found (BAL_DB_LOAD sy-subrc { sy-subrc })|.
+                val = |bal_read_by_handle: log { lv_handle } not found (BAL_DB_LOAD sy-subrc { lv_load_subrc })|.
           ENDIF.
           result = bal_std_read_msgs( <handles> ).
+          " loaded here (sy-subrc 0): out of memory again - a log that was
+          " in memory already (3) belongs to whoever put it there
+          IF lv_load_subrc = 0.
+            bal_std_refresh( <handles> ).
+          ENDIF.
 
         CATCH zabaputil_cx_util_util_error INTO DATA(lx_own).
           RAISE EXCEPTION lx_own.
@@ -15495,6 +15540,7 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
                                       id        = id ).
     ASSIGN lr_filter->* TO <filter>.
 
+    CLEAR gr_bal_std_loaded.
     lr_headers = bal_std_search( <filter> ).
     IF lr_headers IS NOT BOUND.
       RETURN.
@@ -15547,6 +15593,11 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
         EXPORTING
           val = |BAL_DB_LOAD failed (sy-subrc { sy-subrc })|.
     ENDIF.
+
+    " what this call loaded: a read takes exactly these out of memory again
+    CREATE DATA gr_bal_std_loaded TYPE ('BAL_T_LOGH').
+    ASSIGN gr_bal_std_loaded->* TO FIELD-SYMBOL(<loaded>).
+    <loaded> = <handles>.
 
     " a log already in memory (written or read before in this session) is
     " not loaded again and its handle is not returned - it comes from the
@@ -27731,6 +27782,96 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
       CATCH cx_root.
         result = abap_true.
     ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD bal_std_refresh.
+
+    DATA lv_fm TYPE string.
+    FIELD-SYMBOLS <handle> TYPE any.
+
+    lv_fm = `BAL_LOG_REFRESH`.
+    LOOP AT handles ASSIGNING <handle>.
+      " a log that is not in memory any more is what this asks for
+      CALL FUNCTION lv_fm
+        EXPORTING
+          i_log_handle  = <handle>
+        EXCEPTIONS
+          log_not_found = 1
+          error_message = 2
+          OTHERS        = 3.
+      IF sy-subrc <> 0.
+        CONTINUE.
+      ENDIF.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD check_is_number_text.
+
+    DATA(lv_val) = c_trim( CONV string( val ) ).
+    DATA(lv_len) = strlen( lv_val ).
+    DATA(lv_last) = lv_len - 1.
+    DATA lv_dot_count   TYPE i.
+    DATA lv_comma_count TYPE i.
+    DATA lv_has_digit   TYPE abap_bool.
+    DATA lv_has_sign    TYPE abap_bool.
+    DATA lv_decimal     TYPE string.
+
+    DATA(lv_i) = 0.
+    WHILE lv_i < lv_len.
+      DATA(lv_c) = lv_val+lv_i(1).
+      IF lv_c >= `0` AND lv_c <= `9`.
+        lv_has_digit = abap_true.
+      ELSEIF lv_c = `-` AND ( lv_i = 0 OR lv_i = lv_last ) AND lv_has_sign = abap_false.
+        lv_has_sign = abap_true.
+      ELSEIF lv_c = `.`.
+        lv_dot_count = lv_dot_count + 1.
+        lv_decimal = `.`.
+      ELSEIF lv_c = `,`.
+        lv_comma_count = lv_comma_count + 1.
+        lv_decimal = `,`.
+      ELSEIF lv_c = ` ` OR lv_c = `'`.
+        " a thousands separator - conv_string_to_number skips it
+      ELSE.
+        RETURN.
+      ENDIF.
+      lv_i = lv_i + 1.
+    ENDWHILE.
+
+    IF lv_has_digit = abap_false.
+      RETURN.
+    ENDIF.
+
+    " both kinds: the last one is the decimal separator and stands once
+    " (`1.234,56`) - `1,234.5.6` has two decimal points. One kind alone is
+    " a decimal separator (once) or thousands separators (several times)
+    IF lv_dot_count > 0 AND lv_comma_count > 0.
+      IF ( lv_decimal = `.` AND lv_dot_count > 1 ) OR ( lv_decimal = `,` AND lv_comma_count > 1 ).
+        RETURN.
+      ENDIF.
+    ENDIF.
+
+    result = abap_true.
+
+  ENDMETHOD.
+
+  METHOD user_format_date_pattern.
+
+    CASE user_format_derive( )-date_format.
+      WHEN `1`.
+        result = `DD.MM.YYYY`.
+      WHEN `2`.
+        result = `MM/DD/YYYY`.
+      WHEN `3`.
+        result = `MM-DD-YYYY`.
+      WHEN `4`.
+        result = `YYYY.MM.DD`.
+      WHEN `5`.
+        result = `YYYY/MM/DD`.
+      WHEN OTHERS.
+        result = `YYYY-MM-DD`.
+    ENDCASE.
 
   ENDMETHOD.
 
