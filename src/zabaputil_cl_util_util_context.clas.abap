@@ -1235,6 +1235,74 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       CHANGING
         tab        TYPE STANDARD TABLE.
 
+    TYPES ty_t_index TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+
+    "! The row numbers in index, brought into the order of the sort fields:
+    "! a stable merge sort over the components order names, each ascending or
+    "! descending - rows that are equal in all of them keep their order. It
+    "! compares the values as they are typed and needs no SORT ... BY (otab),
+    "! which the transpiled runtime does not sort by. A component the rows do
+    "! not have is skipped. The rows themselves stay where they are: sort
+    "! the numbers of a subset, or of a window, of a table too large to copy.
+    "! @parameter tab   | the table the numbers point into
+    "! @parameter order | the sort fields, the first one first
+    "! @parameter index | row numbers of tab
+    CLASS-METHODS itab_sort_index
+      IMPORTING
+        tab   TYPE STANDARD TABLE
+        order TYPE abap_sortorder_tab
+      CHANGING
+        index TYPE ty_t_index.
+
+    "! tab sorted by several fields, each ascending or descending - stable,
+    "! see itab_sort_index.
+    CLASS-METHODS itab_sort_by_order
+      IMPORTING
+        order TYPE abap_sortorder_tab
+      CHANGING
+        tab   TYPE STANDARD TABLE.
+
+    "! One CSV cell: wrapped in double quotes when it carries the separator,
+    "! a quote or a line break, quotes doubled.
+    CLASS-METHODS csv_escape_cell
+      IMPORTING
+        val           TYPE string
+        separator     TYPE string DEFAULT `;`
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! A time as a user types it - HH:MM:SS, HH:MM, with AM / PM, or the six
+    "! digits HHMMSS - as a time. Initial for a text that is none (and for
+    "! midnight: check the text when the two have to be told apart).
+    CLASS-METHODS conv_string_to_time
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE t.
+
+    "! val through an edit mask, as WRITE ... USING EDIT MASK writes it: every
+    "! `_` of the mask takes the next character of the value, every other
+    "! character of the mask stands as it is. `LL` in front fills from the
+    "! left (the default), `RR` from the right; `==ALPHA` takes the leading
+    "! zeros away, any other conversion exit (`==XXXXX`) leaves the value as
+    "! it is. Blanks at both ends of the result are cut.
+    CLASS-METHODS text_edit_mask
+      IMPORTING
+        val           TYPE any
+        mask          TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The text of an HTML fragment: the tags are taken out, a line ends at
+    "! a break and at the end of a paragraph, a block, a heading, a table row
+    "! or a list item, any other tag is a blank; `&nbsp;` is a blank. The
+    "! other entities stay as they are written.
+    CLASS-METHODS c_html_to_text
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
     CLASS-METHODS itab_slice
       IMPORTING
         tab           TYPE STANDARD TABLE
@@ -6082,14 +6150,31 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
-    " One CSV cell: wrapped in double quotes when it carries the separator,
-    " a quote or a line break, quotes doubled.
-    CLASS-METHODS csv_escape_cell
+    " whether row a of tab comes before row b in the order of the sort
+    " fields - abap_false for rows that are equal in all of them
+    CLASS-METHODS itab_sort_rows_less
+      IMPORTING
+        tab           TYPE STANDARD TABLE
+        order         TYPE abap_sortorder_tab
+        a             TYPE i
+        b             TYPE i
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    " the runs of digits of val, in their order
+    CLASS-METHODS c_digit_groups
       IMPORTING
         val           TYPE string
-        separator     TYPE string DEFAULT `;`
       RETURNING
-        VALUE(result) TYPE string.
+        VALUE(result) TYPE string_table.
+
+    " the decimals of a currency by ISO 4217 - for a system whose currency
+    " table cannot be read
+    CLASS-METHODS currency_iso_decimals
+      IMPORTING
+        currency      TYPE string
+      RETURNING
+        VALUE(result) TYPE i.
 
     " Offset of a keyword in a condition, outside of quoted literals and
     " whatever its case; -1 when it is not there.
@@ -10450,6 +10535,336 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
         INSERT <src> INTO TABLE tab.
       ENDIF.
     ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD itab_sort_index.
+
+    " a merge sort of the row numbers, bottom up
+    DATA lt_merged TYPE ty_t_index.
+    DATA lv_right  TYPE abap_bool.
+    DATA lv_a      TYPE i.
+    DATA lv_b      TYPE i.
+    DATA lv_number TYPE i.
+
+    DATA(lv_lines) = lines( index ).
+    IF order IS INITIAL OR lv_lines < 2.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_width) = 1.
+    WHILE lv_width < lv_lines.
+      CLEAR lt_merged.
+      DATA(lv_left) = 1.
+      WHILE lv_left <= lv_lines.
+        " the runs [left, mid) and [mid, end) into one
+        DATA(lv_mid) = nmin( val1 = lv_left + lv_width
+                             val2 = lv_lines + 1 ).
+        DATA(lv_end) = nmin( val1 = lv_left + 2 * lv_width
+                             val2 = lv_lines + 1 ).
+        DATA(lv_i) = lv_left.
+        DATA(lv_j) = lv_mid.
+        WHILE lv_i < lv_mid OR lv_j < lv_end.
+          IF lv_j >= lv_end.
+            lv_right = abap_false.
+          ELSEIF lv_i >= lv_mid.
+            lv_right = abap_true.
+          ELSE.
+            " the right one only when it is really before - stable
+            lv_a = index[ lv_j ].
+            lv_b = index[ lv_i ].
+            lv_right = itab_sort_rows_less( tab   = tab
+                                            order = order
+                                            a     = lv_a
+                                            b     = lv_b ).
+          ENDIF.
+          IF lv_right = abap_true.
+            lv_number = index[ lv_j ].
+            lv_j = lv_j + 1.
+          ELSE.
+            lv_number = index[ lv_i ].
+            lv_i = lv_i + 1.
+          ENDIF.
+          INSERT lv_number INTO TABLE lt_merged.
+        ENDWHILE.
+        lv_left = lv_end.
+      ENDWHILE.
+      index = lt_merged.
+      lv_width = lv_width * 2.
+    ENDWHILE.
+
+  ENDMETHOD.
+
+  METHOD itab_sort_rows_less.
+
+    FIELD-SYMBOLS <row_a> TYPE any.
+    FIELD-SYMBOLS <row_b> TYPE any.
+    FIELD-SYMBOLS <val_a> TYPE any.
+    FIELD-SYMBOLS <val_b> TYPE any.
+
+    ASSIGN tab[ a ] TO <row_a>.
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    ASSIGN tab[ b ] TO <row_b>.
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    LOOP AT order INTO DATA(ls_order).
+      DATA(lv_name) = to_upper( condense( ls_order-name ) ).
+      UNASSIGN: <val_a>, <val_b>.
+      ASSIGN COMPONENT lv_name OF STRUCTURE <row_a> TO <val_a>.
+      ASSIGN COMPONENT lv_name OF STRUCTURE <row_b> TO <val_b>.
+      IF <val_a> IS NOT ASSIGNED OR <val_b> IS NOT ASSIGNED OR <val_a> = <val_b>.
+        CONTINUE.
+      ENDIF.
+      IF ls_order-descending = abap_true.
+        result = xsdbool( <val_a> > <val_b> ).
+      ELSE.
+        result = xsdbool( <val_a> < <val_b> ).
+      ENDIF.
+      RETURN.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD itab_sort_by_order.
+
+    DATA lt_index  TYPE ty_t_index.
+    DATA lv_number TYPE i.
+    DATA lr_copy   TYPE REF TO data.
+    FIELD-SYMBOLS <copy> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>  TYPE any.
+
+    DATA(lv_lines) = lines( tab ).
+    IF order IS INITIAL OR lv_lines < 2.
+      RETURN.
+    ENDIF.
+    DO lv_lines TIMES.
+      lv_number = sy-index.
+      INSERT lv_number INTO TABLE lt_index.
+    ENDDO.
+    itab_sort_index( EXPORTING tab   = tab
+                               order = order
+                     CHANGING  index = lt_index ).
+
+    " the rows anew in that order
+    CREATE DATA lr_copy LIKE tab.
+    ASSIGN lr_copy->* TO <copy>.
+    <copy> = tab.
+    CLEAR tab.
+    LOOP AT lt_index INTO lv_number.
+      ASSIGN <copy>[ lv_number ] TO <row>.
+      IF sy-subrc = 0.
+        INSERT <row> INTO TABLE tab.
+      ENDIF.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD c_digit_groups.
+
+    DATA lv_group TYPE string.
+
+    DATA(lv_len) = strlen( val ).
+    DO lv_len TIMES.
+      DATA(lv_char) = substring( val = val
+                                 off = sy-index - 1
+                                 len = 1 ).
+      IF lv_char CO `0123456789`.
+        lv_group = lv_group && lv_char.
+      ELSEIF lv_group IS NOT INITIAL.
+        INSERT lv_group INTO TABLE result.
+        CLEAR lv_group.
+      ENDIF.
+    ENDDO.
+    IF lv_group IS NOT INITIAL.
+      INSERT lv_group INTO TABLE result.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD conv_string_to_time.
+
+    DATA lv_hour      TYPE i.
+    DATA lv_minute    TYPE i.
+    DATA lv_second    TYPE i.
+    DATA lv_group     TYPE string.
+    DATA lv_n2_hour   TYPE n LENGTH 2.
+    DATA lv_n2_minute TYPE n LENGTH 2.
+    DATA lv_n2_second TYPE n LENGTH 2.
+
+    DATA(lv_text) = CONV string( val ).
+    DATA(lt_group) = c_digit_groups( lv_text ).
+    DATA(lv_count) = lines( lt_group ).
+    IF lv_count = 0.
+      RETURN.
+    ENDIF.
+    lv_group = lt_group[ 1 ].
+    IF lv_count = 1 AND strlen( lv_group ) = 6.
+      lv_hour = substring( val = lv_group
+                           len = 2 ).
+      lv_minute = substring( val = lv_group
+                             off = 2
+                             len = 2 ).
+      lv_second = substring( val = lv_group
+                             off = 4
+                             len = 2 ).
+    ELSEIF lv_count = 2 OR lv_count = 3.
+      LOOP AT lt_group INTO lv_group.
+        IF strlen( lv_group ) > 2.
+          RETURN.
+        ENDIF.
+        CASE sy-tabix.
+          WHEN 1.
+            lv_hour = lv_group.
+          WHEN 2.
+            lv_minute = lv_group.
+          WHEN 3.
+            lv_second = lv_group.
+        ENDCASE.
+      ENDLOOP.
+      " a 12-hour format
+      DATA(lv_upper) = to_upper( lv_text ).
+      IF lv_upper CS `PM` AND lv_hour < 12.
+        lv_hour = lv_hour + 12.
+      ELSEIF lv_upper CS `AM` AND lv_hour = 12.
+        lv_hour = 0.
+      ENDIF.
+    ELSE.
+      RETURN.
+    ENDIF.
+
+    IF lv_hour > 23 OR lv_minute > 59 OR lv_second > 59.
+      RETURN.
+    ENDIF.
+    " NUMC pads - PAD of a string template is ignored in the transpiled runtime
+    lv_n2_hour = lv_hour.
+    lv_n2_minute = lv_minute.
+    lv_n2_second = lv_second.
+    result = |{ lv_n2_hour }{ lv_n2_minute }{ lv_n2_second }|.
+
+  ENDMETHOD.
+
+  METHOD text_edit_mask.
+
+    DATA lt_char TYPE string_table.
+    DATA lv_pos  TYPE i.
+
+    DATA(lv_value) = |{ val }|.
+    DATA(lv_mask) = |{ mask }|.
+
+    IF strlen( lv_mask ) > 2 AND substring( val = lv_mask
+                                            len = 2 ) = `==`.
+      IF to_upper( substring( val = lv_mask
+                              off = 2 ) ) = `ALPHA`.
+        " the blanks ALPHA leaves behind a shortened value go
+        result = shift_right( val = |{ lv_value ALPHA = OUT }|
+                              sub = ` ` ).
+      ELSE.
+        result = lv_value.
+      ENDIF.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_right) = abap_false.
+    IF strlen( lv_mask ) >= 2.
+      DATA(lv_prefix) = to_upper( substring( val = lv_mask
+                                             len = 2 ) ).
+      IF lv_prefix = `LL` OR lv_prefix = `RR`.
+        lv_right = xsdbool( lv_prefix = `RR` ).
+        lv_mask = substring( val = lv_mask
+                             off = 2 ).
+      ENDIF.
+    ENDIF.
+
+    DATA(lv_mask_len) = strlen( lv_mask ).
+    DATA(lv_value_len) = strlen( lv_value ).
+    IF lv_right = abap_false.
+      lv_pos = 0.
+      DO lv_mask_len TIMES.
+        DATA(lv_index) = sy-index - 1.
+        DATA(lv_char) = substring( val = lv_mask
+                                   off = lv_index
+                                   len = 1 ).
+        IF lv_char = `_`.
+          IF lv_pos < lv_value_len.
+            lv_char = substring( val = lv_value
+                                 off = lv_pos
+                                 len = 1 ).
+          ELSE.
+            lv_char = ` `.
+          ENDIF.
+          lv_pos = lv_pos + 1.
+        ENDIF.
+        INSERT lv_char INTO TABLE lt_char.
+      ENDDO.
+    ELSE.
+      lv_pos = lv_value_len.
+      DO lv_mask_len TIMES.
+        lv_index = lv_mask_len - sy-index.
+        lv_char = substring( val = lv_mask
+                             off = lv_index
+                             len = 1 ).
+        IF lv_char = `_`.
+          lv_pos = lv_pos - 1.
+          IF lv_pos >= 0.
+            lv_char = substring( val = lv_value
+                                 off = lv_pos
+                                 len = 1 ).
+          ELSE.
+            lv_char = ` `.
+          ENDIF.
+        ENDIF.
+        INSERT lv_char INTO lt_char INDEX 1.
+      ENDDO.
+    ENDIF.
+    result = shift_right( val = shift_left( val = concat_lines_of( lt_char )
+                                            sub = ` ` )
+                          sub = ` ` ).
+
+  ENDMETHOD.
+
+  METHOD c_html_to_text.
+
+    DATA(lv_html) = CONV string( val ).
+    DATA(lv_len) = strlen( lv_html ).
+    DATA(lv_at) = 0.
+    WHILE lv_at < lv_len.
+      DATA(lv_open) = find( val = lv_html
+                            sub = `<`
+                            off = lv_at ).
+      IF lv_open < 0.
+        result = result && substring( val = lv_html
+                                      off = lv_at ).
+        EXIT.
+      ENDIF.
+      result = result && substring( val = lv_html
+                                    off = lv_at
+                                    len = lv_open - lv_at ).
+      DATA(lv_close) = find( val = lv_html
+                             sub = `>`
+                             off = lv_open ).
+      IF lv_close < 0.
+        EXIT.
+      ENDIF.
+      DATA(lv_tag) = to_lower( substring( val = lv_html
+                                          off = lv_open + 1
+                                          len = lv_close - lv_open - 1 ) ).
+      SPLIT lv_tag AT ` ` INTO lv_tag DATA(lv_rest) ##NEEDED.
+      CASE lv_tag.
+        WHEN `br` OR `br/` OR `/p` OR `/div` OR `/tr` OR `/li`
+            OR `/h1` OR `/h2` OR `/h3` OR `/h4` OR `/h5` OR `/h6`.
+          result = result && |\n|.
+        WHEN OTHERS.
+          result = result && ` `.
+      ENDCASE.
+      lv_at = lv_close + 1.
+    ENDWHILE.
+    result = replace( val  = result
+                      sub  = `&nbsp;`
+                      with = ` `
+                      occ  = 0 ).
 
   ENDMETHOD.
 
@@ -20166,9 +20581,24 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
         IF <comp> IS ASSIGNED.
           result = <comp>.
         ENDIF.
-      CATCH cx_root ##NO_HANDLER.
-        " no table to read - the rule of the system: two
+      CATCH cx_root.
+        " no table to read (not released, not there): ISO 4217
+        result = currency_iso_decimals( lv_key ).
     ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD currency_iso_decimals.
+
+    CASE currency.
+      WHEN `BIF` OR `CLP` OR `DJF` OR `GNF` OR `ISK` OR `JPY` OR `KMF` OR `KRW` OR `PYG`
+          OR `RWF` OR `UGX` OR `UYI` OR `VND` OR `VUV` OR `XAF` OR `XOF` OR `XPF`.
+        result = 0.
+      WHEN `BHD` OR `IQD` OR `JOD` OR `KWD` OR `LYD` OR `OMR` OR `TND`.
+        result = 3.
+      WHEN OTHERS.
+        result = 2.
+    ENDCASE.
 
   ENDMETHOD.
 

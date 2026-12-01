@@ -9967,3 +9967,308 @@ CLASS ltcl_input_checks IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+CLASS ltcl_report_helpers DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+    TYPES:
+      BEGIN OF ty_s_row,
+        name   TYPE string,
+        amount TYPE i,
+        day    TYPE d,
+      END OF ty_s_row.
+    TYPES ty_t_row TYPE STANDARD TABLE OF ty_s_row WITH EMPTY KEY.
+
+    METHODS rows
+      RETURNING
+        VALUE(result) TYPE ty_t_row.
+
+    METHODS sort_by_order_two_fields FOR TESTING.
+    METHODS sort_by_order_stable     FOR TESTING.
+    METHODS sort_by_order_typed      FOR TESTING.
+    METHODS sort_by_order_unknown    FOR TESTING.
+    METHODS sort_index_subset        FOR TESTING.
+    METHODS sort_index_nothing       FOR TESTING.
+    METHODS csv_escape_cell          FOR TESTING.
+    METHODS string_to_time           FOR TESTING.
+    METHODS string_to_time_12h       FOR TESTING.
+    METHODS string_to_time_invalid   FOR TESTING.
+    METHODS edit_mask_left           FOR TESTING.
+    METHODS edit_mask_right          FOR TESTING.
+    METHODS edit_mask_exit           FOR TESTING.
+    METHODS html_to_text             FOR TESTING.
+    METHODS html_to_text_open_tag    FOR TESTING.
+    METHODS currency_iso_fallback    FOR TESTING.
+
+ENDCLASS.
+
+
+CLASS ltcl_report_helpers IMPLEMENTATION.
+
+  METHOD rows.
+
+    result = VALUE #( ( name = `B` amount = 10 day = '20240105' )
+                      ( name = `A` amount = 2  day = '20240103' )
+                      ( name = `B` amount = 2  day = '20240101' )
+                      ( name = `A` amount = 10 day = '20240102' ) ).
+
+  ENDMETHOD.
+
+  METHOD sort_by_order_two_fields.
+
+    DATA(lt_row) = rows( ).
+    zabaputil_cl_util_util_context=>itab_sort_by_order(
+      EXPORTING order = VALUE #( ( name = `NAME` )
+                                 ( name = `AMOUNT` descending = abap_true ) )
+      CHANGING  tab   = lt_row ).
+
+    cl_abap_unit_assert=>assert_equals( exp = VALUE ty_t_row( ( name = `A` amount = 10 day = '20240102' )
+                                                              ( name = `A` amount = 2  day = '20240103' )
+                                                              ( name = `B` amount = 10 day = '20240105' )
+                                                              ( name = `B` amount = 2  day = '20240101' ) )
+                                        act = lt_row ).
+
+  ENDMETHOD.
+
+  METHOD sort_by_order_stable.
+
+    " rows that are equal in the sort field keep their order, both ways
+    DATA(lt_row) = rows( ).
+    zabaputil_cl_util_util_context=>itab_sort_by_order(
+      EXPORTING order = VALUE #( ( name = `name` ) )
+      CHANGING  tab   = lt_row ).
+    cl_abap_unit_assert=>assert_equals( exp = '20240103'
+                                        act = lt_row[ 1 ]-day ).
+    cl_abap_unit_assert=>assert_equals( exp = '20240102'
+                                        act = lt_row[ 2 ]-day ).
+
+    lt_row = rows( ).
+    zabaputil_cl_util_util_context=>itab_sort_by_order(
+      EXPORTING order = VALUE #( ( name = `NAME` descending = abap_true ) )
+      CHANGING  tab   = lt_row ).
+    cl_abap_unit_assert=>assert_equals( exp = '20240105'
+                                        act = lt_row[ 1 ]-day ).
+    cl_abap_unit_assert=>assert_equals( exp = '20240101'
+                                        act = lt_row[ 2 ]-day ).
+
+  ENDMETHOD.
+
+  METHOD sort_by_order_typed.
+
+    " a number is compared as a number (2 before 10), a date as a date
+    DATA(lt_row) = rows( ).
+    zabaputil_cl_util_util_context=>itab_sort_by_order(
+      EXPORTING order = VALUE #( ( name = `AMOUNT` )
+                                 ( name = `DAY` descending = abap_true ) )
+      CHANGING  tab   = lt_row ).
+    cl_abap_unit_assert=>assert_equals( exp = '20240103'
+                                        act = lt_row[ 1 ]-day ).
+    cl_abap_unit_assert=>assert_equals( exp = '20240101'
+                                        act = lt_row[ 2 ]-day ).
+    cl_abap_unit_assert=>assert_equals( exp = '20240105'
+                                        act = lt_row[ 3 ]-day ).
+    cl_abap_unit_assert=>assert_equals( exp = '20240102'
+                                        act = lt_row[ 4 ]-day ).
+
+  ENDMETHOD.
+
+  METHOD sort_by_order_unknown.
+
+    " a field the rows do not have is skipped, no order leaves the table
+    DATA(lt_row) = rows( ).
+    zabaputil_cl_util_util_context=>itab_sort_by_order(
+      EXPORTING order = VALUE #( ( name = `NO_SUCH_FIELD` )
+                                 ( name = `DAY` ) )
+      CHANGING  tab   = lt_row ).
+    cl_abap_unit_assert=>assert_equals( exp = '20240101'
+                                        act = lt_row[ 1 ]-day ).
+    cl_abap_unit_assert=>assert_equals( exp = '20240105'
+                                        act = lt_row[ 4 ]-day ).
+
+    lt_row = rows( ).
+    zabaputil_cl_util_util_context=>itab_sort_by_order(
+      EXPORTING order = VALUE #( )
+      CHANGING  tab   = lt_row ).
+    cl_abap_unit_assert=>assert_equals( exp = rows( )
+                                        act = lt_row ).
+
+  ENDMETHOD.
+
+  METHOD sort_index_subset.
+
+    " only the numbers handed in are sorted - the table stays as it is
+    DATA(lt_row) = rows( ).
+    DATA(lt_index) = VALUE zabaputil_cl_util_util_context=>ty_t_index( ( 1 ) ( 3 ) ( 4 ) ).
+    zabaputil_cl_util_util_context=>itab_sort_index(
+      EXPORTING tab   = lt_row
+                order = VALUE #( ( name = `DAY` ) )
+      CHANGING  index = lt_index ).
+
+    cl_abap_unit_assert=>assert_equals( exp = VALUE zabaputil_cl_util_util_context=>ty_t_index( ( 3 ) ( 4 ) ( 1 ) )
+                                        act = lt_index ).
+    cl_abap_unit_assert=>assert_equals( exp = rows( )
+                                        act = lt_row ).
+
+  ENDMETHOD.
+
+  METHOD sort_index_nothing.
+
+    DATA(lt_row) = rows( ).
+    DATA(lt_index) = VALUE zabaputil_cl_util_util_context=>ty_t_index( ( 2 ) ).
+    zabaputil_cl_util_util_context=>itab_sort_index(
+      EXPORTING tab   = lt_row
+                order = VALUE #( ( name = `DAY` ) )
+      CHANGING  index = lt_index ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE zabaputil_cl_util_util_context=>ty_t_index( ( 2 ) )
+                                        act = lt_index ).
+
+    " a number that points at no row stays where it is
+    lt_index = VALUE #( ( 9 ) ( 1 ) ).
+    zabaputil_cl_util_util_context=>itab_sort_index(
+      EXPORTING tab   = lt_row
+                order = VALUE #( ( name = `DAY` ) )
+      CHANGING  index = lt_index ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lines( lt_index ) ).
+
+  ENDMETHOD.
+
+  METHOD csv_escape_cell.
+
+    cl_abap_unit_assert=>assert_equals( exp = `plain`
+                                        act = zabaputil_cl_util_util_context=>csv_escape_cell( `plain` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `"a;b"`
+                                        act = zabaputil_cl_util_util_context=>csv_escape_cell( `a;b` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `a;b`
+                                        act = zabaputil_cl_util_util_context=>csv_escape_cell( val       = `a;b`
+                                                                                               separator = `,` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `"say ""hi"""`
+                                        act = zabaputil_cl_util_util_context=>csv_escape_cell( `say "hi"` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = |"a\nb"|
+                                        act = zabaputil_cl_util_util_context=>csv_escape_cell( |a\nb| ) ).
+
+  ENDMETHOD.
+
+  METHOD string_to_time.
+
+    DATA lv_exp TYPE t.
+
+    lv_exp = '143005'.
+    cl_abap_unit_assert=>assert_equals( exp = lv_exp
+                                        act = zabaputil_cl_util_util_context=>conv_string_to_time( `14:30:05` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = lv_exp
+                                        act = zabaputil_cl_util_util_context=>conv_string_to_time( `143005` ) ).
+    lv_exp = '090700'.
+    cl_abap_unit_assert=>assert_equals( exp = lv_exp
+                                        act = zabaputil_cl_util_util_context=>conv_string_to_time( `9:07` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = lv_exp
+                                        act = zabaputil_cl_util_util_context=>conv_string_to_time( ` 09.07.00 ` ) ).
+
+  ENDMETHOD.
+
+  METHOD string_to_time_12h.
+
+    DATA lv_exp TYPE t.
+
+    lv_exp = '143000'.
+    cl_abap_unit_assert=>assert_equals( exp = lv_exp
+                                        act = zabaputil_cl_util_util_context=>conv_string_to_time( `2:30 PM` ) ).
+    lv_exp = '001500'.
+    cl_abap_unit_assert=>assert_equals( exp = lv_exp
+                                        act = zabaputil_cl_util_util_context=>conv_string_to_time( `12:15:00 am` ) ).
+    lv_exp = '121500'.
+    cl_abap_unit_assert=>assert_equals( exp = lv_exp
+                                        act = zabaputil_cl_util_util_context=>conv_string_to_time( `12:15 PM` ) ).
+
+  ENDMETHOD.
+
+  METHOD string_to_time_invalid.
+
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>conv_string_to_time( `` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>conv_string_to_time( `noon` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>conv_string_to_time( `25:00` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>conv_string_to_time( `12:60` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>conv_string_to_time( `1430` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>conv_string_to_time( `123:00` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>conv_string_to_time( `1:2:3:4` ) ).
+
+  ENDMETHOD.
+
+  METHOD edit_mask_left.
+
+    cl_abap_unit_assert=>assert_equals( exp = `12-34-56`
+                                        act = zabaputil_cl_util_util_context=>text_edit_mask( val  = `123456`
+                                                                                              mask = `__-__-__` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `12-34-56`
+                                        act = zabaputil_cl_util_util_context=>text_edit_mask( val  = `123456`
+                                                                                              mask = `LL__-__-__` ) ).
+    " a value shorter than the mask leaves blanks, cut at the end
+    cl_abap_unit_assert=>assert_equals( exp = `12-3 -`
+                                        act = zabaputil_cl_util_util_context=>text_edit_mask( val  = `123`
+                                                                                              mask = `__-__-__` ) ).
+    " a longer one is cut
+    cl_abap_unit_assert=>assert_equals( exp = `AB/C`
+                                        act = zabaputil_cl_util_util_context=>text_edit_mask( val  = `ABCDEF`
+                                                                                              mask = `__/_` ) ).
+
+  ENDMETHOD.
+
+  METHOD edit_mask_right.
+
+    cl_abap_unit_assert=>assert_equals( exp = `1-23-45`
+                                        act = zabaputil_cl_util_util_context=>text_edit_mask( val  = `12345`
+                                                                                              mask = `RR__-__-__` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `-  -12`
+                                        act = zabaputil_cl_util_util_context=>text_edit_mask( val  = `12`
+                                                                                              mask = `rr_-__-__` ) ).
+
+  ENDMETHOD.
+
+  METHOD edit_mask_exit.
+
+    cl_abap_unit_assert=>assert_equals( exp = `4711`
+                                        act = zabaputil_cl_util_util_context=>text_edit_mask( val  = `0000004711`
+                                                                                              mask = `==ALPHA` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `0000004711`
+                                        act = zabaputil_cl_util_util_context=>text_edit_mask( val  = `0000004711`
+                                                                                              mask = `==MATN1` ) ).
+
+  ENDMETHOD.
+
+  METHOD html_to_text.
+
+    cl_abap_unit_assert=>assert_equals( exp = `plain`
+                                        act = zabaputil_cl_util_util_context=>c_html_to_text( `plain` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = | one\n two\n|
+                                        act = zabaputil_cl_util_util_context=>c_html_to_text( `<p>one</p><p class="x">two</P>` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = |a\nb c|
+                                        act = zabaputil_cl_util_util_context=>c_html_to_text( `a<br>b&nbsp;c` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = |  Head\n  x\n \n|
+                                        act = zabaputil_cl_util_util_context=>c_html_to_text( `<div><h1>Head</h1><ul><li>x</li></ul></div>` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>c_html_to_text( `` ) ).
+
+  ENDMETHOD.
+
+  METHOD html_to_text_open_tag.
+
+    " a tag that never closes ends the text
+    cl_abap_unit_assert=>assert_equals( exp = `before `
+                                        act = zabaputil_cl_util_util_context=>c_html_to_text( `before <b unfinished` ) ).
+
+  ENDMETHOD.
+
+  METHOD currency_iso_fallback.
+
+    " where the currency table cannot be read (the transpiled runtime) ISO
+    " 4217 answers; a system answers the same from its table
+    cl_abap_unit_assert=>assert_equals( exp = 0
+                                        act = zabaputil_cl_util_util_context=>currency_get_decimals( `JPY` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 3
+                                        act = zabaputil_cl_util_util_context=>currency_get_decimals( `kwd` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = zabaputil_cl_util_util_context=>currency_get_decimals( `EUR` ) ).
+
+  ENDMETHOD.
+
+ENDCLASS.
