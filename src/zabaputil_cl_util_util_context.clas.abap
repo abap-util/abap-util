@@ -2000,7 +2000,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     "! The documents of a BDS object (CL_BDS_DOCUMENT_SET=>GET_INFO) - what
     "! transaction OAOR shows for classname / classtype / object_key. No
     "! document is an empty result. Standard ABAP only.
-    "! @parameter classname  | e.g. `/FLEXUS/YAR2_SIGNATURE`
+    "! @parameter classname  | e.g. `ZMY_SIGNATURES`
     "! @parameter classtype  | `OT` (other objects), `BO` (business object) or `CL` (class)
     "! @parameter object_key | the key of the object, e.g. a document number
     CLASS-METHODS bds_list

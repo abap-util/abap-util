@@ -9355,21 +9355,21 @@ CLASS ltcl_bds IMPLEMENTATION.
     " raises the one exception - never a dump, never an empty answer that
     " reads as "no documents"
     TRY.
-        zabaputil_cl_util_util_context=>bds_list( classname  = `/FLEXUS/YAR2_SIGNATURE`
+        zabaputil_cl_util_util_context=>bds_list( classname  = `ZMY_SIGNATURES`
                                              object_key = `4711` ).
         cl_abap_unit_assert=>fail( `bds_list without BDS must raise` ).
       CATCH zabaputil_cx_util_util_error INTO DATA(lx).
         cl_abap_unit_assert=>assert_not_initial( lx->get_text( ) ).
     ENDTRY.
     TRY.
-        zabaputil_cl_util_util_context=>bds_read( classname  = `/FLEXUS/YAR2_SIGNATURE`
+        zabaputil_cl_util_util_context=>bds_read( classname  = `ZMY_SIGNATURES`
                                              object_key = `4711`
                                              doc_id     = `DOC_A` ).
         cl_abap_unit_assert=>fail( `bds_read without BDS must raise` ).
       CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
     TRY.
-        zabaputil_cl_util_util_context=>bds_delete( classname  = `/FLEXUS/YAR2_SIGNATURE`
+        zabaputil_cl_util_util_context=>bds_delete( classname  = `ZMY_SIGNATURES`
                                                object_key = `4711`
                                                doc_id     = `DOC_A` ).
         cl_abap_unit_assert=>fail( `bds_delete without BDS must raise` ).
@@ -9381,7 +9381,7 @@ CLASS ltcl_bds IMPLEMENTATION.
       CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
     TRY.
-        zabaputil_cl_util_util_context=>bds_list_keys( `/FLEXUS/YAR2_SIGNATURE` ).
+        zabaputil_cl_util_util_context=>bds_list_keys( `ZMY_SIGNATURES` ).
         cl_abap_unit_assert=>fail( `bds_list_keys without BDS must raise` ).
       CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
@@ -9389,7 +9389,7 @@ CLASS ltcl_bds IMPLEMENTATION.
 
   METHOD save_without_file.
     TRY.
-        zabaputil_cl_util_util_context=>bds_save( classname  = `/FLEXUS/YAR2_SIGNATURE`
+        zabaputil_cl_util_util_context=>bds_save( classname  = `ZMY_SIGNATURES`
                                              object_key = `4711`
                                              file_name  = `  `
                                              content    = CONV xstring( `00` ) ).
@@ -9397,7 +9397,7 @@ CLASS ltcl_bds IMPLEMENTATION.
       CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
     ENDTRY.
     TRY.
-        zabaputil_cl_util_util_context=>bds_save( classname  = `/FLEXUS/YAR2_SIGNATURE`
+        zabaputil_cl_util_util_context=>bds_save( classname  = `ZMY_SIGNATURES`
                                              object_key = `4711`
                                              file_name  = `signature.png`
                                              content    = CONV xstring( `00` ) ).
