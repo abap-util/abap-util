@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   mirror:
-    if: github.repository == 'abap-util/abap-util'
+    if: github.repository == 'abap-util/technical-api'
     permissions:
       contents: write       # create-pull-request pushes its branch
       pull-requests: write  # and opens the pull request

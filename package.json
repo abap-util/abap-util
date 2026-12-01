@@ -4,11 +4,11 @@
   "description": "Utility functions for ABAP Cloud and Standard ABAP",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/abap-util/abap-util.git"
+    "url": "git+https://github.com/abap-util/technical-api.git"
   },
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/abap-util/abap-util/issues"
+    "url": "https://github.com/abap-util/technical-api/issues"
   },
   "homepage": "https://abap-util.github.io/docs/",
   "scripts": {

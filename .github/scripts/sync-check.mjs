@@ -10,7 +10,7 @@
  * The manifest, in the consumer:
  *
  *   {
- *     "master": "abap-util/abap-util",
+ *     "master": "abap-util/technical-api",
  *     "commit": "<sha of the master commit the copies were taken from>",
  *     "rename": [["zabaputil_cl_bus_util_", "zabaputil_cl_util_"]],
  *     "copies": [
