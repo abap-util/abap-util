@@ -1,10 +1,10 @@
-[![ABAP_STANDARD](https://github.com/abap-util/abap-util/actions/workflows/ABAP_STANDARD.yaml/badge.svg)](https://github.com/abap-util/abap-util/actions/workflows/ABAP_STANDARD.yaml)
-[![ABAP_CLOUD](https://github.com/abap-util/abap-util/actions/workflows/ABAP_CLOUD.yaml/badge.svg)](https://github.com/abap-util/abap-util/actions/workflows/ABAP_CLOUD.yaml)
-[![ABAP_702](https://github.com/abap-util/abap-util/actions/workflows/ABAP_702.yaml/badge.svg)](https://github.com/abap-util/abap-util/actions/workflows/ABAP_702.yaml)
+[![ABAP_STANDARD](https://github.com/abap-util/technical-api/actions/workflows/ABAP_STANDARD.yaml/badge.svg)](https://github.com/abap-util/technical-api/actions/workflows/ABAP_STANDARD.yaml)
+[![ABAP_CLOUD](https://github.com/abap-util/technical-api/actions/workflows/ABAP_CLOUD.yaml/badge.svg)](https://github.com/abap-util/technical-api/actions/workflows/ABAP_CLOUD.yaml)
+[![ABAP_702](https://github.com/abap-util/technical-api/actions/workflows/ABAP_702.yaml/badge.svg)](https://github.com/abap-util/technical-api/actions/workflows/ABAP_702.yaml)
 <br>
-[![test_unit](https://github.com/abap-util/abap-util/actions/workflows/test_unit.yaml/badge.svg)](https://github.com/abap-util/abap-util/actions/workflows/test_unit.yaml)
-[![test_rename](https://github.com/abap-util/abap-util/actions/workflows/test_rename.yaml/badge.svg)](https://github.com/abap-util/abap-util/actions/workflows/test_rename.yaml)
-[![auto_downport](https://github.com/abap-util/abap-util/actions/workflows/auto_downport.yaml/badge.svg)](https://github.com/abap-util/abap-util/actions/workflows/auto_downport.yaml)
+[![test_unit](https://github.com/abap-util/technical-api/actions/workflows/test_unit.yaml/badge.svg)](https://github.com/abap-util/technical-api/actions/workflows/test_unit.yaml)
+[![test_rename](https://github.com/abap-util/technical-api/actions/workflows/test_rename.yaml/badge.svg)](https://github.com/abap-util/technical-api/actions/workflows/test_rename.yaml)
+[![auto_downport](https://github.com/abap-util/technical-api/actions/workflows/auto_downport.yaml/badge.svg)](https://github.com/abap-util/technical-api/actions/workflows/auto_downport.yaml)
 
 # abap-util
 Utility functions for ABAP Cloud and Standard ABAP
@@ -890,7 +890,7 @@ zabaputil_cl_util_util_db=>delete_by_handle( uname = sy-uname  handle = `FILTER`
 ```
 
 #### Renaming
-To install abap-util under another name, run the workflow [build_rename](https://github.com/abap-util/abap-util/actions/workflows/build_rename.yaml) with a customer name such as `ZMYUTIL` or a registered namespace such as `/MYNS/`. It swaps the prefix `zabaputil_<type>_util_` for `zmyutil_<type>_` (`zabaputil_cl_util_util_context` becomes `zmyutil_cl_util_context`, `zabaputil_cl_util_ajs` `zmyutil_cl_ajs`) and pushes the result to the branch `rename_<name>`, ready for abapGit. Every object name has at most 30 characters, so even a 10-character name stays within the limit - `test_rename` checks that on every pull request.
+To install abap-util under another name, run the workflow [build_rename](https://github.com/abap-util/technical-api/actions/workflows/build_rename.yaml) with a customer name such as `ZMYUTIL` or a registered namespace such as `/MYNS/`. It swaps the prefix `zabaputil_<type>_util_` for `zmyutil_<type>_` (`zabaputil_cl_util_util_context` becomes `zmyutil_cl_util_context`, `zabaputil_cl_util_ajs` `zmyutil_cl_ajs`) and pushes the result to the branch `rename_<name>`, ready for abapGit. Every object name has at most 30 characters, so even a 10-character name stays within the limit - `test_rename` checks that on every pull request.
 
 #### Development
 ```bash
