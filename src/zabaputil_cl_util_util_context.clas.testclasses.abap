@@ -9881,3 +9881,89 @@ CLASS ltcl_report_ops IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+
+CLASS ltcl_input_checks DEFINITION FINAL FOR TESTING
+  RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+    METHODS number_text_plain        FOR TESTING.
+    METHODS number_text_separators   FOR TESTING.
+    METHODS number_text_no_number    FOR TESTING.
+    METHODS number_text_as_converted FOR TESTING.
+    METHODS user_date_pattern        FOR TESTING.
+
+ENDCLASS.
+
+
+CLASS ltcl_input_checks IMPLEMENTATION.
+
+  METHOD number_text_plain.
+
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>check_is_number_text( `42` ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>check_is_number_text( `-7` ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>check_is_number_text( `123-` ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>check_is_number_text( `  3,14  ` ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>check_is_number_text( `3.14` ) ).
+
+  ENDMETHOD.
+
+  METHOD number_text_separators.
+
+    " what conv_string_to_number reads, check_is_numeric_string refuses
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>check_is_number_text( `1.234,56` ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>check_is_number_text( `1,234,567.89` ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>check_is_number_text( `1.234.567` ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>check_is_number_text( `1 234,5` ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>check_is_number_text( `1'234.5` ) ).
+
+  ENDMETHOD.
+
+  METHOD number_text_no_number.
+
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>check_is_number_text( `` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>check_is_number_text( `abc` ) ).
+    " conv_string_to_number skips the letters and answers 12
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>check_is_number_text( `12abc` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>check_is_number_text( `-` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>check_is_number_text( `.` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>check_is_number_text( `1-2` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>check_is_number_text( `-1-` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>check_is_number_text( `1,234.5.6` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>check_is_number_text( `1e3` ) ).
+
+  ENDMETHOD.
+
+  METHOD number_text_as_converted.
+
+    " a text the check lets through is the number conv_string_to_number reads
+    DATA lv_number TYPE decfloat34.
+
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>check_is_number_text( `1.234,56-` ) ).
+    lv_number = `-1234.56`.
+    cl_abap_unit_assert=>assert_equals( exp = lv_number
+                                        act = zabaputil_cl_util_util_context=>conv_string_to_number( `1.234,56-` ) ).
+
+  ENDMETHOD.
+
+  METHOD user_date_pattern.
+
+    DATA lv_date TYPE d VALUE '20240305'.
+
+    DATA(lv_pattern) = zabaputil_cl_util_util_context=>user_format_date_pattern( ).
+
+    " one of the six patterns, whatever the user of the test has
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_pattern = `DD.MM.YYYY` OR lv_pattern = `MM/DD/YYYY` OR lv_pattern = `MM-DD-YYYY`
+                                               OR lv_pattern = `YYYY.MM.DD` OR lv_pattern = `YYYY/MM/DD` OR lv_pattern = `YYYY-MM-DD` ) ).
+    " and a date written with it is read back with it
+    DATA(lv_text) = zabaputil_cl_util_util_context=>conv_date_to_string( val    = lv_date
+                                                                    format = lv_pattern ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>check_is_date_valid( val    = lv_text
+                                                                                     format = lv_pattern ) ).
+    cl_abap_unit_assert=>assert_equals( exp = lv_date
+                                        act = zabaputil_cl_util_util_context=>conv_string_to_date( val    = lv_text
+                                                                                              format = lv_pattern ) ).
+
+  ENDMETHOD.
+
+ENDCLASS.
