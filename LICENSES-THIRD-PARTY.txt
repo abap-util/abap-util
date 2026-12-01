@@ -1,0 +1,70 @@
+Third-party work in abap-util technical-api.
+
+technical-api is licensed under the MIT License (see LICENSE). Where the work of
+others is in its classes - copied in and renamed into its own namespace,
+because ABAP has no dependency management - the notice and the licence of
+that work are given here, as the MIT License asks of every copy.
+
+A project that takes these classes over takes this file along.
+
+============================================================================
+ajson  -  MIT
+https://github.com/sbcgua/ajson
+============================================================================
+
+The classes of src/00/01 (zabaputil_cl_util_ajs*, zabaputil_if_util_ajs*,
+zabaputil_cx_util_ajs_error) are ajson, renamed into this namespace by
+abap-util/mirror-ajson, with the patches that mirror applies.
+
+MIT License
+
+Copyright (c) 2020 Alexander Tsybulsky
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+============================================================================
+S-RTTI  -  MIT
+https://github.com/sandraros/S-RTTI
+============================================================================
+
+The classes of src/00/02 (zabaputil_cl_util_srt_*, zabaputil_cx_util_srt*)
+are S-RTTI, renamed into this namespace by abap-util/mirror-srtti, with the
+patches that mirror applies.
+
+MIT License
+
+Copyright (c) 2019 sandraros
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

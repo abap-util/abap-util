@@ -77,7 +77,7 @@ jobs:
         rm -rf "$out"
         mkdir -p "$out"
         cp -r "$src" "$out/src"
-        cp LICENSE README.md .abapgit.xml "$out/"
+        cp LICENSE LICENSES-THIRD-PARTY.txt README.md .abapgit.xml "$out/"
 
     # the main commit is the second parent, so GitHub shows the branch ahead of main
     - name: Push the renamed branch
