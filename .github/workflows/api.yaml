@@ -29,13 +29,15 @@ jobs:
         node-version: '22'
     - run: npm run api:check
     - run: npm run api:html
-    - if: github.ref == 'refs/heads/main'
+    - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
       uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
       with:
         path: _site
 
   deploy:
-    if: github.ref == 'refs/heads/main'
+    # never for a pull request: the run of one that is merged before it starts
+    # reads main as its ref, and the environment refuses it
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 10
