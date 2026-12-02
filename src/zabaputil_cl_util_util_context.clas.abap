@@ -4,10 +4,8 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
   PUBLIC SECTION.
 
-    " abap-toolkit - Utility Functions for ABAP Cloud & Standard ABAP
-    " version: `0.0.1`.
-    " origin: https://github.com/oblomov-dev/abap-toolkit
-    " author: https://github.com/oblomov-dev
+    " abap-util - a wrapper around the SAP environment for ABAP Cloud & Standard ABAP
+    " origin: https://github.com/abap-util/technical-api
     " license: MIT.
 
     CONSTANTS:
@@ -68,6 +66,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " Wraps the ABAP `ROLLBACK WORK` statement so the dependency on the
     " database transaction control lives in one place and can be ported once
     " for non-ABAP runtimes (e.g. transpiled JS).
+    "! Rolls back the database changes of the current LUW (ROLLBACK WORK)
     CLASS-METHODS db_rollback.
 
     TYPES:
@@ -142,12 +141,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         skip    TYPE abap_bool,
       END OF ty_s_msg_box.
 
+    "! Maps a SAP message type (E, A, X, W, S, I) to the UI5 message type
     CLASS-METHODS ui5_get_msg_type
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Renders messages of any kind as type, title and text of a message box; skip if none is a message
     CLASS-METHODS ui5_msg_box_format
       IMPORTING
         val           TYPE any
@@ -292,12 +293,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_s_ref_field.
 
+    "! True if the object implements if_serializable_object (or is not bound)
     CLASS-METHODS rtti_check_serializable
       IMPORTING
         val           TYPE REF TO object
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Reads the messages out of any data (exception, BAPIRET, SYMSG, BAL, T100, tables of them) as one table
     CLASS-METHODS msg_get_t
       IMPORTING
         !val          TYPE any
@@ -305,6 +308,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_msg.
 
+    "! Long field label of a data element in the logon language
     CLASS-METHODS rtti_get_data_element_text_l
       IMPORTING
         !val          TYPE any
@@ -314,6 +318,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " Extracts the DDIC data element name (`\TYPE=...` part of the absolute
     " name) from a component's elementary type, so callers do not reference
     " cl_abap_elemdescr directly.
+    "! DDIC name of an elementary type descriptor
     CLASS-METHODS rtti_get_ddic_type_name
       IMPORTING
         type          TYPE REF TO cl_abap_datadescr
@@ -323,6 +328,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " Thin wrappers around cl_abap_typedescr=>describe_by_data(_ref), so the
     " RTTI describe calls live in one place. Return cl_abap_typedescr, which
     " already carries type_kind / kind / absolute_name.
+    "! Type descriptor of the data a reference points to
     CLASS-METHODS rtti_get_typedescr_by_data_ref
       IMPORTING
         val           TYPE REF TO data
@@ -401,6 +407,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Type descriptor of a data object
     CLASS-METHODS rtti_get_typedescr_by_data
       IMPORTING
         val           TYPE any
@@ -425,6 +432,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " NAMED argument and cannot be edited, so renaming it there is blocked -
     " and a rename only in this catalog would show up as drift on every sync.
     " Rename it once that consumer drops the call.
+    "! Builds the type of a table like the one given, optionally with one more field for a selection flag
     CLASS-METHODS rtti_create_sel_tab_type
       IMPORTING
         ir_tab         TYPE REF TO data
@@ -433,6 +441,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result)  TYPE ty_s_sel_tab_type.
 
+    "! Reads the first message out of any data (see msg_get_t)
     CLASS-METHODS msg_get
       IMPORTING
         VALUE(val)    TYPE any
@@ -440,6 +449,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_s_msg.
 
+    "! Reads all messages out of any data as one text, one line per message
     CLASS-METHODS msg_get_collect
       IMPORTING
         VALUE(val)    TYPE any
@@ -447,6 +457,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Builds the message of a message class, number and up to four variables
     CLASS-METHODS msg_get_by_msg
       IMPORTING
         id            TYPE any
@@ -461,6 +472,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " depth guards the mutual recursion between these two (an include whose
     " expansion reaches itself would otherwise be an unbounded stack).
     " Optional and last in the list, so every existing caller is unaffected
+    "! Components of an included structure, includes resolved recursively
     CLASS-METHODS rtti_get_t_attri_by_include
       IMPORTING
         !type         TYPE REF TO cl_abap_datadescr
@@ -468,6 +480,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_component_tab.
 
+    "! Resolves the includes of a component table recursively, at most 16 levels deep
     CLASS-METHODS expand_components
       IMPORTING
         val           TYPE abap_component_tab
@@ -483,6 +496,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       END OF ty_s_fix_val.
     TYPES ty_t_fix_val TYPE STANDARD TABLE OF ty_s_fix_val WITH DEFAULT KEY.
 
+    "! Fixed values of the domain of a data element with their texts
     CLASS-METHODS rtti_get_t_ddic_fixed_values
       IMPORTING
         rollname      TYPE clike
@@ -490,30 +504,35 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_fix_val ##NEEDED.
 
+    "! True if the reference is bound and the data behind it is not initial
     CLASS-METHODS check_bound_a_not_initial
       IMPORTING
         val           TYPE REF TO data
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if the reference is not bound or the data behind it is initial
     CLASS-METHODS check_unassign_initial
       IMPORTING
         val           TYPE REF TO data
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Dereferences a data reference to an object reference; initial if the reference is not bound
     CLASS-METHODS unassign_object
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE REF TO object.
 
+    "! Dereferences a data reference to its value; initial if the reference is not bound
     CLASS-METHODS unassign_data
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE REF TO data.
 
+    "! Returns a reference to the data passed in
     CLASS-METHODS conv_get_as_data_ref
       IMPORTING
         val           TYPE data
@@ -538,24 +557,28 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Deletes the rows of a table that do not match the ranges of a filter
     CLASS-METHODS filter_itab
       IMPORTING
         filter TYPE ty_t_filter_multi
       CHANGING
         val     TYPE STANDARD TABLE.
 
+    "! Builds an empty filter - one entry per component - for a structure or table
     CLASS-METHODS filter_get_multi_by_data
       IMPORTING
         val           TYPE data
       RETURNING
         VALUE(result) TYPE ty_t_filter_multi.
 
+    "! Keeps the filter entries that have a range or a token
     CLASS-METHODS filter_get_data_by_multi
       IMPORTING
         val           TYPE ty_t_filter_multi
       RETURNING
         VALUE(result) TYPE ty_t_filter_multi.
 
+    "! Renders a filter as the WHERE clause of a dynamic SELECT
     CLASS-METHODS filter_get_sql_where
       IMPORTING
         val           TYPE ty_t_filter_multi
@@ -574,12 +597,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_filter_multi.
 
+    "! Parses a SELECT statement given as text into table name, fields and filter
     CLASS-METHODS filter_get_sql_by_sql_string
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE ty_s_sql.
 
+    "! Reads one parameter out of the query string of a URL
     CLASS-METHODS url_param_get
       IMPORTING
         val           TYPE clike
@@ -587,12 +612,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Builds a query string from a table of name / value pairs
     CLASS-METHODS url_param_create_url
       IMPORTING
         t_params      TYPE ty_t_name_value
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Sets one parameter in the query string of a URL
     CLASS-METHODS url_param_set
       IMPORTING
         url           TYPE string
@@ -601,45 +628,53 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Class name of an object reference
     CLASS-METHODS rtti_get_classname_by_ref
       IMPORTING
         val           TYPE REF TO object
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Interface name of the static type of a reference
     CLASS-METHODS rtti_get_intfname_by_ref
       IMPORTING
         !in           TYPE any
       RETURNING
         VALUE(result) TYPE string.
 
+    "! T100 message text of the last exception in a chain of previous exceptions
     CLASS-METHODS x_get_last_t100
       IMPORTING
         val           TYPE REF TO cx_root
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Raises zabaputil_cx_util_util_error if the condition is true
     CLASS-METHODS x_check_raise
       IMPORTING
         v     TYPE clike DEFAULT `CX_SY_SUBRC`
         !when TYPE abap_bool.
 
+    "! Raises zabaputil_cx_util_util_error with the given text
     CLASS-METHODS x_raise
       IMPORTING
         v TYPE clike DEFAULT `CX_SY_SUBRC`.
 
+    "! Serializes any ABAP data to JSON (ajson)
     CLASS-METHODS json_stringify
       IMPORTING
         !any          TYPE any
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Deserializes asXML into ABAP data (transformation ID)
     CLASS-METHODS xml_parse
       IMPORTING
         !xml TYPE clike
       EXPORTING
         !any TYPE any.
 
+    "! Serializes any ABAP data to asXML (transformation ID)
     CLASS-METHODS xml_stringify
       IMPORTING
         !any          TYPE any
@@ -648,42 +683,49 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RAISING
         cx_xslt_serialization_error.
 
+    "! True if the data object is typed with one of the boolean DDIC types (abap_bool, xfeld, flag, ...)
     CLASS-METHODS boolean_check_by_data
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Renders abap_true / abap_false as the JSON literals true / false
     CLASS-METHODS boolean_abap_2_json
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Deserializes JSON into ABAP data (ajson)
     CLASS-METHODS json_parse
       IMPORTING
         val   TYPE any
       CHANGING
         !data TYPE any.
 
+    "! Removes leading and trailing whitespace and converts to upper case
     CLASS-METHODS c_trim_upper
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Serializes data together with its type description to XML (S-RTTI)
     CLASS-METHODS xml_srtti_stringify
       IMPORTING
         !data         TYPE any
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Creates data from XML that carries its own type description (S-RTTI)
     CLASS-METHODS xml_srtti_parse
       IMPORTING
         rtti_data     TYPE clike
       RETURNING
         VALUE(result) TYPE REF TO data.
 
+    "! Current UTC timestamp, long form
     CLASS-METHODS time_get_timestampl
       RETURNING
         VALUE(result) TYPE timestampl.
@@ -695,6 +737,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE timestamp.
 
+    "! Subtracts seconds from a timestamp
     CLASS-METHODS time_subtract_seconds
       IMPORTING
         !time         TYPE timestampl
@@ -702,42 +745,49 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE timestampl.
 
+    "! Removes leading and trailing whitespace including tabs and line breaks
     CLASS-METHODS c_trim
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Removes leading and trailing whitespace and converts to lower case
     CLASS-METHODS c_trim_lower
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Splits the query string of a URL into a table of name / value pairs
     CLASS-METHODS url_param_get_tab
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE ty_t_name_value.
 
+    "! Public attributes of an object with their type descriptions
     CLASS-METHODS rtti_get_t_attri_by_oref
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE abap_attrdescr_tab.
 
+    "! Components of a structure, a table line or a reference to one, includes resolved
     CLASS-METHODS rtti_get_t_attri_by_any
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE cl_abap_structdescr=>component_table.
 
+    "! Components of a DDIC table or structure given by name
     CLASS-METHODS rtti_get_t_attri_by_table_name
       IMPORTING
         table_name    TYPE any
       RETURNING
         VALUE(result) TYPE cl_abap_structdescr=>component_table.
 
+    "! Relative type name of a data object
     CLASS-METHODS rtti_get_type_name
       IMPORTING
         val           TYPE any
@@ -752,12 +802,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO cl_abap_typedescr.
 
+    "! True if a class of that name exists and can be loaded
     CLASS-METHODS rtti_check_class_exists
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Creates an internal table with the line type of a DDIC table given by name
     CLASS-METHODS rtti_create_tab_by_name
       IMPORTING
         val           TYPE clike
@@ -848,30 +900,35 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if the data object is a data reference
     CLASS-METHODS rtti_check_type_kind_dref
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Type kind of a data object (cl_abap_typedescr=>typekind_*)
     CLASS-METHODS rtti_get_type_kind
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE string.
 
+    "! True if the value is a reference to data, not to an object
     CLASS-METHODS rtti_check_ref_data
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if the type name is one of the boolean DDIC types
     CLASS-METHODS boolean_check_by_name
       IMPORTING
         val           TYPE string
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Applies the added and removed tokens of one filter entry to its token list
     CLASS-METHODS filter_update_tokens
       IMPORTING
         val           TYPE ty_t_filter_multi
@@ -879,12 +936,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_filter_multi.
 
+    "! Converts a table of tokens to a range table
     CLASS-METHODS filter_get_range_t_by_token_t
       IMPORTING
         val           TYPE ty_t_token
       RETURNING
         VALUE(result) TYPE ty_t_range.
 
+    "! Converts one token (=A, A...B, *A*, >A, ...) to a range row
     CLASS-METHODS filter_get_range_by_token
       IMPORTING
         val           TYPE string
@@ -912,22 +971,26 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_range.
 
+    "! Converts a range table to a table of tokens
     CLASS-METHODS filter_get_token_t_by_range_t
       IMPORTING
         val           TYPE ANY TABLE
       RETURNING
         VALUE(result) TYPE ty_t_token ##NEEDED.
 
+    "! The table of token notations and the range options they stand for
     CLASS-METHODS filter_get_token_range_mapping
       RETURNING
         VALUE(result) TYPE ty_t_name_value.
 
+    "! Appends the rows of one table to another with MOVE-CORRESPONDING
     CLASS-METHODS itab_corresponding
       IMPORTING
         val  TYPE STANDARD TABLE
       CHANGING
         !tab TYPE STANDARD TABLE.
 
+    "! Deletes the rows in which no field, or none of the fields named, contains the search text
     CLASS-METHODS itab_filter_by_val
       IMPORTING
         val         TYPE clike
@@ -936,24 +999,28 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       CHANGING
         !tab        TYPE STANDARD TABLE.
 
+    "! Turns a structure into a table of name / value rows, one per elementary component
     CLASS-METHODS itab_get_by_struc
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE ty_t_name_value.
 
+    "! Deletes the rows of a table that do not match a filter of ranges per field
     CLASS-METHODS itab_filter_by_t_range
       IMPORTING
         val  TYPE ty_t_filter_multi
       CHANGING
         !tab TYPE STANDARD TABLE.
 
+    "! Time of a timestamp in the time zone of the user
     CLASS-METHODS time_get_time_by_stampl
       IMPORTING
         val           TYPE timestampl
       RETURNING
         VALUE(result) TYPE t.
 
+    "! Date of a timestamp in the time zone of the user
     CLASS-METHODS time_get_date_by_stampl
       IMPORTING
         val           TYPE timestampl
@@ -972,6 +1039,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Creates a copy of the data behind a reference and returns a reference to it
     CLASS-METHODS conv_copy_ref_data
       IMPORTING
         !from         TYPE any
@@ -1007,6 +1075,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_s_data_uri.
 
+    "! Name of the line type of a table, or of the table a reference points to
     CLASS-METHODS rtti_tab_get_relative_name
       IMPORTING
         !table        TYPE any
@@ -1039,12 +1108,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RAISING
         zabaputil_cx_util_util_error.
 
+    "! True if the data object is character-like
     CLASS-METHODS rtti_check_clike
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if the text contains the substring
     CLASS-METHODS c_contains
       IMPORTING
         val           TYPE clike
@@ -1052,6 +1123,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if the text starts with the prefix
     CLASS-METHODS c_starts_with
       IMPORTING
         val           TYPE clike
@@ -1059,6 +1131,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if the text ends with the suffix
     CLASS-METHODS c_ends_with
       IMPORTING
         val           TYPE clike
@@ -1066,6 +1139,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Splits a text at a separator into a table of strings
     CLASS-METHODS c_split
       IMPORTING
         val           TYPE clike
@@ -1073,6 +1147,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string_table.
 
+    "! Concatenates a table of strings with a separator
     CLASS-METHODS c_join
       IMPORTING
         tab           TYPE string_table
@@ -1080,18 +1155,21 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! True if the data object is an internal table
     CLASS-METHODS rtti_check_table
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if the data object is a structure
     CLASS-METHODS rtti_check_structure
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if the data object has a numeric type
     CLASS-METHODS rtti_check_numeric
       IMPORTING
         val           TYPE any
@@ -1108,6 +1186,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Adds seconds to a timestamp
     CLASS-METHODS time_add_seconds
       IMPORTING
         !time         TYPE timestampl
@@ -1115,6 +1194,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE timestampl.
 
+    "! Builds a timestamp from a date and a time in the time zone of the user
     CLASS-METHODS time_get_stampl_by_date_time
       IMPORTING
         !date         TYPE d
@@ -1122,6 +1202,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE timestampl.
 
+    "! Seconds between two timestamps
     CLASS-METHODS time_diff_seconds
       IMPORTING
         !time_from    TYPE timestampl
@@ -1129,6 +1210,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE i.
 
+    "! Parses a date given as text in the format named (default YYYY-MM-DD)
     CLASS-METHODS conv_string_to_date
       IMPORTING
         val           TYPE clike
@@ -1136,6 +1218,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE d.
 
+    "! Renders a date as text in the format named (default YYYY-MM-DD)
     CLASS-METHODS conv_date_to_string
       IMPORTING
         val           TYPE d
@@ -1143,6 +1226,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! URL that starts an abap2UI5 app class, built from the parts of the current browser location
     CLASS-METHODS app_get_url
       IMPORTING
         VALUE(classname) TYPE clike
@@ -1153,6 +1237,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result)    TYPE string.
 
+    "! ADT URL of the source code of a class
     CLASS-METHODS app_get_url_source_code
       IMPORTING
         !classname    TYPE clike
@@ -1162,6 +1247,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
     " ========== String Extras ==========
 
+    "! Fills a text on the left up to a length (default pad character 0)
     CLASS-METHODS c_pad_left
       IMPORTING
         val           TYPE clike
@@ -1170,6 +1256,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Fills a text on the right up to a length
     CLASS-METHODS c_pad_right
       IMPORTING
         val           TYPE clike
@@ -1178,6 +1265,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Cuts a text to a maximum length and ends it with an ellipsis
     CLASS-METHODS c_truncate
       IMPORTING
         val           TYPE clike
@@ -1186,6 +1274,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Substring by offset and length that never dumps when either is out of range
     CLASS-METHODS c_substring_safe
       IMPORTING
         val           TYPE clike
@@ -1194,6 +1283,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Replaces every occurrence of a substring
     CLASS-METHODS c_replace_all
       IMPORTING
         val           TYPE clike
@@ -1202,6 +1292,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! True if the text is empty or whitespace only
     CLASS-METHODS c_is_blank
       IMPORTING
         val           TYPE any
@@ -1210,6 +1301,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
     " ========== Number Formatting ==========
 
+    "! Renders a number as text with a number of decimals and an optional thousands separator
     CLASS-METHODS conv_number_to_string
       IMPORTING
         val           TYPE numeric
@@ -1218,6 +1310,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Parses a number given as text, with either decimal separator
     CLASS-METHODS conv_string_to_number
       IMPORTING
         val           TYPE clike
@@ -1228,6 +1321,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
     " ========== Itab Extras ==========
 
+    "! Sorts a table by a field given by name; the sort is stable
     CLASS-METHODS itab_sort_by
       IMPORTING
         fieldname  TYPE clike
@@ -1322,6 +1416,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Rows from index to index of a table
     CLASS-METHODS itab_slice
       IMPORTING
         tab           TYPE STANDARD TABLE
@@ -1330,6 +1425,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO data.
 
+    "! One page of a table, with the total number of rows and pages
     CLASS-METHODS itab_paginate
       IMPORTING
         tab           TYPE STANDARD TABLE
@@ -1340,18 +1436,21 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         total_count   TYPE i
         total_pages   TYPE i.
 
+    "! Serializes an internal table to a JSON array
     CLASS-METHODS itab_to_json
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Deserializes a JSON array into an internal table
     CLASS-METHODS itab_from_json
       IMPORTING
         val  TYPE clike
       CHANGING
         data TYPE any.
 
+    "! Number of rows per value of a field
     CLASS-METHODS itab_count_by
       IMPORTING
         tab           TYPE STANDARD TABLE
@@ -1361,12 +1460,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
     " ========== Validation Helpers ==========
 
+    "! True if the text has the form of an e-mail address
     CLASS-METHODS check_is_email
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if the text is a number
     CLASS-METHODS check_is_numeric_string
       IMPORTING
         val           TYPE clike
@@ -1404,6 +1505,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if the text is a date of the calendar in the format named
     CLASS-METHODS check_is_date_valid
       IMPORTING
         val           TYPE clike
@@ -1411,12 +1513,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if the text is a UUID with 32 or 36 characters
     CLASS-METHODS check_is_guid
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if the text is not longer than the maximum
     CLASS-METHODS check_max_length
       IMPORTING
         val           TYPE clike
@@ -2278,6 +2382,32 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Creates a spool request from bytes that reach the printer as they are:
+    "! a label in the printer's own language (ZPL, EPL), or any other data
+    "! stream the device takes (RSPO_SR_OPEN, RSPO_SR_TABLE_WRITE_BINARY,
+    "! RSPO_SR_CLOSE). A text is passed as conv_get_xstring_by_string( ).
+    "! Raises if the device does not exist or the spool refuses the request.
+    "! Not on ABAP Cloud.
+    "! @parameter printer     | output device, short name (4 characters) or long name
+    "! @parameter content     | the bytes to print
+    "! @parameter title       | title of the request in the spool list (SP01)
+    "! @parameter doctype     | spool document type: BIN is passed through unchanged
+    "! @parameter copies      | number of copies
+    "! @parameter immediate   | print at once; otherwise the request waits in the spool
+    "! @parameter auto_delete | delete the request after printing
+    "! @parameter result      | the number of the spool request
+    CLASS-METHODS spool_create
+      IMPORTING
+        printer       TYPE clike
+        content       TYPE xstring
+        title         TYPE clike OPTIONAL
+        doctype       TYPE clike DEFAULT `BIN`
+        copies        TYPE i DEFAULT 1
+        immediate     TYPE abap_bool DEFAULT abap_true
+        auto_delete   TYPE abap_bool DEFAULT abap_true
+      RETURNING
+        VALUE(result) TYPE i.
+
     "! Renders an Adobe form (PDF-based print form, SFP) to PDF. The components
     "! of `data` are passed to the form interface parameters of the same name.
     "! Standard ABAP only.
@@ -2524,6 +2654,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
     " ========== Deep Comparison ==========
 
+    "! True if two data objects have the same content, compared component by component
     CLASS-METHODS data_equals
       IMPORTING
         a             TYPE any
@@ -2539,6 +2670,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       END OF ty_s_field_diff.
     TYPES ty_t_field_diff TYPE STANDARD TABLE OF ty_s_field_diff WITH EMPTY KEY.
 
+    "! Components of two structures whose values differ, with the old and the new value
     CLASS-METHODS data_diff
       IMPORTING
         old           TYPE any
@@ -2548,10 +2680,12 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
     " ========== Stopwatch ==========
 
+    "! Timestamp to hand to time_measure_stop
     CLASS-METHODS time_measure_start
       RETURNING
         VALUE(result) TYPE timestampl.
 
+    "! Milliseconds since time_measure_start
     CLASS-METHODS time_measure_stop
       IMPORTING
         start_time    TYPE timestampl
@@ -2562,6 +2696,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
     " ========== Enum/Domain Helpers ==========
 
+    "! Text of one fixed value of a domain
     CLASS-METHODS enum_to_text
       IMPORTING
         domain        TYPE clike
@@ -2570,6 +2705,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! All fixed values of a domain with their texts
     CLASS-METHODS enum_get_all
       IMPORTING
         domain        TYPE clike
@@ -2579,6 +2715,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
     " ========== Deep Field Access ==========
 
+    "! Reads a value out of nested data by a path of component names (A-B-C)
     CLASS-METHODS data_get_by_path
       IMPORTING
         data          TYPE any
@@ -2586,6 +2723,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Sets a value in nested data by a path of component names (A-B-C)
     CLASS-METHODS data_set_by_path
       IMPORTING
         path  TYPE clike
@@ -2802,6 +2940,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       END OF ty_s_stack.
     TYPES ty_t_stack TYPE STANDARD TABLE OF ty_s_stack WITH DEFAULT KEY.
 
+    "! The ABAP call stack of the current position
     CLASS-METHODS context_get_callstack
       RETURNING
         VALUE(result) TYPE ty_t_stack.
@@ -2828,10 +2967,12 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_s_tenant.
 
+    "! The system fields (sy) as a structure
     CLASS-METHODS context_get_sy
       RETURNING
         VALUE(result) TYPE ty_syst.
 
+    "! True if the system is ABAP Cloud - decided once by whether the classic DDIC can be described
     CLASS-METHODS check_abap_cloud
       RETURNING
         VALUE(result) TYPE abap_bool.
@@ -2855,22 +2996,27 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " has to come from another API, it changes here and nowhere else.
     " Not meant: sy-subrc, sy-tabix and sy-index - those are the result of
     " the statement before them and have to be read where it stands
+    "! Date, time, user, system id and release of the current session
     CLASS-METHODS sy_get
       RETURNING
         VALUE(result) TYPE ty_s_sy.
 
+    "! Technical name of the current user
     CLASS-METHODS context_get_user_tech
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Creates a UUID, 32 characters (cl_system_uuid, then GUID_CREATE)
     CLASS-METHODS uuid_get_c32
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Creates a UUID, 22 characters (base64)
     CLASS-METHODS uuid_get_c22
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Short, medium and long field label and heading of a data element
     CLASS-METHODS rtti_get_data_element_texts
       IMPORTING
         val           TYPE clike
@@ -2888,24 +3034,28 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Decodes base64 text to binary
     CLASS-METHODS conv_decode_x_base64
       IMPORTING
         val           TYPE string
       RETURNING
         VALUE(result) TYPE xstring.
 
+    "! Encodes binary as base64 text
     CLASS-METHODS conv_encode_x_base64
       IMPORTING
         val           TYPE xstring
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Converts UTF-8 binary to text
     CLASS-METHODS conv_get_string_by_xstring
       IMPORTING
         val           TYPE xstring
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Converts text to UTF-8 binary
     CLASS-METHODS conv_get_xstring_by_string
       IMPORTING
         val           TYPE string
@@ -2930,6 +3080,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " read PER implementing class (SEO_CLASS_READ / XCO), and the common
     " caller - interface implementer discovery - only ever reads the
     " classname. Optional and last in the list, so it is additive
+    "! Classes that implement an interface, optionally with their descriptions
     CLASS-METHODS rtti_get_classes_impl_intf
       IMPORTING
         val              TYPE clike
@@ -2940,6 +3091,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " abap_true for values that can be rendered into a text without a
     " conversion dump - the elementary types. Anything structured (struct,
     " table, reference) must be excluded before a generic `|{ val }|`.
+    "! True if the value can go into a string template - character-like, hex or numeric
     CLASS-METHODS rtti_check_printable
       IMPORTING
         val           TYPE any
@@ -2953,6 +3105,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " the failing method for exceptions that carry no text of their own -
     " a CX_SY_MOVE_CAST_ERROR only says which types did not match, the
     " position says where.
+    "! Program, include and line where an exception was raised
     CLASS-METHODS error_get_source_position
       IMPORTING
         val           TYPE REF TO cx_root
@@ -2965,12 +3118,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " conversion error, DB object of an SQL error, ...). The general cx_root
     " attributes (PREVIOUS, TEXTID, IS_RESUMABLE, KERNEL_ERRID) are skipped -
     " the caller renders them itself or they carry no information.
+    "! Public attributes of an exception object as name / value rows
     CLASS-METHODS error_get_attributes
       IMPORTING
         val           TYPE REF TO cx_root
       RETURNING
         VALUE(result) TYPE ty_t_name_value.
 
+    "! Fixed values of the domain behind an elementary type descriptor
     CLASS-METHODS rtti_get_t_fixvalues
       IMPORTING
         elemdescr     TYPE REF TO cl_abap_elemdescr
@@ -2978,6 +3133,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_fix_val.
 
+    "! Short description of a DDIC table; the table name on ABAP Cloud
     CLASS-METHODS rtti_get_table_desrc
       IMPORTING
         tabname       TYPE clike
@@ -2986,6 +3142,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         VALUE(result) TYPE string ##NEEDED.
 
 
+    "! Text of the first message in any data (see msg_get_t)
     CLASS-METHODS msg_get_text
       IMPORTING
         val           TYPE any
@@ -2993,10 +3150,12 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! The message in sy-msgid, sy-msgno, sy-msgty and sy-msgv1 to 4
     CLASS-METHODS msg_get_by_sy
       RETURNING
         VALUE(result) TYPE ty_t_msg.
 
+    "! Sets one message component (id, no, type, text, v1..4, ...) by its name in any message structure
     CLASS-METHODS msg_map
       IMPORTING
         name          TYPE clike
@@ -3081,6 +3240,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       END OF ty_s_dfies,
       ty_t_dfies TYPE STANDARD TABLE OF ty_s_dfies WITH DEFAULT KEY.
 
+    "! Runs the input conversion exit of a field (CONVERSION_EXIT_*_INPUT); no conversion on ABAP Cloud
     CLASS-METHODS convexit_ext
       IMPORTING
         name   TYPE ty_s_dfies
@@ -3088,6 +3248,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       CHANGING
         result TYPE data.
 
+    "! DDIC field list (DFIES) of a table given by name
     CLASS-METHODS rtti_get_t_dfies_by_table_name
       IMPORTING
         table_name    TYPE string
@@ -3105,6 +3266,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_s_dfies.
 
+    "! Builds a WHERE clause from the key fields of a row, for the read of its check table
     CLASS-METHODS tab_get_where_by_dfies
       IMPORTING
         mv_check_tab_field TYPE string
@@ -3262,10 +3424,12 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         textsearch TYPE ty_ddshtextsearch,
       END OF ty_shlp_descr.
 
+    "! Modifiable customizing requests and tasks of the current user
     CLASS-METHODS bus_tr_read
       RETURNING
         VALUE(mt_data) TYPE ty_t_data.
 
+    "! Records the rows of a customizing table in a transport task
     CLASS-METHODS bus_tr_add
       IMPORTING
         ir_data      TYPE REF TO data
@@ -3273,6 +3437,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         is_transport TYPE ty_s_transport
         iv_commit    TYPE abap_bool DEFAULT abap_true.
 
+    "! Reads the values a search help offers for a field, as the F4 help would list them.
     "! iv_max_rows - at most this many rows (F4IF_SELECT_VALUES-MAXROWS);
     "! 0 reads all of them, as before the parameter existed
     CLASS-METHODS bus_search_help_read
@@ -3305,6 +3470,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       END OF ty_s_bal_header.
     TYPES ty_t_bal_header TYPE STANDARD TABLE OF ty_s_bal_header WITH EMPTY KEY.
 
+    "! Application logs by object, subobject, external id, date and user
     CLASS-METHODS bal_search
       IMPORTING
         object        TYPE clike OPTIONAL
@@ -3316,6 +3482,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_bal_header.
 
+    "! Messages of the newest application log of an object, subobject and external id
     CLASS-METHODS bal_read_latest
       IMPORTING
         object        TYPE clike
@@ -3336,6 +3503,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         !days       TYPE i DEFAULT 30
         with_commit TYPE abap_bool DEFAULT abap_true.
 
+    "! Messages of an application log, restricted to one message type
     CLASS-METHODS bal_read_by_type
       IMPORTING
         object        TYPE clike
@@ -3345,6 +3513,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_msg.
 
+    "! Number of messages in the application logs of an object, subobject and external id
     CLASS-METHODS bal_count
       IMPORTING
         object        TYPE clike
@@ -3353,6 +3522,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE i.
 
+    "! Messages of the application logs of an object, subobject and external id
     CLASS-METHODS bal_read
       IMPORTING
         object        TYPE clike
@@ -3442,12 +3612,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       END OF ty_s_tr_request.
     TYPES ty_t_tr_request TYPE STANDARD TABLE OF ty_s_tr_request WITH EMPTY KEY.
 
+    "! Object list of a transport request
     CLASS-METHODS tr_get_objects
       IMPORTING
         trkorr        TYPE clike
       RETURNING
         VALUE(result) TYPE ty_t_tr_object.
 
+    "! Transport requests of a user, optionally of one request type
     CLASS-METHODS tr_get_user_requests
       IMPORTING
         !user         TYPE clike DEFAULT sy-uname
@@ -3455,18 +3627,21 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_tr_request.
 
+    "! Short text of a transport request
     CLASS-METHODS tr_get_description
       IMPORTING
         trkorr        TYPE clike
       RETURNING
         VALUE(result) TYPE string.
 
+    "! True if the transport request is released
     CLASS-METHODS tr_is_released
       IMPORTING
         trkorr        TYPE clike
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Adds an object (PGMID, object type, name) to a transport request
     CLASS-METHODS tr_add_object
       IMPORTING
         trkorr  TYPE clike
@@ -3474,6 +3649,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         object  TYPE clike
         obj_name TYPE clike.
 
+    "! Creates a transport request and returns its number
     CLASS-METHODS tr_create
       IMPORTING
         text          TYPE clike
@@ -3482,11 +3658,13 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Releases a transport request or task
     CLASS-METHODS tr_release
       IMPORTING
         trkorr       TYPE clike
         ignore_locks TYPE abap_bool DEFAULT abap_true.
 
+    "! Copies the object list of one transport request to another
     CLASS-METHODS tr_copy_objects
       IMPORTING
         source      TYPE clike
@@ -3511,6 +3689,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result)    TYPE i.
 
+    "! Import status and return code of a request in a system (transport log, Standard ABAP only)
     CLASS-METHODS tr_check_status
       IMPORTING
         trkorr   TYPE clike
@@ -3596,6 +3775,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " ABAP Cloud: the lock object behind the name through
     " CL_ABAP_LOCK_OBJECT_FACTORY, ENQUEUE or DEQUEUE with the values as
     " parameters - CX_ABAP_FOREIGN_LOCK is subrc 1
+    "! Calls an ENQUEUE_ / DEQUEUE_ module by name with its parameters; subrc and message come back
     CLASS-METHODS lock_call_function
       IMPORTING
         val     TYPE clike
@@ -3634,6 +3814,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_lock_object.
 
+    "! Sets a lock with an ENQUEUE_ module; true if it was set
     CLASS-METHODS lock_set
       IMPORTING
         val           TYPE clike
@@ -3641,6 +3822,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Sets a lock and retries with a delay while another user holds it
     CLASS-METHODS lock_set_wait
       IMPORTING
         val           TYPE clike
@@ -3650,6 +3832,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if another user holds the lock - sets and releases it to find out
     CLASS-METHODS lock_is_locked
       IMPORTING
         val           TYPE clike
@@ -3669,12 +3852,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Name of the DEQUEUE_ module that belongs to an ENQUEUE_ module
     CLASS-METHODS lock_get_dequeue_by_enqueue
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Lock entries by lock object, user and client (SM12)
     CLASS-METHODS lock_read
       IMPORTING
         lock_object   TYPE clike OPTIONAL
@@ -3683,6 +3868,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_lock.
 
+    "! Releases a lock with the DEQUEUE_ module
     CLASS-METHODS lock_delete
       IMPORTING
         val           TYPE clike
@@ -3690,6 +3876,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Deletes lock entries as read by lock_read
     CLASS-METHODS lock_delete_entries
       IMPORTING
         t_lock        TYPE ty_t_lock
@@ -3945,6 +4132,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_numrange_interval.
 
+    "! Change documents of an object class and object id, with positions
     CLASS-METHODS changdoc_read
       IMPORTING
         objectclass   TYPE clike
@@ -3956,6 +4144,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
     " ========== Source Code / Dev Tools ==========
 
+    "! Source lines of a method of a class
     CLASS-METHODS source_get_method
       IMPORTING
         iv_classname  TYPE clike
@@ -3963,6 +4152,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string_table.
 
+    "! Source of a method as one text, the leading comment column removed
     CLASS-METHODS source_get_method2
       IMPORTING
         iv_classname  TYPE clike
@@ -3970,10 +4160,12 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! The file types a code editor control knows
     CLASS-METHODS source_get_file_types
       RETURNING
         VALUE(result) TYPE string_table.
 
+    "! Joins source lines to one text, the leading comment column removed
     CLASS-METHODS source_method_to_file
       IMPORTING
         it_source     TYPE string_table
@@ -3982,12 +4174,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
     " ========== Calendar / Workdays ==========
 
+    "! Day of the week of a date, 1 (Monday) to 7 (Sunday)
     CLASS-METHODS cal_get_weekday
       IMPORTING
         !date         TYPE d
       RETURNING
         VALUE(result) TYPE i.
 
+    "! True if the date is a Saturday or Sunday
     CLASS-METHODS cal_is_weekend
       IMPORTING
         !date         TYPE d
@@ -4025,12 +4219,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE i.
 
+    "! First day of the month of a date
     CLASS-METHODS cal_get_first_day_of_month
       IMPORTING
         !date         TYPE d
       RETURNING
         VALUE(result) TYPE d.
 
+    "! Last day of the month of a date
     CLASS-METHODS cal_get_last_day_of_month
       IMPORTING
         !date         TYPE d
@@ -4071,6 +4267,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE i.
 
+    "! True if the date is a working day of the factory calendar
     CLASS-METHODS cal_is_workday
       IMPORTING
         !date         TYPE d
@@ -4078,6 +4275,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Adds working days of the factory calendar to a date
     CLASS-METHODS cal_add_workdays
       IMPORTING
         !date         TYPE d
@@ -4086,6 +4284,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE d.
 
+    "! Number of working days between two dates
     CLASS-METHODS cal_count_workdays
       IMPORTING
         !date_from    TYPE d
@@ -4126,12 +4325,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       EXPORTING
         result TYPE REF TO data.
 
+    "! Packs files (name, content) into a ZIP archive
     CLASS-METHODS zip_pack
       IMPORTING
         !files        TYPE ty_t_zip_file
       RETURNING
         VALUE(result) TYPE xstring.
 
+    "! Unpacks a ZIP archive into files (name, content)
     CLASS-METHODS zip_unpack
       IMPORTING
         !val          TYPE xstring
@@ -4279,12 +4480,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         alias          TYPE string,
       END OF ty_s_user_info.
 
+    "! Escapes a text for HTML
     CLASS-METHODS c_escape_html
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Escapes a text for a JSON string
     CLASS-METHODS c_escape_json
       IMPORTING
         val           TYPE clike
@@ -4342,6 +4545,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Edit distance between two texts
     CLASS-METHODS c_levenshtein
       IMPORTING
         val1          TYPE clike
@@ -4349,12 +4553,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE i.
 
+    "! Percent-encodes a text for a URL
     CLASS-METHODS url_encode
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Decodes a percent-encoded text
     CLASS-METHODS url_decode
       IMPORTING
         val           TYPE clike
@@ -4391,6 +4597,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! True if the text matches the regular expression
     CLASS-METHODS regex_match
       IMPORTING
         val           TYPE clike
@@ -4398,6 +4605,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! All matches of a regular expression in a text
     CLASS-METHODS regex_find_all
       IMPORTING
         val           TYPE clike
@@ -4405,6 +4613,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string_table.
 
+    "! Replaces every match of a regular expression
     CLASS-METHODS regex_replace_all
       IMPORTING
         val           TYPE clike
@@ -4413,16 +4622,19 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Creates a UUID, 36 characters with hyphens
     CLASS-METHODS uuid_get_c36
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Converts a UUID from 32 characters to 36 with hyphens
     CLASS-METHODS uuid_conv_c32_to_c36
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Converts a UUID from 36 characters with hyphens to 32
     CLASS-METHODS uuid_conv_c36_to_c32
       IMPORTING
         val           TYPE clike
@@ -4448,6 +4660,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Sum of a numeric field over all rows
     CLASS-METHODS itab_sum_by
       IMPORTING
         tab           TYPE ANY TABLE
@@ -4455,6 +4668,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE decfloat34.
 
+    "! The distinct values of a field
     CLASS-METHODS itab_distinct
       IMPORTING
         tab           TYPE ANY TABLE
@@ -4462,6 +4676,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string_table.
 
+    "! Sum of a numeric field per value of another field
     CLASS-METHODS itab_group_sum_by
       IMPORTING
         tab           TYPE ANY TABLE
@@ -4470,6 +4685,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_name_value.
 
+    "! Rounds a number to a number of decimals (half up by default)
     CLASS-METHODS num_round
       IMPORTING
         val           TYPE decfloat34
@@ -4478,6 +4694,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE decfloat34.
 
+    "! MIME type for a file name by its extension
     CLASS-METHODS file_get_mimetype
       IMPORTING
         val           TYPE clike
@@ -4493,18 +4710,21 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Converts a SAP language key (E) to the ISO code (EN)
     CLASS-METHODS lang_sap_to_iso
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Converts an ISO language code (EN) to the SAP language key (E)
     CLASS-METHODS lang_iso_to_sap
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Time zone of the current user
     CLASS-METHODS time_get_user_timezone
       RETURNING
         VALUE(result) TYPE string.
@@ -4577,12 +4797,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_s_terminal_info.
 
+    "! Number of decimals of a currency
     CLASS-METHODS cur_get_decimals
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE i.
 
+    "! Converts an amount from the internal two-decimal form to the decimals of its currency
     CLASS-METHODS cur_amount_to_external
       IMPORTING
         val           TYPE decfloat34
@@ -4591,6 +4813,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE decfloat34.
 
+    "! Converts an amount from the decimals of its currency to the internal two-decimal form
     CLASS-METHODS cur_amount_to_internal
       IMPORTING
         val           TYPE decfloat34
@@ -4644,6 +4867,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Hash of a text as hex (SHA-256 by default)
     CLASS-METHODS hash_calculate
       IMPORTING
         val           TYPE clike
@@ -4660,6 +4884,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE xstring.
 
+    "! HMAC of a text with a key as hex (SHA-256 by default)
     CLASS-METHODS hash_hmac
       IMPORTING
         val           TYPE clike
@@ -4678,6 +4903,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Sends a GET request to a URL and returns status, headers and body
     CLASS-METHODS http_get
       IMPORTING
         url           TYPE clike
@@ -4685,6 +4911,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_s_http_response.
 
+    "! Sends a POST request with a body to a URL and returns status, headers and body
     CLASS-METHODS http_post
       IMPORTING
         url           TYPE clike
@@ -4703,6 +4930,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       IMPORTING
         val TYPE clike.
 
+    "! True if a database table of that name exists
     CLASS-METHODS db_check_table_exists
       IMPORTING
         val           TYPE clike
@@ -4732,6 +4960,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE i.
 
+    "! Value of a user parameter (SU3, SPA/GPA) of a user
     CLASS-METHODS param_get_user_default
       IMPORTING
         val           TYPE clike
@@ -4878,6 +5107,28 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         max_rows      TYPE i DEFAULT 200
       RETURNING
         VALUE(result) TYPE ty_t_user.
+
+    TYPES:
+      BEGIN OF ty_s_user_role,
+        name       TYPE string,
+        text       TYPE string,
+        "! initial: no limit
+        valid_from TYPE d,
+        valid_to   TYPE d,
+      END OF ty_s_user_role.
+    TYPES ty_t_user_role TYPE STANDARD TABLE OF ty_s_user_role WITH EMPTY KEY.
+
+    "! The roles assigned to a user (AGR_USERS) with their texts in the logon
+    "! language (AGR_TEXTS), sorted by name - what SU01 shows on the tab
+    "! "Roles", composite roles included. only_valid leaves out assignments
+    "! outside their validity. A user without roles, or one that does not
+    "! exist, has an empty list. Not on ABAP Cloud.
+    CLASS-METHODS user_get_roles
+      IMPORTING
+        user          TYPE clike DEFAULT sy-uname
+        only_valid    TYPE abap_bool DEFAULT abap_true
+      RETURNING
+        VALUE(result) TYPE ty_t_user_role.
 
     "! Raises a background event (SM64), which starts the jobs waiting for
     "! it. param: the event parameter. Not on ABAP Cloud.
@@ -5069,6 +5320,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " per-field half of itab_filter_by_val. A component that is not printable
     " (a table of children, a reference) holds no text and answers false
     " FROZEN-ONLY: no caller in src/00 - src/02, kept for src/99
+    "! True if the value of one field contains the search text
     CLASS-METHODS itab_filter_check_field
       IMPORTING
         field         TYPE any
@@ -5086,6 +5338,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " superclass implements as well, so an app that inherits its
     " z2ui5_if_app passes. abap_false for a name that is not a class at all
     " (an interface, a data type, nothing)
+    "! True if the class implements the interface
     CLASS-METHODS rtti_check_class_impl_intf
       IMPORTING
         class         TYPE clike
@@ -5099,6 +5352,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " does not exist at all. The follow-up question to a "no" of
     " rtti_check_class_impl_intf, so a caller can say "broken" instead of
     " "does not exist". Not cached: it is asked once, after a failure
+    "! The exception that loading a class raises; initial if it loads or does not exist
     CLASS-METHODS rtti_get_class_load_error
       IMPORTING
         class         TYPE clike
@@ -5113,6 +5367,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " --rename`) all see and rewrite, a literal is none of the three. Pass
     " the variable unbound: the transpiled runtime describes a bound one by
     " the class of the object it points to
+    "! Name of the type a data reference is typed with
     CLASS-METHODS rtti_get_ref_type_name
       IMPORTING
         val           TYPE any
@@ -5185,6 +5440,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " An uploaded text file as a string: UTF-8, and Windows-1252 when the
     " bytes are not valid UTF-8 - what Excel's plain "CSV" export writes on
     " Windows. Raises when it is neither.
+    "! Converts the binary content of a text file to text - UTF-8, else Windows-1252
     CLASS-METHODS conv_get_string_by_file
       IMPORTING
         val           TYPE xstring
@@ -5251,6 +5507,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " the name of the PUBLIC attribute of app that val is - compared by
     " reference, so val must be the attribute itself (passed by reference),
     " not a copy of it. Empty when val is no attribute of app
+    "! Name of the public attribute of an object that a data reference points to
     CLASS-METHODS attri_name_by_ref
       IMPORTING
         app           TYPE REF TO object
@@ -5260,6 +5517,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
     " the medium field label of the data element val is typed with, empty
     " for a built-in or local type
+    "! Field label of the data element a data object is typed with
     CLASS-METHODS rtti_get_label
       IMPORTING
         val           TYPE any
@@ -5282,6 +5540,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         field TYPE string,
       END OF ty_s_search_help.
 
+    "! Name and field of the search help of a data element; none on ABAP Cloud
     CLASS-METHODS rtti_get_search_help
       IMPORTING
         descr         TYPE REF TO cl_abap_typedescr
@@ -5334,6 +5593,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! True if the type descriptor is one of the boolean DDIC types
     CLASS-METHODS rtti_check_boolean_descr
       IMPORTING
         descr         TYPE REF TO cl_abap_typedescr
@@ -5348,6 +5608,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
     " the elementary components of the line type of a table of structures,
     " with their DDIC label (or the component name) - the ALV field catalog
+    "! Components of the line type of a table of structures
     CLASS-METHODS rtti_get_t_comp
       IMPORTING
         val           TYPE ANY TABLE
@@ -5356,6 +5617,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
     " a value as WRITE would put it on a list - dates and times in the
     " user's format, everything else as its plain text
+    "! Renders a value as text - date and time in the format of the user
     CLASS-METHODS conv_to_text
       IMPORTING
         val           TYPE any
@@ -5363,6 +5625,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         VALUE(result) TYPE string.
 
     " a range table as the one-line summary a select-option shows
+    "! Renders a range table as readable text, the first three rows
     CLASS-METHODS range_to_text
       IMPORTING
         val           TYPE ANY TABLE
@@ -5373,6 +5636,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " matches everything, E lines exclude), written out so it also runs where
     " IN is not complete: the transpiled JavaScript runtime only knows I/EQ,
     " E/EQ and I/CP. On an SAP system IN and SELECT ... WHERE IN do the same
+    "! True if a value matches a range table (like IN)
     CLASS-METHODS range_check
       IMPORTING
         val           TYPE any
@@ -5380,6 +5644,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! Field label of the data element behind a type descriptor
     CLASS-METHODS rtti_get_label_by_descr
       IMPORTING
         descr         TYPE REF TO cl_abap_typedescr
@@ -27798,6 +28063,270 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
     ELSE.
       result = c_trim( CONV string( lv_name ) ).
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD spool_create.
+
+    DATA lv_dest   TYPE c LENGTH 4.
+    DATA lv_offset TYPE i.
+    DATA lv_chunk  TYPE i.
+    FIELD-SYMBOLS <handle_open> TYPE any.
+    FIELD-SYMBOLS <handle>      TYPE any.
+    FIELD-SYMBOLS <spool>       TYPE any.
+    FIELD-SYMBOLS <copies>      TYPE any.
+    FIELD-SYMBOLS <total>       TYPE any.
+    FIELD-SYMBOLS <lines>       TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <line>        TYPE any.
+    FIELD-SYMBOLS <bytes>       TYPE any.
+
+    x_raise_on_cloud( `spool_create` ).
+
+    IF content IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = `spool_create: nothing to print`.
+    ENDIF.
+
+    TRY.
+        " the spool takes the short name - a long name is looked up, and a
+        " device nobody defined is refused here, not by a request that waits
+        DATA(lv_printer) = c_trim( CONV string( printer ) ).
+        DATA(lv_tab) = `TSP03D`.
+        IF strlen( lv_printer ) <= 4.
+          DATA(lv_short) = to_upper( lv_printer ).
+          SELECT SINGLE padest FROM (lv_tab) WHERE padest = @lv_short INTO @lv_dest.
+        ENDIF.
+        IF lv_dest IS INITIAL.
+          SELECT SINGLE padest FROM (lv_tab) WHERE name = @lv_printer INTO @lv_dest.
+        ENDIF.
+        IF lv_dest IS INITIAL.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+            EXPORTING
+              val = |spool_create: no output device { lv_printer }|.
+        ENDIF.
+
+        " open
+        DATA(lv_fm) = `RSPO_SR_OPEN`.
+        DATA(lt_interface) = sys_fm_get_interface( lv_fm ).
+        DATA lt_param TYPE abap_func_parmbind_tab.
+        sys_fm_param_set( EXPORTING function    = lv_fm
+                                    t_interface = lt_interface
+                                    name        = `DEST`
+                                    value       = lv_dest
+                          CHANGING  t_param     = lt_param ).
+        sys_fm_param_set( EXPORTING function    = lv_fm
+                                    t_interface = lt_interface
+                                    name        = `DOCTYPE`
+                                    value       = to_upper( c_trim( CONV string( doctype ) ) )
+                          CHANGING  t_param     = lt_param ).
+        sys_fm_param_set( EXPORTING function    = lv_fm
+                                    t_interface = lt_interface
+                                    name        = `IMMEDIATE_PRINT`
+                                    value       = immediate
+                          CHANGING  t_param     = lt_param ).
+        sys_fm_param_set( EXPORTING function    = lv_fm
+                                    t_interface = lt_interface
+                                    name        = `AUTO_DELETE`
+                                    value       = auto_delete
+                          CHANGING  t_param     = lt_param ).
+        IF title IS NOT INITIAL.
+          sys_fm_param_set( EXPORTING function    = lv_fm
+                                      t_interface = lt_interface
+                                      name        = `TITLELINE`
+                                      value       = title
+                            CHANGING  t_param     = lt_param ).
+        ENDIF.
+        DATA(lr_copies) = sys_fm_param_ref( t_interface = lt_interface
+                                            name        = `COPIES` ).
+        IF lr_copies IS BOUND.
+          ASSIGN lr_copies->* TO <copies>.
+          <copies> = COND i( WHEN copies > 0 THEN copies ELSE 1 ).
+          INSERT VALUE #( name  = `COPIES`
+                          kind  = abap_func_exporting
+                          value = lr_copies ) INTO TABLE lt_param.
+        ENDIF.
+        DATA(lr_handle_open) = sys_fm_param_ref( t_interface = lt_interface
+                                                 name        = `HANDLE` ).
+        DATA(lr_spool) = sys_fm_param_ref( t_interface = lt_interface
+                                           name        = `SPOOLID` ).
+        IF lr_handle_open IS NOT BOUND OR lr_spool IS NOT BOUND.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+            EXPORTING
+              val = |spool_create: { lv_fm } has no HANDLE or no SPOOLID|.
+        ENDIF.
+        INSERT VALUE #( name  = `HANDLE`
+                        kind  = abap_func_importing
+                        value = lr_handle_open ) INTO TABLE lt_param.
+        INSERT VALUE #( name  = `SPOOLID`
+                        kind  = abap_func_importing
+                        value = lr_spool ) INTO TABLE lt_param.
+        DATA(lt_exception) = VALUE abap_func_excpbind_tab( ( name = `DEVICE_MISSING`   value = 1 )
+                                                           ( name = `NAME_TWICE`       value = 2 )
+                                                           ( name = `NO_SUCH_DEVICE`   value = 3 )
+                                                           ( name = `OPERATION_FAILED` value = 4 )
+                                                           ( name = `OTHERS`           value = 5 ) ).
+        sys_fm_raise_subrc( function    = lv_fm
+                            subrc       = sys_fm_call( function    = lv_fm
+                                                       t_param     = lt_param
+                                                       t_exception = lt_exception )
+                            t_exception = lt_exception ).
+        ASSIGN lr_handle_open->* TO <handle_open>.
+        ASSIGN lr_spool->* TO <spool>.
+
+        " write: the bytes in lines as long as the module's table has them
+        lv_fm = `RSPO_SR_TABLE_WRITE_BINARY`.
+        lt_interface = sys_fm_get_interface( lv_fm ).
+        DATA(lr_handle) = sys_fm_param_ref( t_interface = lt_interface
+                                            name        = `HANDLE` ).
+        DATA(lr_total) = sys_fm_param_ref( t_interface = lt_interface
+                                           name        = `TOTAL` ).
+        DATA(lr_lines) = sys_fm_param_ref( t_interface = lt_interface
+                                           name        = `LINES` ).
+        IF lr_handle IS NOT BOUND OR lr_total IS NOT BOUND OR lr_lines IS NOT BOUND.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+            EXPORTING
+              val = |spool_create: { lv_fm } has no HANDLE, TOTAL or LINES|.
+        ENDIF.
+        ASSIGN lr_handle->* TO <handle>.
+        <handle> = <handle_open>.
+        ASSIGN lr_total->* TO <total>.
+        <total> = xstrlen( content ).
+        ASSIGN lr_lines->* TO <lines>.
+        DATA(lv_total) = xstrlen( content ).
+        WHILE lv_offset < lv_total.
+          INSERT INITIAL LINE INTO TABLE <lines> ASSIGNING <line>.
+          " the line is a byte field, or a structure whose first field is one
+          ASSIGN COMPONENT 1 OF STRUCTURE <line> TO <bytes>.
+          IF sy-subrc <> 0.
+            ASSIGN <line> TO <bytes>.
+          ENDIF.
+          IF lv_chunk = 0.
+            lv_chunk = cl_abap_typedescr=>describe_by_data( <bytes> )->length.
+            IF lv_chunk <= 0 OR rtti_get_type_kind( <bytes> ) <> cl_abap_typedescr=>typekind_hex.
+              RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+                EXPORTING
+                  val = |spool_create: the lines of { lv_fm } hold no bytes|.
+            ENDIF.
+          ENDIF.
+          DATA(lv_part) = nmin( val1 = lv_chunk
+                                val2 = lv_total - lv_offset ).
+          <bytes> = content+lv_offset(lv_part).
+          lv_offset = lv_offset + lv_part.
+        ENDWHILE.
+        lt_param = VALUE #( ( name = `HANDLE` kind = abap_func_exporting value = lr_handle )
+                            ( name = `TOTAL`  kind = abap_func_exporting value = lr_total )
+                            ( name = `LINES`  kind = abap_func_tables    value = lr_lines ) ).
+        lt_exception = VALUE #( ( name = `OTHERS` value = 1 ) ).
+        DATA(lv_subrc) = sys_fm_call( function    = lv_fm
+                                      t_param     = lt_param
+                                      t_exception = lt_exception ).
+
+        " close - also after a failed write, or the request stays open
+        DATA(lv_fm_close) = `RSPO_SR_CLOSE`.
+        lt_interface = sys_fm_get_interface( lv_fm_close ).
+        DATA(lr_handle_close) = sys_fm_param_ref( t_interface = lt_interface
+                                                  name        = `HANDLE` ).
+        IF lr_handle_close IS BOUND.
+          ASSIGN lr_handle_close->* TO <handle>.
+          <handle> = <handle_open>.
+          DATA(lv_subrc_close) = sys_fm_call(
+              function    = lv_fm_close
+              t_param     = VALUE #( ( name = `HANDLE` kind = abap_func_exporting value = lr_handle_close ) )
+              t_exception = lt_exception ).
+        ENDIF.
+        sys_fm_raise_subrc( function    = lv_fm
+                            subrc       = lv_subrc
+                            t_exception = lt_exception ).
+        sys_fm_raise_subrc( function    = lv_fm_close
+                            subrc       = lv_subrc_close
+                            t_exception = lt_exception ).
+
+        result = <spool>.
+
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD user_get_roles.
+
+    TYPES:
+      BEGIN OF ty_s_agr,
+        agr_name TYPE c LENGTH 30,
+        from_dat TYPE d,
+        to_dat   TYPE d,
+      END OF ty_s_agr.
+    TYPES:
+      BEGIN OF ty_s_text,
+        agr_name TYPE c LENGTH 30,
+        text     TYPE c LENGTH 80,
+      END OF ty_s_text.
+    DATA lt_agr  TYPE STANDARD TABLE OF ty_s_agr WITH EMPTY KEY.
+    DATA lt_text TYPE STANDARD TABLE OF ty_s_text WITH EMPTY KEY.
+    DATA lt_part TYPE STANDARD TABLE OF ty_s_text WITH EMPTY KEY.
+
+    x_raise_on_cloud( `user_get_roles` ).
+
+    DATA(lv_user) = to_upper( c_trim( CONV string( user ) ) ).
+    TRY.
+        DATA(lv_tab) = `AGR_USERS`.
+        SELECT agr_name, from_dat, to_dat
+          FROM (lv_tab)
+          WHERE uname = @lv_user
+          ORDER BY agr_name, from_dat
+          INTO CORRESPONDING FIELDS OF TABLE @lt_agr.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    IF only_valid = abap_true.
+      DELETE lt_agr WHERE ( from_dat IS NOT INITIAL AND from_dat > sy-datum )
+                       OR ( to_dat IS NOT INITIAL AND to_dat < sy-datum ).
+    ENDIF.
+
+    " the texts in one SELECT per 50 roles - the short text is line 0, a
+    " role without a text in the logon language keeps an empty one
+    TRY.
+        DATA(lv_tab_text) = `AGR_TEXTS`.
+        DATA(lv_in) = ``.
+        DATA(lv_count) = 0.
+        LOOP AT lt_agr INTO DATA(ls_agr).
+          lv_in = COND #( WHEN lv_in IS INITIAL THEN filter_sql_quote( ls_agr-agr_name )
+                          ELSE |{ lv_in },{ filter_sql_quote( ls_agr-agr_name ) }| ).
+          lv_count = lv_count + 1.
+          IF lv_count = 50 OR sy-tabix = lines( lt_agr ).
+            DATA(lv_where) = |AGR_NAME IN ({ lv_in }) AND SPRAS = { filter_sql_quote( sy-langu ) } AND LINE = '00000'|.
+            CLEAR lt_part.
+            SELECT agr_name, text
+              FROM (lv_tab_text)
+              WHERE (lv_where)
+              INTO CORRESPONDING FIELDS OF TABLE @lt_part.
+            INSERT LINES OF lt_part INTO TABLE lt_text.
+            CLEAR lv_in.
+            lv_count = 0.
+          ENDIF.
+        ENDLOOP.
+      CATCH cx_root ##NO_HANDLER.
+    ENDTRY.
+
+    LOOP AT lt_agr INTO ls_agr.
+      DATA(ls_role) = VALUE ty_s_user_role( name       = c_trim( CONV string( ls_agr-agr_name ) )
+                                            valid_from = ls_agr-from_dat
+                                            valid_to   = ls_agr-to_dat ).
+      ASSIGN lt_text[ agr_name = ls_agr-agr_name ] TO FIELD-SYMBOL(<text>).
+      IF sy-subrc = 0.
+        ls_role-text = c_trim( CONV string( <text>-text ) ).
+      ENDIF.
+      INSERT ls_role INTO TABLE result.
+    ENDLOOP.
 
   ENDMETHOD.
 
