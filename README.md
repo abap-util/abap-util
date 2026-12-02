@@ -7,15 +7,20 @@
 [![auto_downport](https://github.com/abap-util/technical-api/actions/workflows/auto_downport.yaml/badge.svg)](https://github.com/abap-util/technical-api/actions/workflows/auto_downport.yaml)
 
 # abap-util
-Utility functions for ABAP Cloud and Standard ABAP
+A wrapper around the SAP environment: static ABAP methods in front of the kernel classes, function modules and released APIs of the system
 
 📖 **[Documentation](https://abap-util.github.io/docs/)** — guides and full API reference
 
-#### Key Features
-* Simplified SAP APIs as class-based methods — one façade class, no function modules to remember
-* One source for ABAP Cloud, Standard ABAP and NetWeaver 7.02 — release differences are hidden behind the methods
-* Strings, JSON/XML/CSV/XLSX, RTTI, messages, logging, locks, calendar, transports, persistence, GS1 and custom barcodes, parallel processing, RFC, attachments, language models and more
-* Unit-tested without an SAP system — the tests run transpiled to JavaScript on every pull request
+#### What It Is
+abap-util adds no functionality of its own to a system. It puts one call signature in front of what the SAP environment already offers, and decides at runtime which implementation of the environment to call:
+
+* **One façade class** — `zabaputil_cl_util_util_context` holds the wrappers as static methods (about 600), grouped by name prefix (`c_`, `json_`, `xml_`, `rtti_`, `uuid_`, `time_`, `bal_`, `lock_`, `bapi_`, ...). HTTP, language models, persistence, logging, messages, ranges, the XML builder and XLSX each have a class of their own next to it.
+* **Environment detection at runtime** — `check_abap_cloud( )` tests whether a classic DDIC object (`T100`) can be described and caches the answer. A method with two implementations branches on it: `cl_abap_context_info` on ABAP Cloud, `USR01` / `USER_ADDR` / `ADR6` on-premise; PCRE there, POSIX here.
+* **Dynamic calls only** — whatever does not exist in every target is called by name (`CALL METHOD (lv_classname)=>...`, `CALL FUNCTION lv_fm`), with a fallback where a second mechanism exists (`CL_SYSTEM_UUID`, then `GUID_CREATE`). The source has no static reference to an object that is missing in one of the targets, so one source activates on NetWeaver 7.02, Standard ABAP and ABAP Cloud.
+* **One exception** — `zabaputil_cx_util_util_error` (no-check). Classic exceptions, `error_message` and failed dynamic calls of the wrapped objects end in it; a method without an implementation for the current environment raises it as well.
+* **Three language versions, one source** — `main` is written in 7.50 syntax and linted as Standard ABAP (`v750`) and as ABAP Cloud; the branch `702` is the same source downported by abaplint. The unit tests run transpiled to JavaScript on every pull request, without an SAP system.
+
+What is not a wrapper is vendored: [ajson](https://github.com/sbcgua/ajson) for JSON (`src/00/01`) and [S-RTTI](https://github.com/sandraros/S-RTTI) for serializable type descriptions (`src/00/02`).
 
 #### Compatibility
 * S/4HANA Public Cloud and BTP ABAP Environment (ABAP Cloud)
