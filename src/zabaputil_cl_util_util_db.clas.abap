@@ -5,6 +5,7 @@ CLASS zabaputil_cl_util_util_db DEFINITION
 
   PUBLIC SECTION.
 
+    "! Deletes the entries stored for a user and up to three handles
     CLASS-METHODS delete_by_handle
       IMPORTING
         uname        TYPE clike OPTIONAL
@@ -13,6 +14,7 @@ CLASS zabaputil_cl_util_util_db DEFINITION
         handle3      TYPE clike OPTIONAL
         check_commit TYPE abap_bool DEFAULT abap_true.
 
+    "! Stores any data as XML under a user and up to three handles and returns the id of the entry
     CLASS-METHODS save
       IMPORTING
         uname         TYPE clike OPTIONAL
@@ -24,12 +26,14 @@ CLASS zabaputil_cl_util_util_db DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Reads one entry by its id
     CLASS-METHODS load_by_id
       IMPORTING
         id            TYPE clike OPTIONAL
       EXPORTING
         VALUE(result) TYPE any.
 
+    "! Reads the entry stored for a user and up to three handles
     CLASS-METHODS load_by_handle
       IMPORTING
         uname         TYPE clike OPTIONAL
@@ -44,6 +48,7 @@ CLASS zabaputil_cl_util_util_db DEFINITION
 
     " only supplied parameters filter the selection, initial values of
     " unsupplied parameters do not restrict the result
+    "! Reads all entries that match a user and the handles given
     CLASS-METHODS load_multi_by_handle
       IMPORTING
         uname         TYPE clike OPTIONAL

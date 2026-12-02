@@ -2,6 +2,7 @@ CLASS zabaputil_cl_util_util_msg DEFINITION PUBLIC
   FINAL CREATE PUBLIC.
   PUBLIC SECTION.
 
+    "! Text of the first message in any data
     CLASS-METHODS msg_get_text
       IMPORTING
         val           TYPE any
@@ -9,6 +10,7 @@ CLASS zabaputil_cl_util_util_msg DEFINITION PUBLIC
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Sets one message component by its name in a message structure
     CLASS-METHODS msg_map
       IMPORTING
         name          TYPE clike
@@ -17,6 +19,7 @@ CLASS zabaputil_cl_util_util_msg DEFINITION PUBLIC
       RETURNING
         VALUE(result) TYPE zabaputil_cl_util_util_context=>ty_s_msg.
 
+    "! Reads the messages out of any data - exception, BAPIRET, SYMSG, BAL or T100 structure, table of them
     CLASS-METHODS msg_get
       IMPORTING
         val           TYPE any
@@ -24,10 +27,12 @@ CLASS zabaputil_cl_util_util_msg DEFINITION PUBLIC
       RETURNING
         VALUE(result) TYPE zabaputil_cl_util_util_context=>ty_t_msg.
 
+    "! The message in the sy-msg fields
     CLASS-METHODS msg_get_by_sy
       RETURNING
         VALUE(result) TYPE zabaputil_cl_util_util_context=>ty_t_msg.
 
+    "! Reads all messages out of any data as one text, one line per message
     CLASS-METHODS msg_get_collect
       IMPORTING
         val           TYPE any

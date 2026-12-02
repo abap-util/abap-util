@@ -12,6 +12,7 @@ CLASS zabaputil_cx_util_util_error DEFINITION
         text   TYPE string,
       END OF ms_error.
 
+    "! Takes a text or an exception as the cause, and the previous exception
     METHODS constructor
       IMPORTING
         val       TYPE any            OPTIONAL
@@ -23,6 +24,7 @@ CLASS zabaputil_cx_util_util_error DEFINITION
     " The text this exception carries itself, WITHOUT the `previous` chain -
     " the counterpart of get_text( ), which renders the whole chain. Used to
     " render each cause exactly once.
+    "! Text of this exception alone, without the chain of previous ones
     METHODS get_text_own
       RETURNING
         VALUE(result) TYPE string.
@@ -30,6 +32,7 @@ CLASS zabaputil_cx_util_util_error DEFINITION
     " Same for any exception: the own text of an exception of this class, the
     " plain get_text( ) of every other exception class (cx_root=>get_text
     " never walks the chain).
+    "! Text of any exception alone, without the chain of previous ones
     CLASS-METHODS get_text_own_by_x
       IMPORTING
         !val          TYPE REF TO cx_root
@@ -46,6 +49,7 @@ CLASS zabaputil_cx_util_util_error DEFINITION
     " cause without reproducing it on the system.
     " Works for ANY exception, not only for this class - the top-level catch
     " sees whatever was raised.
+    "! Full report of an exception: every message of the chain, attributes, source position
     CLASS-METHODS get_text_full
       IMPORTING
         !val          TYPE REF TO cx_root

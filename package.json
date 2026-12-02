@@ -19,7 +19,10 @@
     "rename": "abaplint .github/abaplint/rename.jsonc --rename",
     "lint": "abaplint ./abaplint.jsonc",
     "lint:cloud": "abaplint .github/abaplint/abap_cloud.jsonc",
-    "check": "npm run lint && npm run lint:cloud && npm run rename",
+    "api": "node .github/scripts/api-doc.mjs",
+    "api:check": "node .github/scripts/api-doc.mjs --check",
+    "api:html": "node .github/scripts/api-doc.mjs --html _site",
+    "check": "npm run lint && npm run lint:cloud && npm run rename && npm run api:check",
     "test": "npm run check && npm run auto_transpile && npm run unit"
   },
   "devDependencies": {

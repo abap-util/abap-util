@@ -4,10 +4,12 @@ CLASS zabaputil_cl_util_util_xml DEFINITION
 
   PUBLIC SECTION.
 
+    "! Creates the root node of a new XML document
     CLASS-METHODS factory
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_xml.
 
+    "! Creates a node; use factory for a document
     METHODS constructor.
 
     " One node below this one. Its attributes are p, then a = v; an
@@ -17,6 +19,7 @@ CLASS zabaputil_cl_util_util_xml DEFINITION
     " and one with an empty value is left out. The value `X` (abap_true) is
     " written as `true`: the builder targets UI5 XML views, where a flag is
     " a boolean - a literal `X` cannot be written through it
+    "! Adds a child element and returns the child
     METHODS __
       IMPORTING
         n             TYPE clike
@@ -27,6 +30,7 @@ CLASS zabaputil_cl_util_util_xml DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_xml.
 
+    "! Adds a child element and returns the current node
     METHODS _
       IMPORTING
         n             TYPE clike
@@ -37,6 +41,7 @@ CLASS zabaputil_cl_util_util_xml DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_xml.
 
+    "! Adds a child element if the condition is true and returns the current node
     METHODS _if
       IMPORTING
         when          TYPE abap_bool
@@ -48,6 +53,7 @@ CLASS zabaputil_cl_util_util_xml DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_xml.
 
+    "! Adds a child element if the condition is true and returns the child, else the current node
     METHODS __if
       IMPORTING
         when          TYPE abap_bool
@@ -59,6 +65,7 @@ CLASS zabaputil_cl_util_util_xml DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_xml.
 
+    "! Sets an attribute of the current node
     METHODS p
       IMPORTING
         n             TYPE clike
@@ -66,20 +73,24 @@ CLASS zabaputil_cl_util_util_xml DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_xml.
 
+    "! Returns the parent node, or the ancestor with the name given
     METHODS n
       IMPORTING
         name          TYPE clike OPTIONAL
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_xml.
 
+    "! Returns the node that was added last
     METHODS n_prev
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_xml.
 
+    "! Returns the root node
     METHODS n_root
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_xml.
 
+    "! Renders the node, or the whole document, as XML text
     METHODS stringify
       IMPORTING
         from_root     TYPE abap_bool DEFAULT abap_true

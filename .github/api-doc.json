@@ -1,0 +1,49 @@
+{
+  "title": "abap-util API",
+  "repository": "https://github.com/abap-util/technical-api",
+  "navStrip": "zabaputil_",
+  "intro": [
+    "Every public method of abap-util: a wrapper around the SAP environment - kernel classes, function modules and released APIs behind static ABAP methods that work the same on NetWeaver 7.02, Standard ABAP and ABAP Cloud.",
+    "abap-util is consumed as a renamed copy, not as an installed dependency: a project copies the classes it needs into its own namespace. What is listed here is the master of those copies."
+  ],
+  "notes": [
+    "A method that cannot do its work raises `zabaputil_cx_util_util_error` (no-check) - also where the current environment has no implementation for it."
+  ],
+  "exclude": ["src/00/"],
+  "groups": [ { "title": "util", "path": "src/" } ],
+  "classText": {
+    "zabaputil_cl_util_util_context": "The façade: every wrapper that needs no state, as a static method, sorted by name prefix",
+    "zabaputil_cl_util_util_db": "Key / value persistence in table `zabaputil_t_91`: any data, stored as XML under a user and up to three handles",
+    "zabaputil_cl_util_util_http": "HTTP in both directions: the request and response of an inbound handler, and an outbound client - `if_http_*` on-premise, `if_web_http_*` on ABAP Cloud",
+    "zabaputil_cl_util_util_log": "A message collector: takes messages of any kind and hands them back as table, text, CSV or XLSX",
+    "zabaputil_cl_util_util_msg": "Message handling - kept for callers of the class; the same methods are in the context class",
+    "zabaputil_cl_util_util_range": "Builds range rows (select-options) and renders ranges as a WHERE clause",
+    "zabaputil_cl_util_util_xml": "A fluent builder for XML documents",
+    "zabaputil_cx_util_util_error": "The one exception of the catalog (no-check): a text or a cause, the chain of previous exceptions, a full report"
+  },
+  "topics": {
+    "zabaputil_cl_util_util_context": [
+      { "title": "Strings, regular expressions, escaping", "prefixes": ["c_", "regex_", "text_"] },
+      { "title": "Validation and checks", "prefixes": ["check_"] },
+      { "title": "Conversion, base64, numbers", "prefixes": ["conv_", "convexit_", "num_", "boolean_", "value_"] },
+      { "title": "JSON, XML, CSV", "prefixes": ["json_", "xml_", "csv_", "entity_"] },
+      { "title": "UUID, hashing, compression", "prefixes": ["uuid_", "hash_", "zip_", "gzip_", "zlib_"] },
+      { "title": "URL and outbound HTTP", "prefixes": ["url_", "http_", "app_"] },
+      { "title": "Internal tables and data access", "prefixes": ["itab_", "tab_", "data_", "unassign_", "expand_"] },
+      { "title": "Ranges, filters, tokens", "prefixes": ["filter_", "range_", "sql_", "search_"] },
+      { "title": "RTTI and DDIC", "prefixes": ["rtti_", "dtel_", "enum_", "attri_", "class_", "bus_search_help_"] },
+      { "title": "Messages and errors", "prefixes": ["msg_", "x_", "error_", "ui5_"] },
+      { "title": "BAPI calls", "prefixes": ["bapi_"] },
+      { "title": "Time, calendar, factory calendar", "prefixes": ["time_", "cal_"] },
+      { "title": "Currency, units, languages", "prefixes": ["cur_", "currency_", "unit_", "lang_"] },
+      { "title": "Barcodes", "prefixes": ["barcode_"] },
+      { "title": "Context: user, system, session", "prefixes": ["context_", "sy_", "sys_", "user_", "param_", "auth_", "dump_"] },
+      { "title": "Database", "prefixes": ["db_", "numrange_", "changdoc_"] },
+      { "title": "Locks", "prefixes": ["lock_"] },
+      { "title": "Application log (BAL)", "prefixes": ["bal_"] },
+      { "title": "Transport requests", "prefixes": ["tr_", "bus_tr_"] },
+      { "title": "Background, parallel, RFC, messaging", "prefixes": ["job_", "parallel_", "rfc_", "qrfc_", "trfc_", "amc_", "wf_", "idoc_", "mail_"] },
+      { "title": "Files, documents, output", "prefixes": ["file_", "mime_", "gos_", "bds_", "longtext_", "spool_", "print_", "form_", "variant_", "docu_", "source_"] }
+    ]
+  }
+}
