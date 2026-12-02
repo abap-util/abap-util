@@ -4,10 +4,8 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
   PUBLIC SECTION.
 
-    " abap-toolkit - Utility Functions for ABAP Cloud & Standard ABAP
-    " version: `0.0.1`.
-    " origin: https://github.com/oblomov-dev/abap-toolkit
-    " author: https://github.com/oblomov-dev
+    " abap-util - a wrapper around the SAP environment for ABAP Cloud & Standard ABAP
+    " origin: https://github.com/abap-util/technical-api
     " license: MIT.
 
     CONSTANTS:
