@@ -18,7 +18,7 @@ abap-util is consumed as a renamed copy, not as an installed dependency: a proje
 | Area | Class | What it is for | Methods |
 |---|---|---|---|
 | util | [`zabaputil_cl_util_util_ai`](#zabaputil_cl_util_util_ai) | A language model behind one call | 6 |
-| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 446 |
+| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 447 |
 | util | [`zabaputil_cl_util_util_db`](#zabaputil_cl_util_util_db) | Key / value persistence in table `zabaputil_t_91`: any data, stored as XML under a user and up to three handles | 5 |
 | util | [`zabaputil_cl_util_util_http`](#zabaputil_cl_util_util_http) | HTTP in both directions: the request and response of an inbound handler, and an outbound client - `if_http_*` on-premise, `if_web_http_*` on ABAP Cloud | 16 |
 | util | [`zabaputil_cl_util_util_log`](#zabaputil_cl_util_util_log) | A message collector: takes messages of any kind and hands them back as table, text, CSV or XLSX | 18 |
@@ -156,6 +156,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `json_parse` | Deserializes JSON into ABAP data (ajson) | `val` any<br>`data` any | `data` any |
 | `xml_srtti_stringify` | Serializes data together with its type description to XML (S-RTTI) | `data` any | `result` string |
 | `xml_srtti_parse` | Creates data from XML that carries its own type description (S-RTTI) | `rtti_data` clike | `result` REF TO data |
+| `csv_get_cells` | A CSV text as a grid of cell texts, one string_table per row, read by RFC 4180 and nothing converted | `val` string<br>`[separator]` string = `;` | `result` ty_t_csv_cells |
 | `csv_escape_cell` | One CSV cell: wrapped in double quotes when it carries the separator, a quote or a line break, quotes doubled | `val` string<br>`[separator]` string = `;` | `result` string |
 | `xml_reader_create` | A reader over an XML document, node by node and without building a tree - what a large document (the sheet of a workbook) needs | `val` xstring | `result` REF TO object |
 | `xml_reader_next` | The next node of the document: an element opening (name, and its attributes when t_attribute is asked for), its text (value) or its end (name) | `reader` REF TO object | `kind` string<br>`name` string<br>`value` string<br>`t_attribute` ty_t_xml_attribute |
@@ -633,6 +634,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `ty_t_type_node` | STANDARD TABLE OF ty_s_type_node WITH EMPTY KEY |
 | `ty_s_data_uri` | `mime_type` string<br>`content` xstring |
 | `ty_t_index` | STANDARD TABLE OF i WITH EMPTY KEY |
+| `ty_t_csv_cells` | STANDARD TABLE OF string_table WITH EMPTY KEY |
 | `ty_s_gs1` | `ai` string<br>`title` string<br>`value` string<br>`decimals` i<br>`date` d |
 | `ty_t_gs1` | STANDARD TABLE OF ty_s_gs1 WITH EMPTY KEY |
 | `ty_s_barcode_field` | `name` string<br>`prefix` string<br>`pos` i<br>`len` i<br>`optional` abap_bool |
