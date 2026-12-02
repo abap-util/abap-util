@@ -31,7 +31,7 @@
       { "title": "URL and outbound HTTP", "prefixes": ["url_", "http_", "app_"] },
       { "title": "Internal tables and data access", "prefixes": ["itab_", "tab_", "data_", "unassign_", "expand_"] },
       { "title": "Ranges, filters, tokens", "prefixes": ["filter_", "range_", "sql_", "search_"] },
-      { "title": "RTTI and DDIC", "prefixes": ["rtti_", "dtel_", "enum_", "attri_", "class_", "bus_search_help_"] },
+      { "title": "RTTI and DDIC", "prefixes": ["rtti_", "ddic_", "dtel_", "enum_", "attri_", "class_", "bus_search_help_"] },
       { "title": "Messages and errors", "prefixes": ["msg_", "x_", "error_", "ui5_"] },
       { "title": "BAPI calls", "prefixes": ["bapi_"] },
       { "title": "Time, calendar, factory calendar", "prefixes": ["time_", "cal_"] },

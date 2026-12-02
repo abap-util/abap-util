@@ -18,7 +18,7 @@ abap-util is consumed as a renamed copy, not as an installed dependency: a proje
 | Area | Class | What it is for | Methods |
 |---|---|---|---|
 | util | [`zabaputil_cl_util_util_ai`](#zabaputil_cl_util_util_ai) | A language model behind one call | 6 |
-| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 447 |
+| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 456 |
 | util | [`zabaputil_cl_util_util_db`](#zabaputil_cl_util_util_db) | Key / value persistence in table `zabaputil_t_91`: any data, stored as XML under a user and up to three handles | 5 |
 | util | [`zabaputil_cl_util_util_http`](#zabaputil_cl_util_util_http) | HTTP in both directions: the request and response of an inbound handler, and an outbound client - `if_http_*` on-premise, `if_web_http_*` on ABAP Cloud | 16 |
 | util | [`zabaputil_cl_util_util_log`](#zabaputil_cl_util_util_log) | A message collector: takes messages of any kind and hands them back as table, text, CSV or XLSX | 18 |
@@ -287,6 +287,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `rtti_get_t_ddic_fixed_values` | Fixed values of the domain of a data element with their texts | `rollname` clike<br>`[langu]` clike = sy-langu | `result` ty_t_fix_val |
 | `rtti_get_classname_by_ref` | Class name of an object reference | `val` REF TO object | `result` string |
 | `rtti_get_intfname_by_ref` | Interface name of the static type of a reference | `in` any | `result` string |
+| `rtti_get_ddic_name` | Dictionary name of a type description: its relative name where the type is a dictionary type (the data element of a component, as ... | `type` REF TO cl_abap_typedescr | `result` string |
 | `rtti_get_t_attri_by_oref` | Public attributes of an object with their type descriptions | `val` any | `result` abap_attrdescr_tab |
 | `rtti_get_t_attri_by_any` | Components of a structure, a table line or a reference to one, includes resolved | `val` any | `result` cl_abap_structdescr=&gt;component_table |
 | `rtti_get_t_attri_by_table_name` | Components of a DDIC table or structure given by name | `table_name` any | `result` cl_abap_structdescr=&gt;component_table |
@@ -319,6 +320,8 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `rtti_get_t_dfies_by_table_name` | DDIC field list (DFIES) of a table given by name | `table_name` string | `result` ty_t_dfies |
 | `rtti_get_s_dfies_by_rollname` | The DDIC field description of a data element - length, type, conversion exit, texts | `val` clike | `result` ty_s_dfies |
 | `bus_search_help_read` | Reads the values a search help offers for a field, as the F4 help would list them | `[iv_max_rows]` i = 0<br>`ms_shlp` ty_shlp_descr<br>`mv_fname` string<br>`mv_table` string<br>`mr_data` REF TO data<br>`mt_result_desc` ty_t_dfies_2<br>`mv_shlpfield` string<br>`mt_data` REF TO data<br>`ms_data_row` REF TO data | `ms_shlp` ty_shlp_descr<br>`mv_fname` string<br>`mv_table` string<br>`mr_data` REF TO data<br>`mt_result_desc` ty_t_dfies_2<br>`mv_shlpfield` string<br>`mt_data` REF TO data<br>`ms_data_row` REF TO data |
+| `ddic_get_table_info` | What the dictionary and the repository say about a table | `tabname` clike | `result` ty_s_ddic_table_info |
+| `ddic_find_tables` | The names of the active transparent tables a select-option on the name finds (DD02L, TABCLASS TRANSP), sorted by name | `t_name` ty_t_range<br>`[max_rows]` i = 0 | `result` string_table |
 | `rtti_check_class_inherits` | abap_true if the class is superclass or inherits from it, over any number of levels | `class` clike<br>`superclass` clike | `result` abap_bool |
 | `rtti_check_class_impl_intf` | True if the class implements the interface | `class` clike<br>`intf` clike | `result` abap_bool |
 | `rtti_get_class_load_error` | The exception that loading a class raises; initial if it loads or does not exist | `class` clike | `result` REF TO cx_root |
@@ -465,7 +468,9 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `param_get_user_default` | Value of a user parameter (SU3, SPA/GPA) of a user | `val` clike<br>`[uname]` clike | `result` string |
 | `param_set_user_default` | Sets a user parameter (SPA/GPA, as in SU3) persistently - the counterpart of param_get_user_default | `val` clike<br>`value` clike<br>`[uname]` clike<br>`[with_commit]` abap_bool = abap_true |  |
 | `sys_get_clients` | The clients of the system (T000) with their names |  | `result` ty_t_client |
+| `sys_get_client_settings` | The settings of a client as SCC4 keeps them (T000): its role and the option for changes and transports of client-specific objects | `[client]` clike = sy-mandt | `result` ty_s_client_settings |
 | `user_get_list` | Users of the client (USR02) with their full names (USER_ADDR), sorted by name | `[t_name]` ty_t_range<br>`[only_valid]` abap_bool = abap_true<br>`[max_rows]` i = 200 | `result` ty_t_user |
+| `user_get_roles` | The roles assigned to a user (AGR_USERS) with their texts in the logon language (AGR_TEXTS), sorted by name | `[user]` clike = sy-uname<br>`[only_valid]` abap_bool = abap_true | `result` ty_t_user_role |
 | `param_get_profile` | The current value of a profile parameter, as RZ11 shows it (CL_SPFL_PROFILE_PARAMETER=&gt;GET_VALUE, named dynamically) | `name` clike | `result` string |
 | `sys_fm_check_exists` | abap_true if a function module of this name exists (TFDIR) | `function` clike | `result` abap_bool |
 | `sys_fm_get_text` | The short text of a function module (TFTIT) in langu, by default the logon language | `function` clike<br>`[langu]` clike | `result` string |
@@ -491,7 +496,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 
 | Method | What it does | In | Out |
 |---|---|---|---|
-| `lock_call_function` | Calls an ENQUEUE_ / DEQUEUE_ module by name with its parameters; subrc and message come back | `val` clike<br>`[t_param]` ty_t_lock_param | `subrc` i<br>`result` abap_bool<br>`message` string |
+| `lock_call_function` | Calls an ENQUEUE_ / DEQUEUE_ module by name with its parameters; subrc, message and the lock owner come back | `val` clike<br>`[t_param]` ty_t_lock_param | `subrc` i<br>`result` abap_bool<br>`message` string<br>`owner` string |
 | `lock_check_function` | abap_true when val names the ENQUEUE_ or DEQUEUE_ module of an active lock object (DD25L, aggregate type E) | `val` clike | `result` abap_bool |
 | `lock_get_objects` | The active lock objects with their tables (DD25L, DD26S), one row per table, sorted by name | `[t_name]` ty_t_range<br>`[max_rows]` i = 500 | `result` ty_t_lock_object |
 | `lock_set` | Sets a lock with an ENQUEUE_ module; true if it was set | `val` clike<br>`[t_param]` ty_t_lock_param | `result` abap_bool |
@@ -508,6 +513,8 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 
 | Method | What it does | In | Out |
 |---|---|---|---|
+| `bal_get_headers` | The header fields of logs a search does not return (BALHDR by handle) | `t_handle` string_table | `result` ty_t_bal_header_count |
+| `bal_refresh` | Takes the logs behind the handles out of the memory of the session again (BAL_LOG_REFRESH each) | `t_handle` string_table |  |
 | `bal_search` | Application logs by object, subobject, external id, date and user | `[object]` clike<br>`[subobject]` clike<br>`[id]` clike<br>`[date_from]` d<br>`[date_to]` d<br>`[user]` clike | `result` ty_t_bal_header |
 | `bal_read_latest` | Messages of the newest application log of an object, subobject and external id | `object` clike<br>`subobject` clike<br>`id` clike | `result` ty_s_msg |
 | `bal_delete_before` | with_commit: COMMIT WORK after the delete (the default, as before the parameter existed) - that commits the caller's open work too | `object` clike<br>`[subobject]` clike<br>`[days]` i = 30<br>`[with_commit]` abap_bool = abap_true |  |
@@ -530,6 +537,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `tr_get_description` | Short text of a transport request | `trkorr` clike | `result` string |
 | `tr_is_released` | True if the transport request is released | `trkorr` clike | `result` abap_bool |
 | `tr_add_object` | Adds an object (PGMID, object type, name) to a transport request | `trkorr` clike<br>`[pgmid]` clike = 'R3TR'<br>`object` clike<br>`obj_name` clike |  |
+| `tr_add_table_keys` | Records table entries on a task: per row the table as R3TR TABU with object function K (E071) and its key (E071K), through TR_APPEND_TO_COMM_OBJS_KEYS ... | `task` clike<br>`t_key` ty_t_tr_table_key |  |
 | `tr_create` | Creates a transport request and returns its number | `text` clike<br>`target` clike<br>`[type]` clike = `T` | `result` string |
 | `tr_release` | Releases a transport request or task | `trkorr` clike<br>`[ignore_locks]` abap_bool = abap_true |  |
 | `tr_copy_objects` | Copies the object list of one transport request to another | `source` clike<br>`destination` clike |  |
@@ -588,6 +596,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `spool_get_pdf` | A spool request as PDF: SAPscript/Smart Forms (OTF), ABAP lists and Adobe forms (ADS) | `spool_id` i<br>`[owner_only]` abap_bool = abap_false | `result` xstring |
 | `print_get_printers` | The output devices of the system (TSP03D) that are not locked in SPAD, sorted by long name | `[t_name]` ty_t_range<br>`[max_rows]` i = 500 | `result` ty_t_printer |
 | `print_get_default_printer` | The default output device of a user (USR01-SPLD, maintained in SU3), as its long name; empty when the user has none | `[user]` clike = sy-uname | `result` string |
+| `spool_create` | Creates a spool request from bytes that reach the printer as they are | `printer` clike<br>`content` xstring<br>`[title]` clike<br>`[doctype]` clike = `BIN`<br>`[copies]` i = 1<br>`[immediate]` abap_bool = abap_true<br>`[auto_delete]` abap_bool = abap_true | `result` i |
 | `form_get_pdf` | Renders an Adobe form (PDF-based print form, SFP) to PDF | `form_name` clike<br>`[data]` any<br>`[langu]` clike = sy-langu | `result` xstring |
 | `variant_list` | The variants of a report with their texts in langu | `report` clike<br>`[langu]` clike = sy-langu | `result` ty_t_variant |
 | `variant_read` | The values of a report variant (RS_VARIANT_CONTENTS) | `report` clike<br>`variant` clike | `result` ty_t_variant_value |
@@ -704,10 +713,14 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `ty_shlp_descr` | `shlpname` c LENGTH 30<br>`shlptype` c LENGTH 2<br>`intdescr` ty_shlp_intdescr<br>`interface` STANDARD TABLE OF ty_ddshiface WITH EMPTY KEY<br>`fielddescr` STANDARD TABLE OF ty_s_dfies_2 WITH EMPTY KEY<br>`fieldprop` STANDARD TABLE OF ty_ddshfprop WITH EMPTY KEY<br>`selopt` STANDARD TABLE OF ty_ddshselopt WITH EMPTY KEY<br>`textsearch` ty_ddshtextsearch |
 | `ty_s_bal_header` | `log_handle` string<br>`object` string<br>`subobject` string<br>`external_id` string<br>`log_date` d<br>`log_time` t<br>`user` string<br>`msg_count` i |
 | `ty_t_bal_header` | STANDARD TABLE OF ty_s_bal_header WITH EMPTY KEY |
+| `ty_s_bal_header_count` | `log_handle` string<br>`tcode` string<br>`program` string<br>`mode` string<br>`probclass` string<br>`cnt_all` i<br>`cnt_a` i<br>`cnt_e` i<br>`cnt_w` i<br>`cnt_i` i<br>`cnt_s` i |
+| `ty_t_bal_header_count` | STANDARD TABLE OF ty_s_bal_header_count WITH EMPTY KEY |
 | `ty_s_tr_object` | `pgmid` string<br>`object` string<br>`obj_name` string |
 | `ty_t_tr_object` | STANDARD TABLE OF ty_s_tr_object WITH EMPTY KEY |
 | `ty_s_tr_request` | `trkorr` string<br>`description` string<br>`owner` string<br>`status` string<br>`type` string |
 | `ty_t_tr_request` | STANDARD TABLE OF ty_s_tr_request WITH EMPTY KEY |
+| `ty_s_tr_table_key` | `tabname` string<br>`tabkey` string |
+| `ty_t_tr_table_key` | STANDARD TABLE OF ty_s_tr_table_key WITH EMPTY KEY |
 | `ty_s_tr_header` | `trkorr` string<br>`description` string<br>`owner` string<br>`status` string<br>`type` string<br>`target` string<br>`parent` string<br>`date` d<br>`time` t |
 | `ty_t_tr_header` | STANDARD TABLE OF ty_s_tr_header WITH EMPTY KEY |
 | `ty_s_lock_param` | `name` c LENGTH 30<br>`value` string |
@@ -740,8 +753,12 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `ty_t_job_info` | STANDARD TABLE OF ty_s_job_info WITH EMPTY KEY |
 | `ty_s_client` | `client` string<br>`text` string |
 | `ty_t_client` | STANDARD TABLE OF ty_s_client WITH EMPTY KEY |
+| `ty_s_client_settings` | `client` string<br>`cccategory` string<br>`cccoractiv` string |
+| `ty_s_ddic_table_info` | `tabname` string<br>`found` abap_bool<br>`tabclass` string<br>`contflag` string<br>`clidep` abap_bool<br>`auth_group` string<br>`srcsystem` string |
 | `ty_s_user` | `name` string<br>`full_name` string |
 | `ty_t_user` | STANDARD TABLE OF ty_s_user WITH EMPTY KEY |
+| `ty_s_user_role` | `name` string<br>`text` string<br>`valid_from` d<br>`valid_to` d |
+| `ty_t_user_role` | STANDARD TABLE OF ty_s_user_role WITH EMPTY KEY |
 | `ty_s_job_log` | `date` d<br>`time` t<br>`msgtype` string<br>`msgid` string<br>`msgno` string<br>`text` string |
 | `ty_t_job_log` | STANDARD TABLE OF ty_s_job_log WITH EMPTY KEY |
 | `ty_s_work_process` | `number` i<br>`pid` i |
