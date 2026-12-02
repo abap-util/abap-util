@@ -11113,3 +11113,293 @@ CLASS ltcl_job_monitor_wf IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+
+CLASS ltcl_text_struct_ops DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+
+    TYPES:
+      BEGIN OF ty_s_key,
+        plant TYPE c LENGTH 4,
+        item  TYPE n LENGTH 3,
+      END OF ty_s_key.
+    TYPES:
+      BEGIN OF ty_s_record,
+        id   TYPE c LENGTH 5,
+        key  TYPE ty_s_key,
+        date TYPE d,
+        text TYPE c LENGTH 6,
+      END OF ty_s_record.
+    TYPES:
+      BEGIN OF ty_s_mixed,
+        id     TYPE c LENGTH 5,
+        amount TYPE i,
+      END OF ty_s_mixed.
+    TYPES:
+      BEGIN OF ty_s_flight,
+        carrid TYPE string,
+        price  TYPE i,
+      END OF ty_s_flight.
+    TYPES ty_t_flight TYPE STANDARD TABLE OF ty_s_flight WITH EMPTY KEY.
+
+    METHODS wrap_words                FOR TESTING RAISING cx_static_check.
+    METHODS wrap_long_word            FOR TESTING RAISING cx_static_check.
+    METHODS wrap_line_feeds           FOR TESTING RAISING cx_static_check.
+    METHODS wrap_edge_cases           FOR TESTING RAISING cx_static_check.
+    METHODS split_by_length           FOR TESTING RAISING cx_static_check.
+    METHODS reverse                   FOR TESTING RAISING cx_static_check.
+    METHODS contains_component        FOR TESTING RAISING cx_static_check.
+    METHODS contains_table_line       FOR TESTING RAISING cx_static_check.
+    METHODS struct_contains_value     FOR TESTING RAISING cx_static_check.
+    METHODS struct_to_text            FOR TESTING RAISING cx_static_check.
+    METHODS text_to_struct            FOR TESTING RAISING cx_static_check.
+    METHODS text_to_struct_short      FOR TESTING RAISING cx_static_check.
+    METHODS struct_text_not_charlike  FOR TESTING RAISING cx_static_check.
+    METHODS class_inherits            FOR TESTING RAISING cx_static_check.
+    METHODS fm_exists                 FOR TESTING RAISING cx_static_check.
+    METHODS fm_text                   FOR TESTING RAISING cx_static_check.
+    METHODS tvarvc_unknown            FOR TESTING RAISING cx_static_check.
+    METHODS work_process              FOR TESTING RAISING cx_static_check.
+
+ENDCLASS.
+
+
+CLASS ltcl_text_struct_ops IMPLEMENTATION.
+
+  METHOD wrap_words.
+    DATA(lt_lines) = zabaputil_cl_util_util_context=>c_wrap( val   = `The quick brown fox jumps`
+                                                             width = 10 ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `The quick` ) ( `brown fox` ) ( `jumps` ) )
+                                        act = lt_lines ).
+    " several blanks in a row count as one
+    lt_lines = zabaputil_cl_util_util_context=>c_wrap( val   = `one   two`
+                                                       width = 20 ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `one two` ) )
+                                        act = lt_lines ).
+  ENDMETHOD.
+
+  METHOD wrap_long_word.
+    DATA(lt_lines) = zabaputil_cl_util_util_context=>c_wrap( val   = `ab abcdefghij c`
+                                                             width = 4 ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `ab` ) ( `abcd` ) ( `efgh` ) ( `ij c` ) )
+                                        act = lt_lines ).
+  ENDMETHOD.
+
+  METHOD wrap_line_feeds.
+    DATA(lv_text) = |first line{ cl_abap_char_utilities=>cr_lf }{ cl_abap_char_utilities=>newline }second|.
+    DATA(lt_lines) = zabaputil_cl_util_util_context=>c_wrap( val   = lv_text
+                                                             width = 6 ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `first` ) ( `line` ) ( `` ) ( `second` ) )
+                                        act = lt_lines ).
+  ENDMETHOD.
+
+  METHOD wrap_edge_cases.
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>c_wrap( val   = ``
+                                                                                 width = 10 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `a b c` ) )
+                                        act = zabaputil_cl_util_util_context=>c_wrap( val   = `a b c`
+                                                                                      width = 0 ) ).
+  ENDMETHOD.
+
+  METHOD split_by_length.
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `abc` ) ( `def` ) ( `g` ) )
+                                        act = zabaputil_cl_util_util_context=>c_split_by_length( val = `abcdefg`
+                                                                                                 len = 3 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `abc` ) ( `def` ) )
+                                        act = zabaputil_cl_util_util_context=>c_split_by_length( val = `abcdef`
+                                                                                                 len = 3 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `abc` ) )
+                                        act = zabaputil_cl_util_util_context=>c_split_by_length( val = `abc`
+                                                                                                 len = 0 ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>c_split_by_length( val = ``
+                                                                                            len = 3 ) ).
+  ENDMETHOD.
+
+  METHOD reverse.
+    DATA(lt_tab) = VALUE string_table( ( `a` ) ( `b` ) ( `c` ) ).
+    zabaputil_cl_util_util_context=>itab_reverse( CHANGING tab = lt_tab ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `c` ) ( `b` ) ( `a` ) )
+                                        act = lt_tab ).
+
+    DATA lt_empty TYPE string_table.
+    zabaputil_cl_util_util_context=>itab_reverse( CHANGING tab = lt_empty ).
+    cl_abap_unit_assert=>assert_initial( lt_empty ).
+  ENDMETHOD.
+
+  METHOD contains_component.
+    DATA(lt_flights) = VALUE ty_t_flight( ( carrid = `LH` price = 100 )
+                                          ( carrid = `AA` price = 200 ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>itab_contains( tab       = lt_flights
+                                                                                     fieldname = `carrid`
+                                                                                     val       = `AA` ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>itab_contains( tab       = lt_flights
+                                                                                     fieldname = `PRICE`
+                                                                                     val       = 200 ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>itab_contains( tab       = lt_flights
+                                                                                      fieldname = `CARRID`
+                                                                                      val       = `UA` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>itab_contains( tab       = lt_flights
+                                                                                      fieldname = `NO_SUCH_FIELD`
+                                                                                      val       = `AA` ) ).
+  ENDMETHOD.
+
+  METHOD contains_table_line.
+    DATA(lt_tab) = VALUE string_table( ( `a` ) ( `b` ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>itab_contains( tab = lt_tab
+                                                                                     val = `b` ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>itab_contains( tab       = lt_tab
+                                                                                     fieldname = `table_line`
+                                                                                     val       = `a` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>itab_contains( tab = lt_tab
+                                                                                      val = `c` ) ).
+  ENDMETHOD.
+
+  METHOD struct_contains_value.
+    DATA(ls_flight) = VALUE ty_s_flight( carrid = `LH` price = 100 ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>data_contains_value( struct = ls_flight
+                                                                                           val    = `LH` ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>data_contains_value( struct = ls_flight
+                                                                                           val    = 100 ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>data_contains_value( struct = ls_flight
+                                                                                            val    = `AA` ) ).
+    " no structure - nothing to search
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>data_contains_value( struct = `LH`
+                                                                                            val    = `LH` ) ).
+  ENDMETHOD.
+
+  METHOD struct_to_text.
+    DATA ls_record TYPE ty_s_record.
+    ls_record-id        = `AB`.
+    ls_record-key-plant = `1000`.
+    ls_record-key-item  = `7`.
+    ls_record-date      = `20240229`.
+    ls_record-text      = `xy`.
+    cl_abap_unit_assert=>assert_equals( exp = `AB   100000720240229xy    `
+                                        act = zabaputil_cl_util_util_context=>conv_struct_to_text( ls_record ) ).
+  ENDMETHOD.
+
+  METHOD text_to_struct.
+    DATA ls_record TYPE ty_s_record.
+    zabaputil_cl_util_util_context=>conv_text_to_struct( EXPORTING val    = `AB   100000720240229xy    ignored`
+                                                         IMPORTING result = ls_record ).
+    cl_abap_unit_assert=>assert_equals( exp = `AB`
+                                        act = ls_record-id ).
+    cl_abap_unit_assert=>assert_equals( exp = `1000`
+                                        act = ls_record-key-plant ).
+    cl_abap_unit_assert=>assert_equals( exp = `007`
+                                        act = ls_record-key-item ).
+    cl_abap_unit_assert=>assert_equals( exp = `20240229`
+                                        act = ls_record-date ).
+    cl_abap_unit_assert=>assert_equals( exp = `xy`
+                                        act = ls_record-text ).
+  ENDMETHOD.
+
+  METHOD text_to_struct_short.
+    DATA ls_record TYPE ty_s_record.
+    ls_record-text = `old`.
+    " the text ends inside the key: the item and what follows stay initial
+    zabaputil_cl_util_util_context=>conv_text_to_struct( EXPORTING val    = `AB   10`
+                                                         IMPORTING result = ls_record ).
+    cl_abap_unit_assert=>assert_equals( exp = `10`
+                                        act = ls_record-key-plant ).
+    cl_abap_unit_assert=>assert_initial( ls_record-key-item ).
+    cl_abap_unit_assert=>assert_initial( ls_record-date ).
+    cl_abap_unit_assert=>assert_initial( ls_record-text ).
+
+    " blanks are no date
+    zabaputil_cl_util_util_context=>conv_text_to_struct( EXPORTING val    = `AB   1000007        xy`
+                                                         IMPORTING result = ls_record ).
+    cl_abap_unit_assert=>assert_initial( ls_record-date ).
+    cl_abap_unit_assert=>assert_equals( exp = `xy`
+                                        act = ls_record-text ).
+  ENDMETHOD.
+
+  METHOD struct_text_not_charlike.
+    DATA ls_mixed TYPE ty_s_mixed.
+    TRY.
+        zabaputil_cl_util_util_context=>conv_struct_to_text( ls_mixed ).
+        cl_abap_unit_assert=>fail( `a numeric component must raise` ).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx_to_text).
+        cl_abap_unit_assert=>assert_not_initial( lx_to_text->get_text( ) ).
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_util_context=>conv_text_to_struct( EXPORTING val    = `AB   1`
+                                                             IMPORTING result = ls_mixed ).
+        cl_abap_unit_assert=>fail( `a numeric component must raise` ).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx_to_struct).
+        cl_abap_unit_assert=>assert_not_initial( lx_to_struct->get_text( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD class_inherits.
+    cl_abap_unit_assert=>assert_true(
+        zabaputil_cl_util_util_context=>rtti_check_class_inherits( class      = `zabaputil_cx_util_util_error`
+                                                                   superclass = `CX_NO_CHECK` ) ).
+    cl_abap_unit_assert=>assert_true(
+        zabaputil_cl_util_util_context=>rtti_check_class_inherits( class      = `ZABAPUTIL_CX_UTIL_UTIL_ERROR`
+                                                                   superclass = `CX_ROOT` ) ).
+    " a class is castable to itself
+    cl_abap_unit_assert=>assert_true(
+        zabaputil_cl_util_util_context=>rtti_check_class_inherits( class      = `ZABAPUTIL_CX_UTIL_UTIL_ERROR`
+                                                                   superclass = `ZABAPUTIL_CX_UTIL_UTIL_ERROR` ) ).
+    cl_abap_unit_assert=>assert_false(
+        zabaputil_cl_util_util_context=>rtti_check_class_inherits( class      = `CX_ROOT`
+                                                                   superclass = `ZABAPUTIL_CX_UTIL_UTIL_ERROR` ) ).
+    cl_abap_unit_assert=>assert_false(
+        zabaputil_cl_util_util_context=>rtti_check_class_inherits( class      = `ZCL_THIS_CLASS_DOES_NOT_EXIST`
+                                                                   superclass = `CX_ROOT` ) ).
+    " an interface is no class
+    cl_abap_unit_assert=>assert_false(
+        zabaputil_cl_util_util_context=>rtti_check_class_inherits( class      = `ZABAPUTIL_IF_UTIL_AJS`
+                                                                   superclass = `ZABAPUTIL_IF_UTIL_AJS` ) ).
+    cl_abap_unit_assert=>assert_false(
+        zabaputil_cl_util_util_context=>rtti_check_class_inherits( class      = ``
+                                                                   superclass = `CX_ROOT` ) ).
+  ENDMETHOD.
+
+  METHOD fm_exists.
+    TRY.
+        cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>sys_fm_check_exists( `` ) ).
+        cl_abap_unit_assert=>assert_false(
+            zabaputil_cl_util_util_context=>sys_fm_check_exists( `ZABAPUTIL_NO_SUCH_FUNCTION` ) ).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        " ABAP Cloud, or a runtime without the function directory
+        cl_abap_unit_assert=>assert_not_initial( lx->get_text( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD fm_text.
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>sys_fm_get_text( `` ) ).
+        cl_abap_unit_assert=>assert_initial(
+            zabaputil_cl_util_util_context=>sys_fm_get_text( function = `ZABAPUTIL_NO_SUCH_FUNCTION`
+                                                             langu    = `E` ) ).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_not_initial( lx->get_text( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD tvarvc_unknown.
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>param_get_tvarvc( `` ) ).
+        cl_abap_unit_assert=>assert_initial(
+            zabaputil_cl_util_util_context=>param_get_tvarvc( `ZABAPUTIL_NO_SUCH_VARIABLE` ) ).
+        cl_abap_unit_assert=>assert_initial(
+            zabaputil_cl_util_util_context=>param_get_tvarvc_range( `ZABAPUTIL_NO_SUCH_VARIABLE` ) ).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_not_initial( lx->get_text( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD work_process.
+    TRY.
+        DATA(ls_work_process) = zabaputil_cl_util_util_context=>context_get_work_process( ).
+        cl_abap_unit_assert=>assert_true( xsdbool( ls_work_process-number >= 0 ) ).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_not_initial( lx->get_text( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+ENDCLASS.

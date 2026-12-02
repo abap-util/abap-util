@@ -4902,6 +4902,134 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! val broken into lines of at most width characters: a line ends at the
+    "! last blank that still fits, a word longer than width is cut at width.
+    "! A line feed in val (LF or CR LF) always starts a new line, several
+    "! blanks in a row count as one. width below 1 gives val as one line
+    CLASS-METHODS c_wrap
+      IMPORTING
+        val           TYPE clike
+        width         TYPE i
+      RETURNING
+        VALUE(result) TYPE string_table.
+
+    "! val cut into pieces of len characters, the last one as long as what
+    "! is left. Nothing for an empty val, len below 1 gives val as one piece
+    CLASS-METHODS c_split_by_length
+      IMPORTING
+        val           TYPE clike
+        len           TYPE i
+      RETURNING
+        VALUE(result) TYPE string_table.
+
+    "! The rows of tab in reverse order
+    CLASS-METHODS itab_reverse
+      CHANGING
+        tab TYPE STANDARD TABLE.
+
+    "! abap_true if a row of tab holds val in the component fieldname -
+    "! without fieldname (or with TABLE_LINE) the row itself is compared.
+    "! abap_false for a component the rows do not have and for a val that
+    "! cannot be compared with the component
+    CLASS-METHODS itab_contains
+      IMPORTING
+        tab           TYPE ANY TABLE
+        val           TYPE any
+        fieldname     TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! abap_true if a component of the structure struct equals val.
+    "! Components val cannot be compared with are skipped
+    CLASS-METHODS data_contains_value
+      IMPORTING
+        struct        TYPE any
+        val           TYPE any
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! A flat structure as one text: every component in its full length, one
+    "! behind the other, nested structures included - the layout of a
+    "! fixed-width record. Raises zabaputil_cx_util_util_error for a
+    "! component that is not character-like (C, N, D, T)
+    CLASS-METHODS conv_struct_to_text
+      IMPORTING
+        val           TYPE any
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The reverse of conv_struct_to_text: val cut into the components of
+    "! result by their lengths. A val that is shorter leaves the remaining
+    "! components initial, what is longer is ignored. Raises
+    "! zabaputil_cx_util_util_error for a component that is not
+    "! character-like (C, N, D, T)
+    CLASS-METHODS conv_text_to_struct
+      IMPORTING
+        val    TYPE clike
+      EXPORTING
+        result TYPE any.
+
+    "! abap_true if the class is superclass or inherits from it, over any number
+    "! of levels - the question to ask before a cast to a class whose name
+    "! came from outside. abap_false for a name that is not a class. For an
+    "! interface see rtti_check_class_impl_intf
+    CLASS-METHODS rtti_check_class_inherits
+      IMPORTING
+        class         TYPE clike
+        superclass    TYPE clike
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! abap_true if a function module of this name exists (TFDIR). Standard
+    "! ABAP only.
+    CLASS-METHODS sys_fm_check_exists
+      IMPORTING
+        function      TYPE clike
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! The short text of a function module (TFTIT) in langu, by default the
+    "! logon language. Empty for a module without a text in that language.
+    "! Standard ABAP only.
+    CLASS-METHODS sys_fm_get_text
+      IMPORTING
+        function      TYPE clike
+        langu         TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The value of a parameter of the selection variable table (TVARVC,
+    "! transaction STVARV, type P). Empty for a variable that does not
+    "! exist. Standard ABAP only.
+    CLASS-METHODS param_get_tvarvc
+      IMPORTING
+        name          TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The rows of a select option of the selection variable table (TVARVC,
+    "! transaction STVARV, type S) as a range. Empty for a variable that
+    "! does not exist. Standard ABAP only.
+    CLASS-METHODS param_get_tvarvc_range
+      IMPORTING
+        name          TYPE clike
+      RETURNING
+        VALUE(result) TYPE ty_t_range.
+
+    TYPES:
+      BEGIN OF ty_s_work_process,
+        "! number of the work process in the instance, as SM50 shows it
+        number TYPE i,
+        "! process id of the work process in the operating system
+        pid    TYPE i,
+      END OF ty_s_work_process.
+
+    "! The work process the current session runs in (TH_GET_OWN_WP_NO).
+    "! Standard ABAP only.
+    CLASS-METHODS context_get_work_process
+      RETURNING
+        VALUE(result) TYPE ty_s_work_process.
+
 
     "! A digest of a text for EQUALITY comparisons only - a fixed 64
     "! characters standing in for a text nobody has to read back (the
@@ -6084,6 +6212,31 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result)  TYPE i.
 
+
+    " the walk of conv_struct_to_text: the components of val, nested
+    " structures first to last, appended to result in their full length
+    CLASS-METHODS conv_struct_text_append
+      IMPORTING
+        val    TYPE any
+      CHANGING
+        result TYPE string.
+
+    " the walk of conv_text_to_struct: the components of result filled from
+    " val, starting at offset, which moves on by every length
+    CLASS-METHODS conv_struct_text_fill
+      IMPORTING
+        val    TYPE string
+      CHANGING
+        offset TYPE i
+        result TYPE any.
+
+    " the rows of TVARVC of one variable and type, by the selection number
+    CLASS-METHODS param_read_tvarvc
+      IMPORTING
+        name          TYPE clike
+        type          TYPE clike
+      RETURNING
+        VALUE(result) TYPE ty_t_range.
 
     CLASS-METHODS sys_fm_get_interface
       IMPORTING
@@ -21762,6 +21915,462 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+
+  METHOD c_wrap.
+
+    DATA lt_words TYPE string_table.
+    DATA lv_line  TYPE string.
+
+    DATA(lv_text) = CONV string( val ).
+    IF lv_text IS INITIAL.
+      RETURN.
+    ENDIF.
+    IF width < 1.
+      INSERT lv_text INTO TABLE result.
+      RETURN.
+    ENDIF.
+
+    lv_text = replace( val  = lv_text
+                       sub  = cl_abap_char_utilities=>cr_lf
+                       with = cl_abap_char_utilities=>newline
+                       occ  = 0 ).
+    SPLIT lv_text AT cl_abap_char_utilities=>newline INTO TABLE DATA(lt_paragraphs).
+
+    LOOP AT lt_paragraphs INTO DATA(lv_paragraph).
+      CLEAR lv_line.
+      CLEAR lt_words.
+      SPLIT lv_paragraph AT ` ` INTO TABLE lt_words.
+      DATA(lv_is_empty) = abap_true.
+
+      LOOP AT lt_words INTO DATA(lv_word).
+        IF lv_word IS INITIAL.
+          CONTINUE.
+        ENDIF.
+        lv_is_empty = abap_false.
+
+        IF lv_line IS INITIAL.
+          lv_line = lv_word.
+        ELSEIF strlen( lv_line ) + 1 + strlen( lv_word ) <= width.
+          lv_line = |{ lv_line } { lv_word }|.
+        ELSE.
+          INSERT lv_line INTO TABLE result.
+          lv_line = lv_word.
+        ENDIF.
+
+        " a word that does not fit into a line of its own is cut
+        WHILE strlen( lv_line ) > width.
+          INSERT substring( val = lv_line
+                            len = width ) INTO TABLE result.
+          lv_line = substring( val = lv_line
+                               off = width ).
+        ENDWHILE.
+      ENDLOOP.
+
+      IF lv_line IS NOT INITIAL OR lv_is_empty = abap_true.
+        INSERT lv_line INTO TABLE result.
+      ENDIF.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD c_split_by_length.
+
+    DATA(lv_text) = CONV string( val ).
+    IF lv_text IS INITIAL.
+      RETURN.
+    ENDIF.
+    IF len < 1.
+      INSERT lv_text INTO TABLE result.
+      RETURN.
+    ENDIF.
+
+    WHILE strlen( lv_text ) > len.
+      INSERT substring( val = lv_text
+                        len = len ) INTO TABLE result.
+      lv_text = substring( val = lv_text
+                           off = len ).
+    ENDWHILE.
+    INSERT lv_text INTO TABLE result.
+
+  ENDMETHOD.
+
+  METHOD itab_reverse.
+
+    DATA lr_copy TYPE REF TO data.
+    FIELD-SYMBOLS <copy> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>  TYPE any.
+
+    CREATE DATA lr_copy LIKE tab.
+    ASSIGN lr_copy->* TO <copy>.
+
+    DATA(lv_index) = lines( tab ).
+    WHILE lv_index > 0.
+      ASSIGN tab[ lv_index ] TO <row>.
+      INSERT <row> INTO TABLE <copy>.
+      lv_index = lv_index - 1.
+    ENDWHILE.
+
+    tab = <copy>.
+
+  ENDMETHOD.
+
+  METHOD itab_contains.
+
+    FIELD-SYMBOLS <row>   TYPE any.
+    FIELD-SYMBOLS <field> TYPE any.
+
+    DATA(lv_fieldname) = to_upper( c_trim( fieldname ) ).
+
+    LOOP AT tab ASSIGNING <row>.
+      IF lv_fieldname IS INITIAL OR lv_fieldname = `TABLE_LINE`.
+        ASSIGN <row> TO <field>.
+      ELSE.
+        ASSIGN COMPONENT lv_fieldname OF STRUCTURE <row> TO <field>.
+        IF sy-subrc <> 0.
+          RETURN.
+        ENDIF.
+      ENDIF.
+      IF data_equals( a = <field>
+                      b = val ) = abap_true.
+        result = abap_true.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD data_contains_value.
+
+    FIELD-SYMBOLS <field> TYPE any.
+
+    IF rtti_check_structure( struct ) = abap_false.
+      RETURN.
+    ENDIF.
+
+    DO.
+      ASSIGN COMPONENT sy-index OF STRUCTURE struct TO <field>.
+      IF sy-subrc <> 0.
+        EXIT.
+      ENDIF.
+      IF data_equals( a = <field>
+                      b = val ) = abap_true.
+        result = abap_true.
+        RETURN.
+      ENDIF.
+    ENDDO.
+
+  ENDMETHOD.
+
+  METHOD conv_struct_to_text.
+
+    conv_struct_text_append( EXPORTING val    = val
+                             CHANGING  result = result ).
+
+  ENDMETHOD.
+
+  METHOD conv_struct_text_append.
+
+    FIELD-SYMBOLS <field> TYPE any.
+
+    DO.
+      ASSIGN COMPONENT sy-index OF STRUCTURE val TO <field>.
+      IF sy-subrc <> 0.
+        EXIT.
+      ENDIF.
+
+      DATA(lo_type) = cl_abap_typedescr=>describe_by_data( <field> ).
+      CASE lo_type->type_kind.
+        WHEN cl_abap_typedescr=>typekind_struct1 OR cl_abap_typedescr=>typekind_struct2.
+          conv_struct_text_append( EXPORTING val    = <field>
+                                   CHANGING  result = result ).
+        WHEN cl_abap_typedescr=>typekind_char OR cl_abap_typedescr=>typekind_num
+            OR cl_abap_typedescr=>typekind_date OR cl_abap_typedescr=>typekind_time.
+          result = result && c_pad_right( val = CONV string( <field> )
+                                          len = lo_type->length / cv_char_util_charsize ).
+        WHEN OTHERS.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+            EXPORTING
+              val = |conv_struct_to_text: component { sy-index } is not character-like|.
+      ENDCASE.
+    ENDDO.
+
+  ENDMETHOD.
+
+  METHOD conv_text_to_struct.
+
+    DATA lv_offset TYPE i.
+
+    CLEAR result.
+    conv_struct_text_fill( EXPORTING val    = CONV string( val )
+                           CHANGING  offset = lv_offset
+                                     result = result ).
+
+  ENDMETHOD.
+
+  METHOD conv_struct_text_fill.
+
+    FIELD-SYMBOLS <field> TYPE any.
+
+    DATA(lv_total) = strlen( val ).
+
+    DO.
+      ASSIGN COMPONENT sy-index OF STRUCTURE result TO <field>.
+      IF sy-subrc <> 0.
+        EXIT.
+      ENDIF.
+
+      DATA(lo_type) = cl_abap_typedescr=>describe_by_data( <field> ).
+      CASE lo_type->type_kind.
+        WHEN cl_abap_typedescr=>typekind_struct1 OR cl_abap_typedescr=>typekind_struct2.
+          conv_struct_text_fill( EXPORTING val    = val
+                                 CHANGING  offset = offset
+                                           result = <field> ).
+        WHEN cl_abap_typedescr=>typekind_char OR cl_abap_typedescr=>typekind_num
+            OR cl_abap_typedescr=>typekind_date OR cl_abap_typedescr=>typekind_time.
+          DATA(lv_length) = CONV i( lo_type->length / cv_char_util_charsize ).
+          IF offset < lv_total.
+            DATA(lv_take) = nmin( val1 = lv_length
+                                  val2 = lv_total - offset ).
+            DATA(lv_piece) = substring( val = val
+                                        off = offset
+                                        len = lv_take ).
+            " blanks in a date, a time or a numeric text are no value: the
+            " component keeps its initial value instead of blanks
+            IF lv_piece CN ` `.
+              <field> = lv_piece.
+            ENDIF.
+          ENDIF.
+          offset = offset + lv_length.
+        WHEN OTHERS.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+            EXPORTING
+              val = |conv_text_to_struct: component { sy-index } is not character-like|.
+      ENDCASE.
+    ENDDO.
+
+  ENDMETHOD.
+
+  METHOD rtti_check_class_inherits.
+
+    DATA lo_typedescr  TYPE REF TO cl_abap_typedescr.
+    DATA lo_classdescr TYPE REF TO cl_abap_classdescr.
+
+    DATA(lv_class) = to_upper( c_trim( class ) ).
+    DATA(lv_super) = to_upper( c_trim( superclass ) ).
+    IF lv_class IS INITIAL OR lv_super IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        " the non-functional form answers "no such class" with sy-subrc
+        " rather than an exception
+        cl_abap_classdescr=>describe_by_name( EXPORTING p_name          = lv_class
+                                              RECEIVING p_descr_ref     = lo_typedescr
+                                              EXCEPTIONS type_not_found = 1 ).
+        IF sy-subrc <> 0.
+          RETURN.
+        ENDIF.
+        " an interface or a data type carries the name too - the cast is
+        " what says "class"
+        lo_classdescr ?= lo_typedescr.
+
+        WHILE lo_classdescr IS BOUND.
+          IF lo_classdescr->get_relative_name( ) = lv_super.
+            result = abap_true.
+            RETURN.
+          ENDIF.
+          lo_classdescr->get_super_class_type( RECEIVING p_descr_ref           = lo_classdescr
+                                               EXCEPTIONS super_class_not_found = 1 ).
+          IF sy-subrc <> 0.
+            RETURN.
+          ENDIF.
+        ENDWHILE.
+
+      CATCH cx_root.
+        " no class, or a descriptor that cannot be read - a plain abap_false
+        result = abap_false.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD sys_fm_check_exists.
+
+    DATA lv_funcname TYPE c LENGTH 30.
+    DATA lv_found    TYPE c LENGTH 30.
+
+    x_raise_on_cloud( `sys_fm_check_exists` ).
+
+    lv_funcname = c_trim_upper( function ).
+    IF lv_funcname IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        DATA(lv_tab) = `TFDIR`.
+        SELECT SINGLE funcname FROM (lv_tab)
+          WHERE funcname = @lv_funcname
+          INTO @lv_found.
+        result = xsdbool( sy-subrc = 0 ).
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD sys_fm_get_text.
+
+    DATA lv_funcname TYPE c LENGTH 30.
+    DATA lv_langu    TYPE c LENGTH 1.
+    DATA lv_text     TYPE c LENGTH 74.
+
+    x_raise_on_cloud( `sys_fm_get_text` ).
+
+    lv_funcname = c_trim_upper( function ).
+    IF lv_funcname IS INITIAL.
+      RETURN.
+    ENDIF.
+    lv_langu = langu.
+    IF lv_langu IS INITIAL.
+      lv_langu = sy-langu.
+    ENDIF.
+
+    TRY.
+        DATA(lv_tab) = `TFTIT`.
+        SELECT SINGLE stext FROM (lv_tab)
+          WHERE spras    = @lv_langu
+            AND funcname = @lv_funcname
+          INTO @lv_text.
+        IF sy-subrc = 0.
+          result = c_trim( CONV string( lv_text ) ).
+        ENDIF.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD param_get_tvarvc.
+
+    DATA(lt_range) = param_read_tvarvc( name = name
+                                        type = `P` ).
+    IF lt_range IS NOT INITIAL.
+      result = lt_range[ 1 ]-low.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD param_get_tvarvc_range.
+
+    result = param_read_tvarvc( name = name
+                                type = `S` ).
+
+  ENDMETHOD.
+
+  METHOD param_read_tvarvc.
+
+    DATA lr_rows TYPE REF TO data.
+    DATA lv_name TYPE c LENGTH 30.
+    DATA lv_type TYPE c LENGTH 1.
+    FIELD-SYMBOLS <rows>  TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>   TYPE any.
+    FIELD-SYMBOLS <field> TYPE any.
+
+    x_raise_on_cloud( `param_get_tvarvc` ).
+
+    lv_name = c_trim_upper( name ).
+    lv_type = type.
+    IF lv_name IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        DATA(lv_tab) = `TVARVC`.
+        CREATE DATA lr_rows TYPE STANDARD TABLE OF (lv_tab).
+        ASSIGN lr_rows->* TO <rows>.
+
+        SELECT * FROM (lv_tab)
+          WHERE name = @lv_name
+            AND type = @lv_type
+          ORDER BY PRIMARY KEY
+          INTO TABLE @<rows>.
+
+        LOOP AT <rows> ASSIGNING <row>.
+          DATA(ls_range) = VALUE ty_s_range( ).
+          ASSIGN COMPONENT `SIGN` OF STRUCTURE <row> TO <field>.
+          ls_range-sign = <field>.
+          ASSIGN COMPONENT `OPTI` OF STRUCTURE <row> TO <field>.
+          ls_range-option = <field>.
+          ASSIGN COMPONENT `LOW` OF STRUCTURE <row> TO <field>.
+          ls_range-low = c_trim( CONV string( <field> ) ).
+          ASSIGN COMPONENT `HIGH` OF STRUCTURE <row> TO <field>.
+          ls_range-high = c_trim( CONV string( <field> ) ).
+          INSERT ls_range INTO TABLE result.
+        ENDLOOP.
+
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD context_get_work_process.
+
+    FIELD-SYMBOLS <value> TYPE any.
+
+    x_raise_on_cloud( `context_get_work_process` ).
+
+    TRY.
+        DATA(lv_function) = `TH_GET_OWN_WP_NO`.
+        DATA(lt_interface) = sys_fm_get_interface( lv_function ).
+        DATA(lt_param) = VALUE abap_func_parmbind_tab( ).
+
+        DATA(lr_number) = sys_fm_param_ref( t_interface = lt_interface
+                                            name        = `WP_NO` ).
+        IF lr_number IS BOUND.
+          INSERT VALUE #( name  = `WP_NO`
+                          kind  = abap_func_importing
+                          value = lr_number ) INTO TABLE lt_param.
+        ENDIF.
+        DATA(lr_pid) = sys_fm_param_ref( t_interface = lt_interface
+                                         name        = `WP_PID` ).
+        IF lr_pid IS BOUND.
+          INSERT VALUE #( name  = `WP_PID`
+                          kind  = abap_func_importing
+                          value = lr_pid ) INTO TABLE lt_param.
+        ENDIF.
+
+        DATA(lt_exception) = VALUE abap_func_excpbind_tab( ( name = `ERROR_MESSAGE` value = 1 )
+                                                            ( name = `OTHERS`        value = 2 ) ).
+        sys_fm_raise_subrc( function    = lv_function
+                            subrc       = sys_fm_call( function    = lv_function
+                                                       t_param     = lt_param
+                                                       t_exception = lt_exception )
+                            t_exception = lt_exception ).
+
+        IF lr_number IS BOUND.
+          ASSIGN lr_number->* TO <value>.
+          result-number = <value>.
+        ENDIF.
+        IF lr_pid IS BOUND.
+          ASSIGN lr_pid->* TO <value>.
+          result-pid = <value>.
+        ENDIF.
+
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
 
   METHOD param_get_profile.
 
