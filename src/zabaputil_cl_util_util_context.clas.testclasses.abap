@@ -10345,3 +10345,771 @@ CLASS ltcl_report_helpers IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+
+"! ================================================================
+"! APPLICATION JOBS, INTERFACE MONITORING, WORKFLOW INBOX
+"! the parts that need no system: the request of an application job,
+"! the status helpers, the row mappings and the text helpers
+"! ================================================================
+CLASS ltcl_job_monitor_wf DEFINITION DEFERRED.
+CLASS zabaputil_cl_util_util_context DEFINITION LOCAL FRIENDS ltcl_job_monitor_wf.
+
+CLASS ltcl_job_monitor_wf DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+    METHODS request
+      IMPORTING
+        template        TYPE string DEFAULT `ZMY_TEMPLATE`
+        start_immediate TYPE abap_bool DEFAULT abap_true
+        start_date      TYPE d OPTIONAL
+        start_time      TYPE t OPTIONAL
+        period_minutes  TYPE i DEFAULT 0
+        period_days     TYPE i DEFAULT 0
+        period_weeks    TYPE i DEFAULT 0
+        period_months   TYPE i DEFAULT 0
+      RETURNING
+        VALUE(result)   TYPE zabaputil_cl_util_util_context=>ty_s_apj_request.
+
+    METHODS cloud_no_template      FOR TESTING RAISING cx_static_check.
+    METHODS cloud_immediate        FOR TESTING RAISING cx_static_check.
+    METHODS cloud_start_timestamp  FOR TESTING RAISING cx_static_check.
+    METHODS cloud_no_start         FOR TESTING RAISING cx_static_check.
+    METHODS cloud_period_days      FOR TESTING RAISING cx_static_check.
+    METHODS cloud_period_weeks     FOR TESTING RAISING cx_static_check.
+    METHODS cloud_period_refused   FOR TESTING RAISING cx_static_check.
+    METHODS cloud_params           FOR TESTING RAISING cx_static_check.
+    METHODS cloud_params_refused   FOR TESTING RAISING cx_static_check.
+    METHODS status_final           FOR TESTING RAISING cx_static_check.
+    METHODS cancel_action          FOR TESTING RAISING cx_static_check.
+    METHODS cancel_empty           FOR TESTING RAISING cx_static_check.
+    METHODS status_and_runtime     FOR TESTING RAISING cx_static_check.
+    METHODS sql_dates              FOR TESTING RAISING cx_static_check.
+    METHODS row_text               FOR TESTING RAISING cx_static_check.
+    METHODS queue_row              FOR TESTING RAISING cx_static_check.
+    METHODS trfc_row               FOR TESTING RAISING cx_static_check.
+    METHODS idoc_docnum            FOR TESTING RAISING cx_static_check.
+    METHODS idoc_row               FOR TESTING RAISING cx_static_check.
+    METHODS idoc_text              FOR TESTING RAISING cx_static_check.
+    METHODS idoc_status_row        FOR TESTING RAISING cx_static_check.
+    METHODS dump_flist             FOR TESTING RAISING cx_static_check.
+    METHODS dump_row               FOR TESTING RAISING cx_static_check.
+    METHODS searches_answer        FOR TESTING RAISING cx_static_check.
+    METHODS wf_id                  FOR TESTING RAISING cx_static_check.
+    METHODS wf_messages            FOR TESTING RAISING cx_static_check.
+    METHODS wf_item_row            FOR TESTING RAISING cx_static_check.
+    METHODS wf_commit              FOR TESTING RAISING cx_static_check.
+    METHODS wf_calls_refuse        FOR TESTING RAISING cx_static_check.
+
+ENDCLASS.
+
+
+CLASS ltcl_job_monitor_wf IMPLEMENTATION.
+
+  METHOD request.
+    result = zabaputil_cl_util_util_context=>job_cloud_request(
+                 template        = template
+                 job_text        = ``
+                 start_immediate = start_immediate
+                 start_date      = start_date
+                 start_time      = start_time
+                 period_minutes  = period_minutes
+                 period_hours    = 0
+                 period_days     = period_days
+                 period_weeks    = period_weeks
+                 period_months   = period_months
+                 t_param         = VALUE #( )
+                 today           = '20270111'
+                 tz              = `UTC` ).
+  ENDMETHOD.
+
+  METHOD cloud_no_template.
+    TRY.
+        request( template = `` ).
+        cl_abap_unit_assert=>fail( `no exception without a template` ).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `job_submit:*template*` ).
+    ENDTRY.
+    TRY.
+        request( template = `ZABAPUTIL_A_TEMPLATE_NAME_OF_MORE_THAN_40_CHARACTERS` ).
+        cl_abap_unit_assert=>fail( `no exception for a name that is too long` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD cloud_immediate.
+    DATA(ls_request) = request( template = ` zmy_template ` ).
+    cl_abap_unit_assert=>assert_equals( exp = `ZMY_TEMPLATE`
+                                        act = ls_request-template ).
+    " without a text the job is described by its template
+    cl_abap_unit_assert=>assert_equals( exp = `ZMY_TEMPLATE`
+                                        act = ls_request-job_text ).
+    cl_abap_unit_assert=>assert_true( ls_request-start-start_immediately ).
+    cl_abap_unit_assert=>assert_initial( ls_request-start-timestamp ).
+    cl_abap_unit_assert=>assert_false( ls_request-periodic ).
+    cl_abap_unit_assert=>assert_initial( ls_request-scheduling ).
+  ENDMETHOD.
+
+  METHOD cloud_start_timestamp.
+    DATA lv_stamp TYPE p LENGTH 8 DECIMALS 0.
+
+    " a start wins over start_immediate
+    DATA(ls_request) = request( start_date = '20270115'
+                                start_time = '220000' ).
+    lv_stamp = '20270115220000'.
+    cl_abap_unit_assert=>assert_false( ls_request-start-start_immediately ).
+    cl_abap_unit_assert=>assert_equals( exp = lv_stamp
+                                        act = ls_request-start-timestamp ).
+    " a time alone is a time of today
+    ls_request = request( start_time = '063000' ).
+    lv_stamp = '20270111063000'.
+    cl_abap_unit_assert=>assert_equals( exp = lv_stamp
+                                        act = ls_request-start-timestamp ).
+  ENDMETHOD.
+
+  METHOD cloud_no_start.
+    TRY.
+        request( start_immediate = abap_false ).
+        cl_abap_unit_assert=>fail( `no exception for a job without a start` ).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `job_submit:*start*` ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD cloud_period_days.
+    DATA(ls_request) = request( period_days = 2 ).
+    cl_abap_unit_assert=>assert_true( ls_request-periodic ).
+    cl_abap_unit_assert=>assert_equals( exp = `D`
+                                        act = CONV string( ls_request-scheduling-periodic_granularity ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = CONV i( ls_request-scheduling-periodic_value ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `UTC`
+                                        act = CONV string( ls_request-scheduling-timezone ) ).
+    cl_abap_unit_assert=>assert_initial( ls_request-scheduling-weekday_info ).
+  ENDMETHOD.
+
+  METHOD cloud_period_weeks.
+    " 2027-01-15 is a Friday
+    DATA(ls_request) = request( start_date   = '20270115'
+                                period_weeks = 1 ).
+    cl_abap_unit_assert=>assert_equals( exp = `W`
+                                        act = CONV string( ls_request-scheduling-periodic_granularity ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = CONV i( ls_request-scheduling-periodic_value ) ).
+    cl_abap_unit_assert=>assert_true( ls_request-scheduling-weekday_info-on_friday ).
+    cl_abap_unit_assert=>assert_false( ls_request-scheduling-weekday_info-on_monday ).
+    cl_abap_unit_assert=>assert_false( ls_request-scheduling-weekday_info-on_saturday ).
+    " started at once: the weekday of today, a Monday
+    ls_request = request( period_weeks = 2 ).
+    cl_abap_unit_assert=>assert_true( ls_request-scheduling-weekday_info-on_monday ).
+    cl_abap_unit_assert=>assert_false( ls_request-scheduling-weekday_info-on_friday ).
+  ENDMETHOD.
+
+  METHOD cloud_period_refused.
+    TRY.
+        request( period_minutes = 30 ).
+        cl_abap_unit_assert=>fail( `no exception for a period in minutes` ).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `job_submit:*days or weeks*` ).
+    ENDTRY.
+    TRY.
+        request( period_months = 1 ).
+        cl_abap_unit_assert=>fail( `no exception for a period in months` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        request( period_days  = 1
+                 period_weeks = 1 ).
+        cl_abap_unit_assert=>fail( `no exception for two units` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        request( period_days = 1000 ).
+        cl_abap_unit_assert=>fail( `no exception for a period of four digits` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD cloud_params.
+    DATA(lt_param) = zabaputil_cl_util_util_context=>job_cloud_params(
+                         VALUE #( ( name    = ` p_bukrs `
+                                    t_range = VALUE #( ( low = `1000` ) ) )
+                                  ( name    = `S_DATE`
+                                    t_range = VALUE #( ( sign = `E` option = `BT` low = `20270101` high = `20270131` ) ) )
+                                  ( name    = `P_TEST` ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 3
+                                        act = lines( lt_param ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `P_BUKRS`
+                                        act = lt_param[ 1 ]-name ).
+    cl_abap_unit_assert=>assert_equals( exp = `I`
+                                        act = CONV string( lt_param[ 1 ]-t_range[ 1 ]-sign ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `EQ`
+                                        act = CONV string( lt_param[ 1 ]-t_range[ 1 ]-option ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `1000`
+                                        act = lt_param[ 1 ]-t_range[ 1 ]-low ).
+    cl_abap_unit_assert=>assert_equals( exp = `E`
+                                        act = CONV string( lt_param[ 2 ]-t_range[ 1 ]-sign ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `BT`
+                                        act = CONV string( lt_param[ 2 ]-t_range[ 1 ]-option ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `20270131`
+                                        act = lt_param[ 2 ]-t_range[ 1 ]-high ).
+    cl_abap_unit_assert=>assert_initial( lt_param[ 3 ]-t_range ).
+  ENDMETHOD.
+
+  METHOD cloud_params_refused.
+    TRY.
+        zabaputil_cl_util_util_context=>job_cloud_params( VALUE #( ( name = ` ` ) ) ).
+        cl_abap_unit_assert=>fail( `no exception for a row without a name` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_util_context=>job_cloud_params(
+            VALUE #( ( name    = `P_TEXT`
+                       t_range = VALUE #( ( low = repeat( val = `x`
+                                                          occ = 256 ) ) ) ) ) ).
+        cl_abap_unit_assert=>fail( `no exception for a value of 256 characters` ).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `*P_TEXT*255*` ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD status_final.
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>job_status_is_final( `F` ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>job_status_is_final( `A` ) ).
+    " a letter that is none of a waiting or running job
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>job_status_is_final( `C` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>job_status_is_final( `R` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>job_status_is_final( `P` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>job_status_is_final( `S` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>job_status_is_final( `Y` ) ).
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>job_status_is_final( `Z` ) ).
+    " no such job
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>job_status_is_final( `` ) ).
+  ENDMETHOD.
+
+  METHOD cancel_action.
+    cl_abap_unit_assert=>assert_equals( exp = `ABORT`
+                                        act = zabaputil_cl_util_util_context=>job_cancel_action( `R` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `DELETE`
+                                        act = zabaputil_cl_util_util_context=>job_cancel_action( `P` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `DELETE`
+                                        act = zabaputil_cl_util_util_context=>job_cancel_action( `S` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `DELETE`
+                                        act = zabaputil_cl_util_util_context=>job_cancel_action( `Y` ) ).
+    " finished, cancelled: the job and its log stay
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>job_cancel_action( `F` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>job_cancel_action( `A` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>job_cancel_action( `` ) ).
+  ENDMETHOD.
+
+  METHOD cancel_empty.
+    TRY.
+        zabaputil_cl_util_util_context=>job_cancel( jobname  = ``
+                                                    jobcount = `` ).
+        cl_abap_unit_assert=>fail( `no exception for an empty job` ).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                             exp = `job_cancel:*` ).
+    ENDTRY.
+    " a job nobody has
+    TRY.
+        zabaputil_cl_util_util_context=>job_cancel( jobname  = `ZABAPUTIL_NO_SUCH_JOB`
+                                                    jobcount = `99999999` ).
+        cl_abap_unit_assert=>fail( `no exception for a job that does not exist` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD status_and_runtime.
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>job_get_status( jobname  = ``
+                                                                                         jobcount = `` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>job_get_status(
+                                             jobname  = `ZABAPUTIL_NO_SUCH_JOB`
+                                             jobcount = `99999999` ) ).
+    " a unit test does not run in a background job
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>job_get_runtime_info( ) ).
+  ENDMETHOD.
+
+  METHOD sql_dates.
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>filter_sql_add_dates(
+                                             where     = ``
+                                             column    = `CREDAT`
+                                             date_from = '00000000'
+                                             date_to   = '00000000' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `CREDAT >= '20270101'`
+                                        act = zabaputil_cl_util_util_context=>filter_sql_add_dates(
+                                                  where     = ``
+                                                  column    = `CREDAT`
+                                                  date_from = '20270101'
+                                                  date_to   = '00000000' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `( ( STATUS = '51' ) AND CREDAT >= '20270101' ) AND CREDAT <= '20270131'`
+                                        act = zabaputil_cl_util_util_context=>filter_sql_add_dates(
+                                                  where     = `STATUS = '51'`
+                                                  column    = `CREDAT`
+                                                  date_from = '20270101'
+                                                  date_to   = '20270131' ) ).
+  ENDMETHOD.
+
+  METHOD row_text.
+    DATA:
+      BEGIN OF ls_row,
+        name  TYPE c LENGTH 10 VALUE ` ab `,
+        count TYPE i VALUE 12,
+      END OF ls_row.
+    cl_abap_unit_assert=>assert_equals( exp = `ab`
+                                        act = zabaputil_cl_util_util_context=>row_get_text( row  = ls_row
+                                                                                            name = `name` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `12`
+                                        act = zabaputil_cl_util_util_context=>row_get_text( row  = ls_row
+                                                                                            name = `COUNT` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>row_get_text( row  = ls_row
+                                                                                       name = `NO_SUCH` ) ).
+  ENDMETHOD.
+
+  METHOD queue_row.
+    DATA:
+      BEGIN OF ls_row,
+        mandt   TYPE c LENGTH 3 VALUE `100`,
+        qname   TYPE c LENGTH 24 VALUE `ZQUEUE`,
+        dest    TYPE c LENGTH 32 VALUE `ZDEST`,
+        qstate  TYPE c LENGTH 8 VALUE `SYSFAIL`,
+        qdeep   TYPE i VALUE 7,
+        errmess TYPE c LENGTH 73 VALUE `no connection`,
+      END OF ls_row.
+    DATA(ls_queue) = zabaputil_cl_util_util_context=>qrfc_map_queue( ls_row ).
+    cl_abap_unit_assert=>assert_equals( exp = `100`
+                                        act = ls_queue-client ).
+    cl_abap_unit_assert=>assert_equals( exp = `ZQUEUE`
+                                        act = ls_queue-qname ).
+    cl_abap_unit_assert=>assert_equals( exp = `ZDEST`
+                                        act = ls_queue-dest ).
+    cl_abap_unit_assert=>assert_equals( exp = `SYSFAIL`
+                                        act = ls_queue-qstate ).
+    cl_abap_unit_assert=>assert_equals( exp = 7
+                                        act = ls_queue-qdeep ).
+    cl_abap_unit_assert=>assert_equals( exp = `no connection`
+                                        act = ls_queue-errmess ).
+  ENDMETHOD.
+
+  METHOD trfc_row.
+    DATA:
+      BEGIN OF ls_row,
+        arfcipid   TYPE c LENGTH 8 VALUE `0A0B0C0D`,
+        arfcpid    TYPE c LENGTH 4 VALUE `1234`,
+        arfctime   TYPE c LENGTH 8 VALUE `65A1B2C3`,
+        arfctidcnt TYPE c LENGTH 4 VALUE `0001`,
+        arfcdest   TYPE c LENGTH 32 VALUE `ZDEST`,
+        arfcluwcnt TYPE c LENGTH 8 VALUE `00000002`,
+        arfcstate  TYPE c LENGTH 8 VALUE `CPICERR`,
+        arfcfnam   TYPE c LENGTH 30 VALUE `Z_MY_FUNCTION`,
+        arfcuzeit  TYPE t VALUE '101112',
+        arfcdatum  TYPE d VALUE '20270115',
+        arfcuser   TYPE c LENGTH 12 VALUE `DEVELOPER`,
+        arfcretrys TYPE n LENGTH 4 VALUE `0003`,
+        arfctcode  TYPE c LENGTH 20 VALUE `VA01`,
+        arfcrhost  TYPE c LENGTH 20 VALUE `host01`,
+        arfcmsg    TYPE c LENGTH 50 VALUE `partner not reached`,
+      END OF ls_row.
+    DATA(ls_trfc) = zabaputil_cl_util_util_context=>trfc_map_row( ls_row ).
+    cl_abap_unit_assert=>assert_equals( exp = `0A0B0C0D123465A1B2C30001`
+                                        act = ls_trfc-tid ).
+    cl_abap_unit_assert=>assert_equals( exp = `00000002`
+                                        act = ls_trfc-luw_count ).
+    cl_abap_unit_assert=>assert_equals( exp = `ZDEST`
+                                        act = ls_trfc-dest ).
+    cl_abap_unit_assert=>assert_equals( exp = `Z_MY_FUNCTION`
+                                        act = ls_trfc-function ).
+    cl_abap_unit_assert=>assert_equals( exp = `CPICERR`
+                                        act = ls_trfc-status ).
+    cl_abap_unit_assert=>assert_equals( exp = `partner not reached`
+                                        act = ls_trfc-error_text ).
+    cl_abap_unit_assert=>assert_equals( exp = `DEVELOPER`
+                                        act = ls_trfc-user ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20270115' )
+                                        act = ls_trfc-date ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV t( '101112' )
+                                        act = ls_trfc-time ).
+    cl_abap_unit_assert=>assert_equals( exp = 3
+                                        act = ls_trfc-retries ).
+    cl_abap_unit_assert=>assert_equals( exp = `VA01`
+                                        act = ls_trfc-tcode ).
+    cl_abap_unit_assert=>assert_equals( exp = `host01`
+                                        act = ls_trfc-host ).
+  ENDMETHOD.
+
+  METHOD idoc_docnum.
+    cl_abap_unit_assert=>assert_equals( exp = `0000000000004711`
+                                        act = zabaputil_cl_util_util_context=>idoc_docnum_in( ` 4711 ` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `0000000000004711`
+                                        act = zabaputil_cl_util_util_context=>idoc_docnum_in( `0000000000004711` ) ).
+    " a pattern stays what it is
+    cl_abap_unit_assert=>assert_equals( exp = `*4711`
+                                        act = zabaputil_cl_util_util_context=>idoc_docnum_in( `*4711` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>idoc_docnum_in( `` ) ).
+  ENDMETHOD.
+
+  METHOD idoc_row.
+    DATA:
+      BEGIN OF ls_row,
+        docnum TYPE n LENGTH 16 VALUE `0000000000004711`,
+        status TYPE c LENGTH 2 VALUE `51`,
+        direct TYPE c LENGTH 1 VALUE `2`,
+        mestyp TYPE c LENGTH 30 VALUE `ORDERS`,
+        idoctp TYPE c LENGTH 30 VALUE `ORDERS05`,
+        cimtyp TYPE c LENGTH 30 VALUE `ZORDERS05`,
+        sndpor TYPE c LENGTH 10 VALUE `SAPABC`,
+        sndprt TYPE c LENGTH 2 VALUE `LS`,
+        sndprn TYPE c LENGTH 10 VALUE `ABCCLNT100`,
+        rcvpor TYPE c LENGTH 10 VALUE `SAPXYZ`,
+        rcvprt TYPE c LENGTH 2 VALUE `KU`,
+        rcvprn TYPE c LENGTH 10 VALUE `0000001000`,
+        credat TYPE d VALUE '20270115',
+        cretim TYPE t VALUE '101112',
+        upddat TYPE d VALUE '20270116',
+        updtim TYPE t VALUE '111213',
+      END OF ls_row.
+    DATA(ls_idoc) = zabaputil_cl_util_util_context=>idoc_map_row( ls_row ).
+    cl_abap_unit_assert=>assert_equals( exp = `0000000000004711`
+                                        act = ls_idoc-docnum ).
+    cl_abap_unit_assert=>assert_equals( exp = `51`
+                                        act = ls_idoc-status ).
+    cl_abap_unit_assert=>assert_equals( exp = `2`
+                                        act = ls_idoc-direction ).
+    cl_abap_unit_assert=>assert_equals( exp = `ORDERS`
+                                        act = ls_idoc-message_type ).
+    cl_abap_unit_assert=>assert_equals( exp = `ORDERS05`
+                                        act = ls_idoc-basic_type ).
+    cl_abap_unit_assert=>assert_equals( exp = `ZORDERS05`
+                                        act = ls_idoc-extension ).
+    cl_abap_unit_assert=>assert_equals( exp = `SAPABC`
+                                        act = ls_idoc-sender_port ).
+    cl_abap_unit_assert=>assert_equals( exp = `LS`
+                                        act = ls_idoc-sender_type ).
+    cl_abap_unit_assert=>assert_equals( exp = `ABCCLNT100`
+                                        act = ls_idoc-sender_partner ).
+    cl_abap_unit_assert=>assert_equals( exp = `SAPXYZ`
+                                        act = ls_idoc-receiver_port ).
+    cl_abap_unit_assert=>assert_equals( exp = `KU`
+                                        act = ls_idoc-receiver_type ).
+    cl_abap_unit_assert=>assert_equals( exp = `0000001000`
+                                        act = ls_idoc-receiver_partner ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20270115' )
+                                        act = ls_idoc-created_date ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV t( '101112' )
+                                        act = ls_idoc-created_time ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20270116' )
+                                        act = ls_idoc-changed_date ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV t( '111213' )
+                                        act = ls_idoc-changed_time ).
+  ENDMETHOD.
+
+  METHOD idoc_text.
+    cl_abap_unit_assert=>assert_equals( exp = `Partner 1000 of type KU not found`
+                                        act = zabaputil_cl_util_util_context=>idoc_status_text(
+                                                  text = `Partner & of type & not found`
+                                                  v1   = `1000`
+                                                  v2   = `KU` ) ).
+    " by number, in any order
+    cl_abap_unit_assert=>assert_equals( exp = `KU 1000`
+                                        act = zabaputil_cl_util_util_context=>idoc_status_text(
+                                                  text = `&2 &1`
+                                                  v1   = `1000`
+                                                  v2   = `KU` ) ).
+    " a value that holds the placeholder is not read again
+    cl_abap_unit_assert=>assert_equals( exp = `A&B and C`
+                                        act = zabaputil_cl_util_util_context=>idoc_status_text(
+                                                  text = `& and &`
+                                                  v1   = `A&B`
+                                                  v2   = `C` ) ).
+    " more placeholders than values
+    cl_abap_unit_assert=>assert_equals( exp = `a b c d`
+                                        act = zabaputil_cl_util_util_context=>idoc_status_text(
+                                                  text = `& & & & &`
+                                                  v1   = `a`
+                                                  v2   = `b`
+                                                  v3   = `c`
+                                                  v4   = `d` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `no placeholder`
+                                        act = zabaputil_cl_util_util_context=>idoc_status_text( `no placeholder` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>idoc_status_text( `` ) ).
+  ENDMETHOD.
+
+  METHOD idoc_status_row.
+    DATA:
+      BEGIN OF ls_row,
+        docnum TYPE n LENGTH 16 VALUE `0000000000004711`,
+        logdat TYPE d VALUE '20270115',
+        logtim TYPE t VALUE '101112',
+        countr TYPE n LENGTH 16 VALUE `0000000000000002`,
+        status TYPE c LENGTH 2 VALUE `51`,
+        uname  TYPE c LENGTH 12 VALUE `DEVELOPER`,
+        repid  TYPE c LENGTH 30 VALUE `SAPLZORDERS`,
+        statxt TYPE c LENGTH 70 VALUE `Material & does not exist in plant &`,
+        segnum TYPE n LENGTH 6 VALUE `000003`,
+        segfld TYPE c LENGTH 30 VALUE `MATNR`,
+        stapa1 TYPE c LENGTH 50 VALUE `M-01`,
+        stapa2 TYPE c LENGTH 50 VALUE `1000`,
+        stapa3 TYPE c LENGTH 50,
+        stapa4 TYPE c LENGTH 50,
+        statyp TYPE c LENGTH 1 VALUE `E`,
+        stamid TYPE c LENGTH 20 VALUE `ZMSG`,
+        stamno TYPE n LENGTH 3 VALUE `017`,
+      END OF ls_row.
+    DATA(ls_status) = zabaputil_cl_util_util_context=>idoc_map_status( ls_row ).
+    cl_abap_unit_assert=>assert_equals( exp = `0000000000000002`
+                                        act = ls_status-counter ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20270115' )
+                                        act = ls_status-date ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV t( '101112' )
+                                        act = ls_status-time ).
+    cl_abap_unit_assert=>assert_equals( exp = `51`
+                                        act = ls_status-status ).
+    cl_abap_unit_assert=>assert_equals( exp = `Material M-01 does not exist in plant 1000`
+                                        act = ls_status-text ).
+    cl_abap_unit_assert=>assert_equals( exp = `E`
+                                        act = ls_status-msgtype ).
+    cl_abap_unit_assert=>assert_equals( exp = `ZMSG`
+                                        act = ls_status-msgid ).
+    cl_abap_unit_assert=>assert_equals( exp = `017`
+                                        act = ls_status-msgno ).
+    cl_abap_unit_assert=>assert_equals( exp = `DEVELOPER`
+                                        act = ls_status-user ).
+    cl_abap_unit_assert=>assert_equals( exp = `SAPLZORDERS`
+                                        act = ls_status-program ).
+    cl_abap_unit_assert=>assert_equals( exp = `000003`
+                                        act = ls_status-segment ).
+    cl_abap_unit_assert=>assert_equals( exp = `MATNR`
+                                        act = ls_status-field ).
+  ENDMETHOD.
+
+  METHOD dump_flist.
+    DATA(lt_field) = zabaputil_cl_util_util_context=>dump_parse_flist( `FC014MESSAGE_TYPE_XAP008SAPLZFOOAI004ZINC` ).
+    cl_abap_unit_assert=>assert_equals( exp = 3
+                                        act = lines( lt_field ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `FC`
+                                        act = lt_field[ 1 ]-n ).
+    cl_abap_unit_assert=>assert_equals( exp = `MESSAGE_TYPE_X`
+                                        act = lt_field[ 1 ]-v ).
+    cl_abap_unit_assert=>assert_equals( exp = `AP`
+                                        act = lt_field[ 2 ]-n ).
+    cl_abap_unit_assert=>assert_equals( exp = `SAPLZFOO`
+                                        act = lt_field[ 2 ]-v ).
+    cl_abap_unit_assert=>assert_equals( exp = `ZINC`
+                                        act = lt_field[ 3 ]-v ).
+    " a value cut off at the end of the row, and what is no field list
+    lt_field = zabaputil_cl_util_util_context=>dump_parse_flist( `FC020TIME_OUT` ).
+    cl_abap_unit_assert=>assert_equals( exp = `TIME_OUT`
+                                        act = lt_field[ 1 ]-v ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>dump_parse_flist( `` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>dump_parse_flist( `no field list` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>dump_parse_flist( `FC` ) ).
+  ENDMETHOD.
+
+  METHOD dump_row.
+    DATA:
+      BEGIN OF ls_row,
+        datum TYPE d VALUE '20270115',
+        uzeit TYPE t VALUE '101112',
+        ahost TYPE c LENGTH 32 VALUE `host01_ABC_00`,
+        uname TYPE c LENGTH 12 VALUE `DEVELOPER`,
+        mandt TYPE c LENGTH 3 VALUE `100`,
+        modno TYPE c LENGTH 3 VALUE `007`,
+        seqno TYPE c LENGTH 3 VALUE `000`,
+        flist TYPE c LENGTH 200 VALUE `FC014MESSAGE_TYPE_XAP008SAPLZFOO`,
+      END OF ls_row.
+    DATA(ls_dump) = zabaputil_cl_util_util_context=>dump_map_row( ls_row ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20270115' )
+                                        act = ls_dump-date ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV t( '101112' )
+                                        act = ls_dump-time ).
+    cl_abap_unit_assert=>assert_equals( exp = `host01_ABC_00`
+                                        act = ls_dump-host ).
+    cl_abap_unit_assert=>assert_equals( exp = `DEVELOPER`
+                                        act = ls_dump-user ).
+    cl_abap_unit_assert=>assert_equals( exp = `100`
+                                        act = ls_dump-client ).
+    cl_abap_unit_assert=>assert_equals( exp = `007`
+                                        act = ls_dump-modno ).
+    cl_abap_unit_assert=>assert_equals( exp = `MESSAGE_TYPE_X`
+                                        act = ls_dump-runtime_error ).
+    cl_abap_unit_assert=>assert_equals( exp = `SAPLZFOO`
+                                        act = ls_dump-program ).
+  ENDMETHOD.
+
+  METHOD searches_answer.
+    " nothing that matches: no row - or the method raises, on ABAP Cloud
+    " and in a runtime without the tables and modules
+    DATA(lt_none) = VALUE zabaputil_cl_util_util_context=>ty_t_range( ( sign = `I` option = `EQ` low = `ZABAPUTIL_NONE` ) ).
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>trfc_search( t_dest = lt_none ) ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>qrfc_out_get_overview(
+                                                 qname = `ZABAPUTIL_NO_SUCH_QUEUE` ) ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>idoc_search(
+                                                 t_message_type = lt_none
+                                                 t_partner      = lt_none
+                                                 date_from      = '20270101' ) ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>idoc_get_status( `` ) ).
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>idoc_get_status( `9999999999999999` ) ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>dump_search( t_user = lt_none ) ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD wf_id.
+    cl_abap_unit_assert=>assert_equals( exp = `000000004711`
+                                        act = zabaputil_cl_util_util_context=>wf_workitem_id( val    = ` 4711 `
+                                                                                              method = `test` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `123456789012`
+                                        act = zabaputil_cl_util_util_context=>wf_workitem_id( val    = `123456789012`
+                                                                                              method = `test` ) ).
+    DATA(lt_bad) = VALUE string_table( ( `` ) ( `0` ) ( `47a1` ) ( `1234567890123` ) ( `4711' OR '1` ) ).
+    LOOP AT lt_bad INTO DATA(lv_bad).
+      TRY.
+          zabaputil_cl_util_util_context=>wf_workitem_id( val    = lv_bad
+                                                          method = `test` ).
+          cl_abap_unit_assert=>fail( |no exception for { lv_bad }| ).
+        CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+          cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
+                                               exp = `test:*` ).
+      ENDTRY.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD wf_messages.
+    TYPES:
+      BEGIN OF ty_s_line,
+        msg_type TYPE c LENGTH 1,
+        line     TYPE c LENGTH 132,
+      END OF ty_s_line.
+    DATA lt_line TYPE STANDARD TABLE OF ty_s_line WITH EMPTY KEY.
+
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>wf_message_text( lt_line ) ).
+    lt_line = VALUE #( ( msg_type = `S` line = `Work item read` )
+                       ( msg_type = `I` line = `` )
+                       ( msg_type = `W` line = `Deadline missed` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `Work item read; Deadline missed`
+                                        act = zabaputil_cl_util_util_context=>wf_message_text( lt_line ) ).
+    " the errors alone where there are any
+    INSERT VALUE #( msg_type = `E` line = `Work item is locked` ) INTO TABLE lt_line.
+    INSERT VALUE #( msg_type = `A` line = `No authorization` ) INTO TABLE lt_line.
+    cl_abap_unit_assert=>assert_equals( exp = `Work item is locked; No authorization`
+                                        act = zabaputil_cl_util_util_context=>wf_message_text( lt_line ) ).
+  ENDMETHOD.
+
+  METHOD wf_item_row.
+    DATA:
+      BEGIN OF ls_row,
+        wi_id      TYPE n LENGTH 12 VALUE `000000004711`,
+        wi_text    TYPE c LENGTH 120 VALUE `Release purchase order 4500000001`,
+        wi_cd      TYPE d VALUE '20270115',
+        wi_ct      TYPE t VALUE '101112',
+        wi_stat    TYPE c LENGTH 12 VALUE `READY`,
+        wi_prio    TYPE n LENGTH 1 VALUE `5`,
+        wi_rh_task TYPE c LENGTH 14 VALUE `TS00008267`,
+        wi_creator TYPE c LENGTH 14 VALUE `WF-BATCH`,
+        wi_forw_by TYPE c LENGTH 12 VALUE `MANAGER`,
+        wi_led     TYPE d VALUE '20270120',
+        wi_let     TYPE t VALUE '180000',
+      END OF ls_row.
+    DATA(ls_item) = zabaputil_cl_util_util_context=>wf_map_item( ls_row ).
+    cl_abap_unit_assert=>assert_equals( exp = `000000004711`
+                                        act = ls_item-workitem_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `TS00008267`
+                                        act = ls_item-task_id ).
+    cl_abap_unit_assert=>assert_equals( exp = `Release purchase order 4500000001`
+                                        act = ls_item-text ).
+    cl_abap_unit_assert=>assert_equals( exp = `READY`
+                                        act = ls_item-status ).
+    cl_abap_unit_assert=>assert_equals( exp = `5`
+                                        act = ls_item-priority ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20270115' )
+                                        act = ls_item-created_date ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV t( '101112' )
+                                        act = ls_item-created_time ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV d( '20270120' )
+                                        act = ls_item-due_date ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV t( '180000' )
+                                        act = ls_item-due_time ).
+    cl_abap_unit_assert=>assert_equals( exp = `WF-BATCH`
+                                        act = ls_item-creator ).
+    cl_abap_unit_assert=>assert_equals( exp = `MANAGER`
+                                        act = ls_item-forwarded_by ).
+    cl_abap_unit_assert=>assert_true( ls_item-is_decision ).
+    " another task is no user decision
+    ls_row-wi_rh_task = `TS20000166`.
+    cl_abap_unit_assert=>assert_false( zabaputil_cl_util_util_context=>wf_map_item( ls_row )-is_decision ).
+  ENDMETHOD.
+
+  METHOD wf_commit.
+    DATA(lt_param) = zabaputil_cl_util_util_context=>wf_commit_param( abap_true ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = lines( lt_param ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `DO_COMMIT`
+                                        act = lt_param[ 1 ]-n ).
+    cl_abap_unit_assert=>assert_equals( exp = `X`
+                                        act = lt_param[ 1 ]-v ).
+    lt_param = zabaputil_cl_util_util_context=>wf_commit_param( abap_false ).
+    cl_abap_unit_assert=>assert_equals( exp = `DO_COMMIT`
+                                        act = lt_param[ 1 ]-n ).
+    cl_abap_unit_assert=>assert_initial( condense( lt_param[ 1 ]-v ) ).
+  ENDMETHOD.
+
+  METHOD wf_calls_refuse.
+    " an id that is no work item id, no decision, no user: refused before
+    " any module is called (on ABAP Cloud the method itself is refused)
+    TRY.
+        zabaputil_cl_util_util_context=>wf_get_detail( `abc` ).
+        cl_abap_unit_assert=>fail( `wf_get_detail: no exception` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_util_context=>wf_decide( workitem_id  = `4711`
+                                                   decision_key = `` ).
+        cl_abap_unit_assert=>fail( `wf_decide: no exception` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_util_context=>wf_complete( `` ).
+        cl_abap_unit_assert=>fail( `wf_complete: no exception` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_util_context=>wf_reserve( `x` ).
+        cl_abap_unit_assert=>fail( `wf_reserve: no exception` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_util_context=>wf_release( `x` ).
+        cl_abap_unit_assert=>fail( `wf_release: no exception` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_util_context=>wf_forward( workitem_id = `4711`
+                                                    user        = `` ).
+        cl_abap_unit_assert=>fail( `wf_forward: no exception` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+    TRY.
+        zabaputil_cl_util_util_context=>wf_get_worklist( user = `ZABAPUTIL_NO` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+ENDCLASS.
