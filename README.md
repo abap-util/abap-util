@@ -718,6 +718,17 @@ DATA(lv_job) = zabaputil_cl_util_util_context=>job_submit_report( report = `ZMY_
 DATA(ls_job) = zabaputil_cl_util_util_context=>job_submit( report = `ZMY_REPORT`  start_date = sy-datum  start_time = `220000`  period_days = 1 ).
 zabaputil_cl_util_util_context=>job_event_raise( `ZMY_EVENT` ).
 
+" One call for both platforms: the report on Standard ABAP, the job template (application job) on ABAP Cloud
+ls_job = zabaputil_cl_util_util_context=>job_submit(
+    report   = `ZMY_REPORT`
+    template = `ZMY_JOB_TEMPLATE`
+    job_text = `Nightly import`
+    t_param  = VALUE #( ( name = `P_BUKRS` t_range = VALUE #( ( low = `1000` ) ) ) ) ).
+
+" Cancel a job (abort a running one, delete a scheduled one) and the job the code runs in
+zabaputil_cl_util_util_context=>job_cancel( jobname = ls_job-jobname  jobcount = ls_job-jobcount ).
+DATA(ls_running) = zabaputil_cl_util_util_context=>job_get_runtime_info( ).
+
 " Send an e-mail
 zabaputil_cl_util_util_context=>mail_send(
     to      = `mail@example.com`
@@ -728,8 +739,21 @@ zabaputil_cl_util_util_context=>mail_send(
 " User parameter defaults (SPA/GPA, table USR05)
 DATA(lv_plant) = zabaputil_cl_util_util_context=>param_get_user_default( `WRK` ).
 
-" Background job status (table TBTCO)
+" Background job status (table TBTCO; on ABAP Cloud the application job's status)
 DATA(lv_status) = zabaputil_cl_util_util_context=>job_get_status( jobname = `ZMY_JOB`  jobcount = lv_jobcount ).
+DATA(lv_done)   = zabaputil_cl_util_util_context=>job_status_is_final( lv_status ).
+
+" Interface monitoring, read-only, Standard ABAP: tRFC (SM58), qRFC queues (SMQ1/SMQ2), IDocs (WE02), short dumps (ST22)
+DATA(lt_trfc)   = zabaputil_cl_util_util_context=>trfc_search( t_status = VALUE #( ( sign = `I` option = `EQ` low = `SYSFAIL` ) ) ).
+DATA(lt_queues) = zabaputil_cl_util_util_context=>qrfc_out_get_overview( ).
+DATA(lt_idocs)  = zabaputil_cl_util_util_context=>idoc_search( t_status = VALUE #( ( sign = `I` option = `EQ` low = `51` ) )  date_from = sy-datum ).
+DATA(lt_status) = zabaputil_cl_util_util_context=>idoc_get_status( lt_idocs[ 1 ]-docnum ).
+DATA(lt_dumps)  = zabaputil_cl_util_util_context=>dump_search( date_from = sy-datum ).
+
+" Workflow inbox (SAP Business Workflow, SAP_WAPI_*), Standard ABAP: the work items, what to decide, the decision
+DATA(lt_items)  = zabaputil_cl_util_util_context=>wf_get_worklist( ).
+DATA(ls_detail) = zabaputil_cl_util_util_context=>wf_get_detail( lt_items[ 1 ]-workitem_id ).
+zabaputil_cl_util_util_context=>wf_decide( workitem_id = ls_detail-workitem_id  decision_key = ls_detail-t_alternative[ 1 ]-key  note = `ok` ).
 
 " The job list (SM37) and the number range intervals (SNRO) - select-options, newest jobs first
 DATA(lt_jobs)      = zabaputil_cl_util_util_context=>job_search( t_status = VALUE #( ( sign = `I` option = `EQ` low = `A` ) )  date_from = sy-datum ).

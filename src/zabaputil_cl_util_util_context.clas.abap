@@ -1771,6 +1771,333 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       IMPORTING
         qname TYPE clike.
 
+    "! The qRFC outbound queues with their status and number of entries
+    "! (TRFC_QOUT_OVERVIEW, the list of SMQ1) - the counterpart of
+    "! qrfc_in_get_overview. Standard ABAP only.
+    "! @parameter qname  | queue name, generic with `*`
+    "! @parameter dest   | destination, generic with `*`; initial: all
+    "! @parameter client | initial: the current client
+    CLASS-METHODS qrfc_out_get_overview
+      IMPORTING
+        qname         TYPE clike DEFAULT `*`
+        dest          TYPE clike OPTIONAL
+        client        TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE ty_t_qrfc_queue.
+
+    " ========== Interface monitoring: tRFC, IDoc, short dumps ==========
+
+    TYPES:
+      BEGIN OF ty_s_trfc,
+        "! the transaction id of the LUW, 24 characters
+        tid        TYPE string,
+        "! the number of the call within its LUW
+        luw_count  TYPE string,
+        dest       TYPE string,
+        function   TYPE string,
+        "! CPICERR, SYSFAIL, RECORDED, EXECUTED, SYSLOAD, VBRECORD, ...
+        status     TYPE string,
+        error_text TYPE string,
+        user       TYPE string,
+        date       TYPE d,
+        time       TYPE t,
+        "! the number of attempts made so far
+        retries    TYPE i,
+        "! the transaction that made the call
+        tcode      TYPE string,
+        "! the host the call was made on
+        host       TYPE string,
+      END OF ty_s_trfc.
+    TYPES ty_t_trfc TYPE STANDARD TABLE OF ty_s_trfc WITH EMPTY KEY.
+
+    "! The transactional RFC calls that are not through (table ARFCSSTATE,
+    "! the list of SM58), newest first: a row is a function call of an LUW
+    "! that was recorded and not yet sent, or that failed (CPICERR,
+    "! SYSFAIL) - a call that went through is deleted from the table. The
+    "! ranges select as select-options do; date_from / date_to limit the
+    "! date of the call. max_rows 0 reads all. Read-only. Standard ABAP
+    "! only.
+    CLASS-METHODS trfc_search
+      IMPORTING
+        t_dest        TYPE ty_t_range OPTIONAL
+        t_function    TYPE ty_t_range OPTIONAL
+        t_status      TYPE ty_t_range OPTIONAL
+        t_user        TYPE ty_t_range OPTIONAL
+        date_from     TYPE d OPTIONAL
+        date_to       TYPE d OPTIONAL
+        max_rows      TYPE i DEFAULT 500
+      RETURNING
+        VALUE(result) TYPE ty_t_trfc.
+
+    TYPES:
+      BEGIN OF ty_s_idoc,
+        "! the IDoc number, 16 digits
+        docnum           TYPE string,
+        "! 03 passed to port, 12 dispatched, 51 application error,
+        "! 53 posted, 64 ready for the application, ...
+        status           TYPE string,
+        "! 1 outbound, 2 inbound
+        direction        TYPE string,
+        message_type     TYPE string,
+        basic_type       TYPE string,
+        extension        TYPE string,
+        sender_port      TYPE string,
+        "! partner type of the sender: LS, KU, LI, ...
+        sender_type      TYPE string,
+        sender_partner   TYPE string,
+        receiver_port    TYPE string,
+        receiver_type    TYPE string,
+        receiver_partner TYPE string,
+        created_date     TYPE d,
+        created_time     TYPE t,
+        changed_date     TYPE d,
+        changed_time     TYPE t,
+      END OF ty_s_idoc.
+    TYPES ty_t_idoc TYPE STANDARD TABLE OF ty_s_idoc WITH EMPTY KEY.
+
+    "! IDoc control records (table EDIDC, the list of WE02 / WE05), newest
+    "! first. The ranges select as select-options do: t_docnum takes a
+    "! number without its leading zeros, t_partner finds an IDoc by its
+    "! sender or its receiver partner number; date_from / date_to limit the
+    "! date the IDoc was created. max_rows 0 reads all. Read-only. Standard
+    "! ABAP only.
+    CLASS-METHODS idoc_search
+      IMPORTING
+        t_docnum       TYPE ty_t_range OPTIONAL
+        t_status       TYPE ty_t_range OPTIONAL
+        t_direction    TYPE ty_t_range OPTIONAL
+        t_message_type TYPE ty_t_range OPTIONAL
+        t_basic_type   TYPE ty_t_range OPTIONAL
+        t_partner      TYPE ty_t_range OPTIONAL
+        date_from      TYPE d OPTIONAL
+        date_to        TYPE d OPTIONAL
+        max_rows       TYPE i DEFAULT 500
+      RETURNING
+        VALUE(result)  TYPE ty_t_idoc.
+
+    TYPES:
+      BEGIN OF ty_s_idoc_status,
+        "! the number of the status record within its second
+        counter     TYPE string,
+        date        TYPE d,
+        time        TYPE t,
+        status      TYPE string,
+        "! the description of the status in the logon language (TEDS2)
+        status_text TYPE string,
+        "! the message of the status record with its variables filled in
+        text        TYPE string,
+        "! message type: S, I, W, E, A
+        msgtype     TYPE string,
+        msgid       TYPE string,
+        msgno       TYPE string,
+        user        TYPE string,
+        program     TYPE string,
+        "! the number of the segment the status is about
+        segment     TYPE string,
+        "! the field of that segment
+        field       TYPE string,
+      END OF ty_s_idoc_status.
+    TYPES ty_t_idoc_status TYPE STANDARD TABLE OF ty_s_idoc_status WITH EMPTY KEY.
+
+    "! The status records of an IDoc (table EDIDS), oldest first, each with
+    "! the description of its status (TEDS2) and its message as a text: the
+    "! T100 message of STAMID / STAMNO with STAPA1 to STAPA4, or for a
+    "! record without a message id the text STATXT with its `&amp;`
+    "! placeholders filled. docnum: with or without leading zeros. An IDoc
+    "! that does not exist gives an empty table. Read-only. Standard ABAP
+    "! only.
+    CLASS-METHODS idoc_get_status
+      IMPORTING
+        docnum        TYPE clike
+      RETURNING
+        VALUE(result) TYPE ty_t_idoc_status.
+
+    TYPES:
+      BEGIN OF ty_s_dump,
+        date          TYPE d,
+        time          TYPE t,
+        "! the application server the dump was written on
+        host          TYPE string,
+        user          TYPE string,
+        client        TYPE string,
+        "! the work process index, which tells apart two dumps of one second
+        modno         TYPE string,
+        "! the runtime error: MESSAGE_TYPE_X, TIME_OUT, ...
+        runtime_error TYPE string,
+        "! the program that was running
+        program       TYPE string,
+      END OF ty_s_dump.
+    TYPES ty_t_dump TYPE STANDARD TABLE OF ty_s_dump WITH EMPTY KEY.
+
+    "! Short dumps, newest first - what the list of ST22 shows. It relies
+    "! on the table SNAP, read without a function module (none has the
+    "! same interface on every release): the first row of a dump (SEQNO
+    "! 000) carries date, time, host, user and client as key fields, and
+    "! in FLIST a list of fields - a two-character id, three digits of
+    "! length, the value - from which the runtime error (id FC) and the
+    "! program (id AP) are taken; one the row does not carry stays empty.
+    "! t_user selects as a select-option, date_from / date_to limit the
+    "! date - without either it is today. max_rows 0 reads all. Dumps of
+    "! all clients are listed, as in ST22. Read-only. Standard ABAP only.
+    CLASS-METHODS dump_search
+      IMPORTING
+        t_user        TYPE ty_t_range OPTIONAL
+        date_from     TYPE d OPTIONAL
+        date_to       TYPE d OPTIONAL
+        max_rows      TYPE i DEFAULT 200
+      RETURNING
+        VALUE(result) TYPE ty_t_dump.
+
+    " ========== Workflow inbox (SAP Business Workflow) ==========
+    " The work items of a user and what an approver does with them, by the
+    " SAP_WAPI_* function modules, each called by name. Standard ABAP only.
+    " A module that answers with a return code other than 0 raises
+    " zabaputil_cx_util_util_error with its messages. with_commit: the
+    " module commits (DO_COMMIT, the default); abap_false for a caller that
+    " must not commit.
+
+    TYPES:
+      BEGIN OF ty_s_wf_item,
+        "! the work item id, 12 digits
+        workitem_id  TYPE string,
+        "! the task: TS&lt;number&gt; a standard task, WS a workflow, ...
+        task_id      TYPE string,
+        "! the subject of the work item
+        text         TYPE string,
+        "! READY, SELECTED (reserved), STARTED (in process), COMMITTED
+        "! (executed, to be confirmed), ...
+        status       TYPE string,
+        "! 1 highest to 9 lowest, 5 is normal
+        priority     TYPE string,
+        created_date TYPE d,
+        created_time TYPE t,
+        "! the latest end, initial for an item without a deadline
+        due_date     TYPE d,
+        due_time     TYPE t,
+        "! the user who started the workflow
+        creator      TYPE string,
+        "! the user who forwarded the item, initial if nobody did
+        forwarded_by TYPE string,
+        "! a user decision (task TS00008267): wf_get_detail lists its
+        "! alternatives, wf_decide completes it
+        is_decision  TYPE abap_bool,
+      END OF ty_s_wf_item.
+    TYPES ty_t_wf_item TYPE STANDARD TABLE OF ty_s_wf_item WITH EMPTY KEY.
+
+    "! The work items in the inbox of a user (SAP_WAPI_CREATE_WORKLIST),
+    "! newest first. user: initial is the current user. t_task selects by
+    "! task id as a select-option. only_open: the items to work on - READY,
+    "! SELECTED and STARTED; abap_false lists every item of the worklist.
+    "! max_rows 0 lists all. is_decision is set for the generic decision
+    "! task TS00008267; a decision task of a customer's own is recognized
+    "! by wf_get_detail, which reads the alternatives. Standard ABAP only.
+    CLASS-METHODS wf_get_worklist
+      IMPORTING
+        user          TYPE clike OPTIONAL
+        t_task        TYPE ty_t_range OPTIONAL
+        only_open     TYPE abap_bool DEFAULT abap_true
+        max_rows      TYPE i DEFAULT 200
+      RETURNING
+        VALUE(result) TYPE ty_t_wf_item.
+
+    TYPES:
+      BEGIN OF ty_s_wf_object,
+        "! BO a business object type, CL a class
+        category TYPE string,
+        "! the object type: BUS2012, ...
+        type     TYPE string,
+        "! the key of the object
+        key      TYPE string,
+      END OF ty_s_wf_object.
+    TYPES ty_t_wf_object TYPE STANDARD TABLE OF ty_s_wf_object WITH EMPTY KEY.
+
+    TYPES:
+      BEGIN OF ty_s_wf_alternative,
+        "! the key wf_decide takes
+        key  TYPE string,
+        text TYPE string,
+      END OF ty_s_wf_alternative.
+    TYPES ty_t_wf_alternative TYPE STANDARD TABLE OF ty_s_wf_alternative WITH EMPTY KEY.
+
+    TYPES:
+      BEGIN OF ty_s_wf_detail,
+        workitem_id    TYPE string,
+        "! the description of the task, its lines joined by a line feed
+        description    TYPE string,
+        "! the container elements with a single value: n the element, v
+        "! the value
+        t_container    TYPE ty_t_name_value,
+        "! the objects attached to the work item
+        t_object       TYPE ty_t_wf_object,
+        "! abap_true if the item is a user decision
+        is_decision    TYPE abap_bool,
+        "! the question of a user decision
+        decision_title TYPE string,
+        "! the alternatives of a user decision
+        t_alternative  TYPE ty_t_wf_alternative,
+      END OF ty_s_wf_detail.
+
+    "! What an approver needs to decide on a work item: the description
+    "! (SAP_WAPI_WORKITEM_DESCRIPTION), the container values
+    "! (SAP_WAPI_READ_CONTAINER), the attached objects
+    "! (SAP_WAPI_GET_OBJECTS) and, for a user decision, its title and
+    "! alternatives (SAP_WAPI_DECISION_READ - an item that module does not
+    "! answer for is no decision). Raises zabaputil_cx_util_util_error for
+    "! an id that is no work item id; a part that cannot be read stays
+    "! empty. Standard ABAP only.
+    CLASS-METHODS wf_get_detail
+      IMPORTING
+        workitem_id   TYPE clike
+      RETURNING
+        VALUE(result) TYPE ty_s_wf_detail.
+
+    "! Completes a user decision with one of its alternatives
+    "! (SAP_WAPI_DECISION_COMPLETE). decision_key: the key of
+    "! wf_get_detail's t_alternative. note: a text that is attached to the
+    "! work item first (SAP_WAPI_ATTACHMENT_ADD) - if it cannot be
+    "! attached the decision is not made. Raises
+    "! zabaputil_cx_util_util_error with the messages of the module if it
+    "! refuses. Standard ABAP only.
+    CLASS-METHODS wf_decide
+      IMPORTING
+        workitem_id  TYPE clike
+        decision_key TYPE clike
+        note         TYPE clike OPTIONAL
+        with_commit  TYPE abap_bool DEFAULT abap_true.
+
+    "! Completes a dialog work item that is no user decision
+    "! (SAP_WAPI_WORKITEM_COMPLETE). t_container: container elements to
+    "! set with the completion - n the element, v the value. Raises
+    "! zabaputil_cx_util_util_error with the messages of the module if it
+    "! refuses. Standard ABAP only.
+    CLASS-METHODS wf_complete
+      IMPORTING
+        workitem_id TYPE clike
+        t_container TYPE ty_t_name_value OPTIONAL
+        with_commit TYPE abap_bool DEFAULT abap_true.
+
+    "! Reserves a work item for the current user (SAP_WAPI_RESERVE_WORKITEM)
+    "! - it leaves the inboxes of the other recipients. Standard ABAP only.
+    CLASS-METHODS wf_reserve
+      IMPORTING
+        workitem_id TYPE clike
+        with_commit TYPE abap_bool DEFAULT abap_true.
+
+    "! Puts a reserved work item back (SAP_WAPI_PUT_BACK_WORKITEM) - every
+    "! recipient sees it again. Standard ABAP only.
+    CLASS-METHODS wf_release
+      IMPORTING
+        workitem_id TYPE clike
+        with_commit TYPE abap_bool DEFAULT abap_true.
+
+    "! Forwards a work item to another user (SAP_WAPI_FORWARD_WORKITEM).
+    "! Standard ABAP only.
+    CLASS-METHODS wf_forward
+      IMPORTING
+        workitem_id TYPE clike
+        user        TYPE clike
+        with_commit TYPE abap_bool DEFAULT abap_true.
+
     " ========== BAPI ==========
     " Calling BAPIs and function modules: one message table, one LUW
     " contract. The message table (ct_bapiret / it_bapiret) is ANY table
@@ -3478,15 +3805,44 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         jobcount TYPE string,
       END OF ty_s_job.
 
-    "! Starts the report as a background job (JOB_OPEN, JOB_SUBMIT,
-    "! JOB_CLOSE) and returns its name and count, the key job_get_status
-    "! takes. job_name: initial is JOB_&lt;date&gt;&lt;time&gt;. A job that cannot be
-    "! submitted or closed is deleted again and raises
-    "! zabaputil_cx_util_util_error. Not on ABAP Cloud (application jobs).
-    "! start_date / start_time: the job starts then instead of at once
-    "! (start_immediate is then ignored); without either and without
-    "! start_immediate it is only scheduled. A period (minutes, hours, days,
-    "! weeks, months - more than one adds up) repeats it from its start.
+    TYPES:
+      BEGIN OF ty_s_job_param,
+        "! the name of the parameter or select-option of the job template
+        name    TYPE string,
+        "! its values as select-option rows; a row without sign and option
+        "! is I EQ, a value has 255 characters at most
+        t_range TYPE ty_t_range,
+      END OF ty_s_job_param.
+    TYPES ty_t_job_param TYPE STANDARD TABLE OF ty_s_job_param WITH EMPTY KEY.
+
+    "! Starts a background job and returns its name and count, the key
+    "! job_get_status, job_cancel and job_get_log take.
+    "! <br/>Standard ABAP: the report with its variant (JOB_OPEN, JOB_SUBMIT,
+    "! JOB_CLOSE). job_name: initial is JOB_&lt;date&gt;&lt;time&gt;. A job
+    "! that cannot be submitted or closed is deleted again and raises
+    "! zabaputil_cx_util_util_error. template, job_text and t_param are
+    "! ignored there - a report takes its values from the variant.
+    "! <br/>ABAP Cloud: an application job of the job template `template`
+    "! (CL_APJ_RT_API=&gt;SCHEDULE_JOB). report, variant and job_name are
+    "! ignored there - the framework gives the job its name, which comes
+    "! back in the result. Without a template the call raises, as a report
+    "! cannot be submitted on ABAP Cloud. job_text: the description the
+    "! Application Jobs app shows, initial is the template name. t_param:
+    "! the values of the template's parameters. The API has to be called
+    "! where a COMMIT WORK may follow - in a RAP business object that is the
+    "! late save phase.
+    "! <br/>start_date / start_time: the job starts then instead of at once
+    "! (start_immediate is then ignored), read in the time zone of
+    "! time_get_zone_local; without either and without start_immediate a
+    "! Standard ABAP job is only scheduled, on ABAP Cloud the call raises.
+    "! <br/>A period repeats the job from its start. Standard ABAP: minutes,
+    "! hours, days, weeks, months - more than one adds up. ABAP Cloud: days
+    "! or weeks only (periodic_granularity D or W; a weekly job runs on the
+    "! weekday of its start) - minutes, hours, months and more than one unit
+    "! raise.
+    "! @parameter template | ABAP Cloud: the job template to schedule
+    "! @parameter job_text | ABAP Cloud: the description of the job
+    "! @parameter t_param  | ABAP Cloud: the parameter values of the template
     CLASS-METHODS job_submit
       IMPORTING
         report          TYPE clike
@@ -3500,6 +3856,9 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         period_days     TYPE i DEFAULT 0
         period_weeks    TYPE i DEFAULT 0
         period_months   TYPE i DEFAULT 0
+        template        TYPE clike OPTIONAL
+        job_text        TYPE clike OPTIONAL
+        t_param         TYPE ty_t_job_param OPTIONAL
       RETURNING
         VALUE(result)   TYPE ty_s_job.
 
@@ -4378,12 +4737,63 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         uname       TYPE clike OPTIONAL
         with_commit TYPE abap_bool DEFAULT abap_true.
 
+    "! The status of a background job, empty for a job that does not exist
+    "! (or, on ABAP Cloud, cannot be read). Standard ABAP: TBTCO-STATUS - P
+    "! scheduled, S released, Y ready, R active, F finished, A cancelled,
+    "! Z put active. ABAP Cloud: the status letter of
+    "! CL_APJ_RT_API=&gt;GET_JOB_STATUS, handed on as it is - the
+    "! application job framework uses the letters of the background
+    "! processing it runs on: F finished, A failed, R in process are the
+    "! ones to rely on, S and Y stand for a job that waits; it may answer
+    "! with letters TBTCO does not have (a job cancelled by a user, one that
+    "! was skipped), which a caller treats as "not finished successfully".
+    "! job_status_is_final tells whether a job still runs or waits.
     CLASS-METHODS job_get_status
       IMPORTING
         jobname       TYPE clike
         jobcount      TYPE clike
       RETURNING
         VALUE(result) TYPE string.
+
+    "! abap_true for a status of job_get_status after which nothing happens
+    "! any more: F finished, A cancelled / failed - and every letter that is
+    "! none of those of a job that waits or runs (P, S, Y, Z, R). An empty
+    "! status (no such job) is not final.
+    CLASS-METHODS job_status_is_final
+      IMPORTING
+        status        TYPE clike
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! Cancels a job: one that runs is aborted, one that has not started is
+    "! deleted. Standard ABAP: BP_JOB_ABORT for status R, BP_JOB_DELETE for
+    "! P, S and Y; a job that is finished or cancelled already, or does not
+    "! exist, raises zabaputil_cx_util_util_error - its log is not deleted.
+    "! ABAP Cloud: CL_APJ_RT_API=&gt;CANCEL_JOB, which does the same and for
+    "! a periodic job deletes the whole chain of repetitions. Raises
+    "! zabaputil_cx_util_util_error where the system refuses.
+    CLASS-METHODS job_cancel
+      IMPORTING
+        jobname  TYPE clike
+        jobcount TYPE clike.
+
+    TYPES:
+      BEGIN OF ty_s_job_runtime,
+        jobname  TYPE string,
+        jobcount TYPE string,
+        "! ABAP Cloud only: the job catalog entry
+        catalog  TYPE string,
+        "! ABAP Cloud only: the job template
+        template TYPE string,
+      END OF ty_s_job_runtime.
+
+    "! The background job the code runs in - empty when it does not run in
+    "! a job. Standard ABAP: SY-BATCH and GET_JOB_RUNTIME_INFO (name and
+    "! count). ABAP Cloud: CL_APJ_RT_API=&gt;GET_JOB_RUNTIME_INFO (name,
+    "! count, job catalog entry and job template).
+    CLASS-METHODS job_get_runtime_info
+      RETURNING
+        VALUE(result) TYPE ty_s_job_runtime.
 
     TYPES:
       BEGIN OF ty_s_job_info,
@@ -4403,8 +4813,10 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     "! Background jobs (TBTCO), newest first - the list SM37 shows. The
     "! ranges select by job name, user and status as select-options do;
     "! date_from / date_to limit the start date (a job not started yet by
-    "! the date it was scheduled for). max_rows 0 reads all. Not on ABAP
-    "! Cloud (application jobs).
+    "! the date it was scheduled for). max_rows 0 reads all. Standard ABAP
+    "! only: ABAP Cloud has no released API that lists application jobs
+    "! (CL_APJ_RT_API answers for one job by its name and count only) - the
+    "! call raises there.
     CLASS-METHODS job_search
       IMPORTING
         t_name        TYPE ty_t_range OPTIONAL
@@ -4470,7 +4882,9 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     "! A job without a log, a job that does not exist and a log the user may
     "! not read (the function module checks S_BTCH_ADM / S_BTCH_JOB itself)
     "! give an empty table, as job_get_status gives an empty status. Standard
-    "! ABAP only.
+    "! ABAP only: ABAP Cloud has no released API that reads the log of an
+    "! application job (it is an application log, shown by the Application
+    "! Jobs app) - the call raises there.
     CLASS-METHODS job_get_log
       IMPORTING
         jobname       TYPE clike
@@ -5546,6 +5960,239 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         decimals   TYPE i,
       END OF ty_s_fm_param.
     TYPES ty_t_fm_param TYPE STANDARD TABLE OF ty_s_fm_param WITH EMPTY KEY.
+
+    " what CL_APJ_RT_API=>SCHEDULE_JOB takes, in the component names of its
+    " types (ty_start_info, ty_scheduling_info), so that dyn_call fills its
+    " parameters by name
+    TYPES:
+      BEGIN OF ty_s_apj_start,
+        start_immediately TYPE abap_bool,
+        timestamp         TYPE p LENGTH 8 DECIMALS 0,
+      END OF ty_s_apj_start.
+    TYPES:
+      BEGIN OF ty_s_apj_weekday,
+        on_monday    TYPE abap_bool,
+        on_tuesday   TYPE abap_bool,
+        on_wednesday TYPE abap_bool,
+        on_thursday  TYPE abap_bool,
+        on_friday    TYPE abap_bool,
+        on_saturday  TYPE abap_bool,
+        on_sunday    TYPE abap_bool,
+      END OF ty_s_apj_weekday.
+    TYPES:
+      BEGIN OF ty_s_apj_scheduling,
+        periodic_granularity TYPE c LENGTH 2,
+        periodic_value       TYPE n LENGTH 3,
+        timezone             TYPE c LENGTH 6,
+        weekday_info         TYPE ty_s_apj_weekday,
+      END OF ty_s_apj_scheduling.
+    TYPES:
+      BEGIN OF ty_s_apj_request,
+        template   TYPE string,
+        job_text   TYPE string,
+        periodic   TYPE abap_bool,
+        start      TYPE ty_s_apj_start,
+        scheduling TYPE ty_s_apj_scheduling,
+        t_param    TYPE ty_t_job_param,
+      END OF ty_s_apj_request.
+
+    " the request of job_submit for an application job - raises for what
+    " an application job cannot be given: no template, no start, a period
+    " other than days or weeks. today and tz: the date and the time zone
+    " start_date / start_time are read in
+    CLASS-METHODS job_cloud_request
+      IMPORTING
+        template        TYPE clike
+        job_text        TYPE clike
+        start_immediate TYPE abap_bool
+        start_date      TYPE d
+        start_time      TYPE t
+        period_minutes  TYPE i
+        period_hours    TYPE i
+        period_days     TYPE i
+        period_weeks    TYPE i
+        period_months   TYPE i
+        t_param         TYPE ty_t_job_param
+        today           TYPE d
+        tz              TYPE clike
+      RETURNING
+        VALUE(result)   TYPE ty_s_apj_request.
+
+    " the parameter values of an application job: names in upper case,
+    " a row without sign and option is I EQ - raises for a row without a
+    " name and a value longer than 255 characters
+    CLASS-METHODS job_cloud_params
+      IMPORTING
+        val           TYPE ty_t_job_param
+      RETURNING
+        VALUE(result) TYPE ty_t_job_param.
+
+    " schedules the request with CL_APJ_RT_API=>SCHEDULE_JOB
+    CLASS-METHODS job_cloud_schedule
+      IMPORTING
+        request       TYPE ty_s_apj_request
+      RETURNING
+        VALUE(result) TYPE ty_s_job.
+
+    " what job_cancel does with a Standard ABAP job of that status: ABORT,
+    " DELETE or nothing (initial)
+    CLASS-METHODS job_cancel_action
+      IMPORTING
+        status        TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " the component `name` of a row as a trimmed text - initial for a
+    " component the row does not have
+    CLASS-METHODS row_get_text
+      IMPORTING
+        row           TYPE any
+        name          TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " SELECT * of a table named at runtime with WHERE and ORDER BY - the
+    " rows in the table's own line type
+    CLASS-METHODS db_select_ordered
+      IMPORTING
+        tabname       TYPE clike
+        where         TYPE clike
+        order_by      TYPE clike
+        max_rows      TYPE i
+      RETURNING
+        VALUE(result) TYPE REF TO data.
+
+    " where AND column between the two dates (an initial date is no limit)
+    CLASS-METHODS filter_sql_add_dates
+      IMPORTING
+        where         TYPE clike
+        column        TYPE clike
+        date_from     TYPE d
+        date_to       TYPE d
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " the overview of the qRFC queues of one direction
+    CLASS-METHODS qrfc_get_overview
+      IMPORTING
+        function      TYPE clike
+        qname         TYPE clike
+        dest          TYPE clike OPTIONAL
+        client        TYPE clike
+      RETURNING
+        VALUE(result) TYPE ty_t_qrfc_queue.
+
+    " a row of TRFCQVIEW and the like, read by name
+    CLASS-METHODS qrfc_map_queue
+      IMPORTING
+        row           TYPE any
+      RETURNING
+        VALUE(result) TYPE ty_s_qrfc_queue.
+
+    " a row of ARFCSSTATE
+    CLASS-METHODS trfc_map_row
+      IMPORTING
+        row           TYPE any
+      RETURNING
+        VALUE(result) TYPE ty_s_trfc.
+
+    " a row of EDIDC
+    CLASS-METHODS idoc_map_row
+      IMPORTING
+        row           TYPE any
+      RETURNING
+        VALUE(result) TYPE ty_s_idoc.
+
+    " a row of EDIDS, with the message text of idoc_status_text
+    CLASS-METHODS idoc_map_status
+      IMPORTING
+        row           TYPE any
+      RETURNING
+        VALUE(result) TYPE ty_s_idoc_status.
+
+    " an IDoc number of digits only with its leading zeros (16 digits) -
+    " anything else (a pattern) as it is
+    CLASS-METHODS idoc_docnum_in
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " a status text with its placeholders filled: &1 to &4 by number, a
+    " plain & by its position
+    CLASS-METHODS idoc_status_text
+      IMPORTING
+        text          TYPE clike
+        v1            TYPE clike OPTIONAL
+        v2            TYPE clike OPTIONAL
+        v3            TYPE clike OPTIONAL
+        v4            TYPE clike OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " the fields of SNAP-FLIST: id (2 characters), length (3 digits), value
+    CLASS-METHODS dump_parse_flist
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE ty_t_name_value.
+
+    " the first row of a dump in SNAP
+    CLASS-METHODS dump_map_row
+      IMPORTING
+        row           TYPE any
+      RETURNING
+        VALUE(result) TYPE ty_s_dump.
+
+    " a work item id as the SAP_WAPI modules take it: 12 digits with
+    " leading zeros - raises for anything that is no number of 12 digits
+    " at most
+    CLASS-METHODS wf_workitem_id
+      IMPORTING
+        val           TYPE clike
+        method        TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " calls a SAP_WAPI module: workitem_id as WORKITEM_ID, t_value the
+    " importing parameters it must have, t_optional those passed where it
+    " has them, t_container as SIMPLE_CONTAINER, t_out the exporting and
+    " tables parameters to hand back (one the module does not have is left
+    " out). Raises for a return code other than 0 unless no_raise is set -
+    " the result is then empty
+    CLASS-METHODS wf_call
+      IMPORTING
+        function      TYPE clike
+        workitem_id   TYPE clike OPTIONAL
+        t_value       TYPE ty_t_name_value OPTIONAL
+        t_optional    TYPE ty_t_name_value OPTIONAL
+        t_container   TYPE ty_t_name_value OPTIONAL
+        t_out         TYPE string_table OPTIONAL
+        no_raise      TYPE abap_bool DEFAULT abap_false
+      RETURNING
+        VALUE(result) TYPE abap_func_parmbind_tab.
+
+    " the messages of a SAP_WAPI module (MESSAGE_LINES: MSG_TYPE, LINE) as
+    " one text - the errors if there are any, else all lines
+    CLASS-METHODS wf_message_text
+      IMPORTING
+        t_lines       TYPE ANY TABLE
+      RETURNING
+        VALUE(result) TYPE string.
+
+    " a row of the worklist (SWR_WIHDR)
+    CLASS-METHODS wf_map_item
+      IMPORTING
+        row           TYPE any
+      RETURNING
+        VALUE(result) TYPE ty_s_wf_item.
+
+    " DO_COMMIT for with_commit
+    CLASS-METHODS wf_commit_param
+      IMPORTING
+        with_commit   TYPE abap_bool
+      RETURNING
+        VALUE(result) TYPE ty_t_name_value.
 
     " raises "<method>: not available on ABAP Cloud" there
     CLASS-METHODS x_raise_on_cloud
@@ -17331,11 +17978,25 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
   METHOD job_submit.
 
     IF check_abap_cloud( ).
-      " Cloud: Application Jobs have a different architecture (job catalog + templates).
-      " Direct report submission is not available. Raise informative exception.
-      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
-        EXPORTING
-          val = `job_submit_report: On ABAP Cloud use CL_APJ_RT_API with a registered job catalog entry instead`.
+      " an application job of a job template - a report cannot be submitted
+      DATA(lv_tz) = time_get_zone_local( ).
+      IF lv_tz IS INITIAL.
+        lv_tz = `UTC`.
+      ENDIF.
+      result = job_cloud_schedule( job_cloud_request( template        = template
+                                                      job_text        = job_text
+                                                      start_immediate = start_immediate
+                                                      start_date      = start_date
+                                                      start_time      = start_time
+                                                      period_minutes  = period_minutes
+                                                      period_hours    = period_hours
+                                                      period_days     = period_days
+                                                      period_weeks    = period_weeks
+                                                      period_months   = period_months
+                                                      t_param         = t_param
+                                                      today           = time_get_user_now( lv_tz )-date
+                                                      tz              = lv_tz ) ).
+      RETURN.
     ENDIF.
 
     " Standard ABAP: JOB_OPEN / JOB_SUBMIT / JOB_CLOSE
@@ -21138,6 +21799,32 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
 
     DATA(lv_jobname) = to_upper( c_trim( jobname ) ).
     DATA(lv_jobcount) = c_trim( jobcount ).
+
+    IF check_abap_cloud( ).
+      IF lv_jobname IS INITIAL OR lv_jobcount IS INITIAL.
+        RETURN.
+      ENDIF.
+      TRY.
+          " the name as it was given: the framework's names are not ours to change
+          lv_jobname = c_trim( jobname ).
+          DATA(lr_status) = sys_method_param( type_name = `CL_APJ_RT_API`
+                                              method    = `GET_JOB_STATUS`
+                                              parameter = `EV_JOB_STATUS` ).
+          DATA(lt_call) = VALUE abap_parmbind_tab(
+              ( name = `IV_JOBNAME`    kind = cl_abap_objectdescr=>exporting value = REF #( lv_jobname ) )
+              ( name = `IV_JOBCOUNT`   kind = cl_abap_objectdescr=>exporting value = REF #( lv_jobcount ) )
+              ( name = `EV_JOB_STATUS` kind = cl_abap_objectdescr=>importing value = lr_status ) ).
+          dyn_call( class_name = `CL_APJ_RT_API`
+                    name       = `GET_JOB_STATUS`
+                    t_param    = lt_call ).
+          FIELD-SYMBOLS <status> TYPE any.
+          ASSIGN lr_status->* TO <status>.
+          result = c_trim( CONV string( <status> ) ).
+        CATCH cx_root.
+          CLEAR result.
+      ENDTRY.
+      RETURN.
+    ENDIF.
 
     TRY.
         lv_tab = `TBTCO`.
@@ -27257,98 +27944,6 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
 
   ENDMETHOD.
 
-  METHOD qrfc_in_get_overview.
-
-    FIELD-SYMBOLS <qview> TYPE STANDARD TABLE.
-    FIELD-SYMBOLS <row>   TYPE any.
-    FIELD-SYMBOLS <field> TYPE any.
-
-    x_raise_on_cloud( `qrfc_in_get_overview` ).
-
-    DATA(lv_qname) = c_trim( CONV string( qname ) ).
-    IF lv_qname IS INITIAL.
-      lv_qname = `*`.
-    ENDIF.
-    DATA(lv_client) = c_trim( CONV string( client ) ).
-
-    TRY.
-        DATA(lv_function) = `TRFC_QIN_OVERVIEW`.
-        DATA(lt_interface) = sys_fm_get_interface( lv_function ).
-        DATA(lt_param) = VALUE abap_func_parmbind_tab( ).
-
-        sys_fm_param_set( EXPORTING function    = lv_function
-                                    t_interface = lt_interface
-                                    name        = `QNAME`
-                                    value       = lv_qname
-                          CHANGING  t_param     = lt_param ).
-        IF lv_client IS NOT INITIAL.
-          sys_fm_param_set( EXPORTING function    = lv_function
-                                      t_interface = lt_interface
-                                      name        = `CLIENT`
-                                      value       = lv_client
-                            CHANGING  t_param     = lt_param ).
-        ENDIF.
-
-        DATA(lr_qview) = sys_fm_param_ref( t_interface = lt_interface
-                                           name        = `QVIEW` ).
-        IF lr_qview IS NOT BOUND.
-          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
-            EXPORTING
-              val = |{ lv_function }: no parameter QVIEW|.
-        ENDIF.
-        INSERT VALUE #( name  = `QVIEW`
-                        kind  = abap_func_tables
-                        value = lr_qview ) INTO TABLE lt_param.
-
-        DATA(lt_exception) = VALUE abap_func_excpbind_tab( ( name = `ERROR_MESSAGE` value = 1 )
-                                                            ( name = `OTHERS`        value = 2 ) ).
-        sys_fm_raise_subrc( function    = lv_function
-                            subrc       = sys_fm_call( function    = lv_function
-                                                       t_param     = lt_param
-                                                       t_exception = lt_exception )
-                            t_exception = lt_exception ).
-
-        " the row is read by name - a field a release does not have stays initial
-        ASSIGN lr_qview->* TO <qview>.
-        LOOP AT <qview> ASSIGNING <row>.
-          DATA(ls_queue) = VALUE ty_s_qrfc_queue( ).
-          ASSIGN COMPONENT `MANDT` OF STRUCTURE <row> TO <field>.
-          IF sy-subrc = 0.
-            ls_queue-client = <field>.
-          ENDIF.
-          ASSIGN COMPONENT `QNAME` OF STRUCTURE <row> TO <field>.
-          IF sy-subrc = 0.
-            ls_queue-qname = c_trim( CONV string( <field> ) ).
-          ENDIF.
-          ASSIGN COMPONENT `DEST` OF STRUCTURE <row> TO <field>.
-          IF sy-subrc = 0.
-            ls_queue-dest = c_trim( CONV string( <field> ) ).
-          ENDIF.
-          ASSIGN COMPONENT `QSTATE` OF STRUCTURE <row> TO <field>.
-          IF sy-subrc = 0.
-            ls_queue-qstate = c_trim( CONV string( <field> ) ).
-          ENDIF.
-          ASSIGN COMPONENT `QDEEP` OF STRUCTURE <row> TO <field>.
-          IF sy-subrc = 0.
-            ls_queue-qdeep = <field>.
-          ENDIF.
-          ASSIGN COMPONENT `ERRMESS` OF STRUCTURE <row> TO <field>.
-          IF sy-subrc = 0.
-            ls_queue-errmess = c_trim( CONV string( <field> ) ).
-          ENDIF.
-          INSERT ls_queue INTO TABLE result.
-        ENDLOOP.
-
-      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
-        RAISE EXCEPTION lx.
-      CATCH cx_root INTO DATA(x).
-        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
-          EXPORTING
-            val = x.
-    ENDTRY.
-
-  ENDMETHOD.
-
   METHOD qrfc_in_restart.
 
     x_raise_on_cloud( `qrfc_in_restart` ).
@@ -28921,6 +29516,1505 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
       WHEN OTHERS.
         result = `YYYY-MM-DD`.
     ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD job_cloud_request.
+
+    result-template = c_trim_upper( template ).
+    IF result-template IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = `job_submit: a report cannot be submitted on ABAP Cloud - pass the job template in parameter template`.
+    ENDIF.
+    IF strlen( result-template ) > 40.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = |job_submit: template { result-template } is longer than 40 characters|.
+    ENDIF.
+
+    result-job_text = c_trim( job_text ).
+    IF result-job_text IS INITIAL.
+      result-job_text = result-template.
+    ENDIF.
+    IF strlen( result-job_text ) > 120.
+      result-job_text = result-job_text(120).
+    ENDIF.
+
+    IF start_date IS NOT INITIAL OR start_time IS NOT INITIAL.
+      DATA(lv_date) = COND d( WHEN start_date IS NOT INITIAL THEN start_date ELSE today ).
+      result-start-timestamp = time_stampl_from_tz( date = lv_date
+                                                    time = start_time
+                                                    tz   = tz ).
+    ELSEIF start_immediate = abap_true.
+      result-start-start_immediately = abap_true.
+      lv_date = today.
+    ELSE.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = `job_submit: an application job needs a start - start_immediate, or start_date / start_time`.
+    ENDIF.
+
+    IF period_minutes > 0 OR period_hours > 0 OR period_months > 0.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = `job_submit: on ABAP Cloud a job repeats in days or weeks only - not in minutes, hours or months`.
+    ENDIF.
+    IF period_days > 0 AND period_weeks > 0.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = `job_submit: on ABAP Cloud a period has one unit - days or weeks`.
+    ENDIF.
+    IF period_days > 999 OR period_weeks > 999.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = `job_submit: a period has 999 days or weeks at most`.
+    ENDIF.
+
+    IF period_days > 0.
+      result-periodic = abap_true.
+      result-scheduling-periodic_granularity = `D`.
+      result-scheduling-periodic_value       = period_days.
+    ELSEIF period_weeks > 0.
+      result-periodic = abap_true.
+      result-scheduling-periodic_granularity = `W`.
+      result-scheduling-periodic_value       = period_weeks.
+      " every n weeks on the weekday the job starts on
+      CASE cal_get_weekday( lv_date ).
+        WHEN 1.
+          result-scheduling-weekday_info-on_monday = abap_true.
+        WHEN 2.
+          result-scheduling-weekday_info-on_tuesday = abap_true.
+        WHEN 3.
+          result-scheduling-weekday_info-on_wednesday = abap_true.
+        WHEN 4.
+          result-scheduling-weekday_info-on_thursday = abap_true.
+        WHEN 5.
+          result-scheduling-weekday_info-on_friday = abap_true.
+        WHEN 6.
+          result-scheduling-weekday_info-on_saturday = abap_true.
+        WHEN OTHERS.
+          result-scheduling-weekday_info-on_sunday = abap_true.
+      ENDCASE.
+    ENDIF.
+    IF result-periodic = abap_true.
+      result-scheduling-timezone = tz.
+    ENDIF.
+
+    result-t_param = job_cloud_params( t_param ).
+
+  ENDMETHOD.
+
+  METHOD job_cloud_params.
+
+    LOOP AT val INTO DATA(ls_param).
+      ls_param-name = c_trim_upper( ls_param-name ).
+      IF ls_param-name IS INITIAL.
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = `job_submit: a row of t_param has no name`.
+      ENDIF.
+      LOOP AT ls_param-t_range ASSIGNING FIELD-SYMBOL(<ls_range>).
+        IF <ls_range>-sign IS INITIAL.
+          <ls_range>-sign = `I`.
+        ENDIF.
+        IF <ls_range>-option IS INITIAL.
+          <ls_range>-option = `EQ`.
+        ENDIF.
+        IF strlen( <ls_range>-low ) > 255 OR strlen( <ls_range>-high ) > 255.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+            EXPORTING
+              val = |job_submit: a value of parameter { ls_param-name } is longer than 255 characters|.
+        ENDIF.
+      ENDLOOP.
+      INSERT ls_param INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD job_cloud_schedule.
+
+    DATA lt_call  TYPE abap_parmbind_tab.
+    DATA lr_line  TYPE REF TO data.
+    DATA lr_range TYPE REF TO data.
+    FIELD-SYMBOLS <lt_values> TYPE ANY TABLE.
+    FIELD-SYMBOLS <ls_value>  TYPE any.
+    FIELD-SYMBOLS <lt_range>  TYPE ANY TABLE.
+    FIELD-SYMBOLS <ls_range>  TYPE any.
+    FIELD-SYMBOLS <field>     TYPE any.
+
+    DATA(lv_class) = `CL_APJ_RT_API`.
+    DATA(lv_method) = `SCHEDULE_JOB`.
+    DATA(ls_request) = request.
+
+    TRY.
+        INSERT VALUE #( name  = `IV_JOB_TEMPLATE_NAME`
+                        kind  = cl_abap_objectdescr=>exporting
+                        value = REF #( ls_request-template ) ) INTO TABLE lt_call.
+        INSERT VALUE #( name  = `IV_JOB_TEXT`
+                        kind  = cl_abap_objectdescr=>exporting
+                        value = REF #( ls_request-job_text ) ) INTO TABLE lt_call.
+        INSERT VALUE #( name  = `IS_START_INFO`
+                        kind  = cl_abap_objectdescr=>exporting
+                        value = REF #( ls_request-start ) ) INTO TABLE lt_call.
+        IF ls_request-periodic = abap_true.
+          INSERT VALUE #( name  = `IS_SCHEDULING_INFO`
+                          kind  = cl_abap_objectdescr=>exporting
+                          value = REF #( ls_request-scheduling ) ) INTO TABLE lt_call.
+        ENDIF.
+
+        IF ls_request-t_param IS NOT INITIAL.
+          " the table of the API, filled row by row in its own types - a
+          " select-option row of strings does not convert to one of CHAR 255
+          DATA(lr_values) = sys_method_param( type_name = lv_class
+                                              method    = lv_method
+                                              parameter = `IT_JOB_PARAMETER_VALUE` ).
+          ASSIGN lr_values->* TO <lt_values>.
+          DATA(lo_line) = CAST cl_abap_tabledescr( cl_abap_typedescr=>describe_by_data( <lt_values> )
+                              )->get_table_line_type( ).
+          LOOP AT ls_request-t_param INTO DATA(ls_param).
+            CREATE DATA lr_line TYPE HANDLE lo_line.
+            ASSIGN lr_line->* TO <ls_value>.
+            ASSIGN COMPONENT `NAME` OF STRUCTURE <ls_value> TO <field>.
+            IF sy-subrc <> 0.
+              RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+                EXPORTING
+                  val = |{ lv_class }: a parameter value has no component NAME|.
+            ENDIF.
+            <field> = ls_param-name.
+            ASSIGN COMPONENT `T_VALUE` OF STRUCTURE <ls_value> TO <lt_range>.
+            IF sy-subrc <> 0.
+              RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+                EXPORTING
+                  val = |{ lv_class }: a parameter value has no component T_VALUE|.
+            ENDIF.
+            DATA(lo_range) = CAST cl_abap_tabledescr( cl_abap_typedescr=>describe_by_data( <lt_range> )
+                                 )->get_table_line_type( ).
+            LOOP AT ls_param-t_range INTO DATA(ls_range).
+              CREATE DATA lr_range TYPE HANDLE lo_range.
+              ASSIGN lr_range->* TO <ls_range>.
+              MOVE-CORRESPONDING ls_range TO <ls_range>.
+              INSERT <ls_range> INTO TABLE <lt_range>.
+            ENDLOOP.
+            INSERT <ls_value> INTO TABLE <lt_values>.
+          ENDLOOP.
+          INSERT VALUE #( name  = `IT_JOB_PARAMETER_VALUE`
+                          kind  = cl_abap_objectdescr=>exporting
+                          value = lr_values ) INTO TABLE lt_call.
+        ENDIF.
+
+        DATA(lr_name) = sys_method_param( type_name = lv_class
+                                          method    = lv_method
+                                          parameter = `EV_JOBNAME` ).
+        DATA(lr_count) = sys_method_param( type_name = lv_class
+                                           method    = lv_method
+                                           parameter = `EV_JOBCOUNT` ).
+        INSERT VALUE #( name  = `EV_JOBNAME`
+                        kind  = cl_abap_objectdescr=>importing
+                        value = lr_name ) INTO TABLE lt_call.
+        INSERT VALUE #( name  = `EV_JOBCOUNT`
+                        kind  = cl_abap_objectdescr=>importing
+                        value = lr_count ) INTO TABLE lt_call.
+
+        dyn_call( class_name = lv_class
+                  name       = lv_method
+                  t_param    = lt_call ).
+
+        ASSIGN lr_name->* TO <field>.
+        result-jobname = c_trim( CONV string( <field> ) ).
+        ASSIGN lr_count->* TO <field>.
+        result-jobcount = c_trim( CONV string( <field> ) ).
+
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD job_status_is_final.
+
+    DATA(lv_status) = c_trim( status ).
+    IF lv_status IS INITIAL.
+      RETURN.
+    ENDIF.
+    " case-sensitive: the application job framework has lower-case letters
+    result = xsdbool( lv_status <> `P` AND lv_status <> `S` AND lv_status <> `Y`
+                      AND lv_status <> `Z` AND lv_status <> `R` ).
+
+  ENDMETHOD.
+
+  METHOD job_cancel_action.
+
+    CASE c_trim( status ).
+      WHEN `R`.
+        result = `ABORT`.
+      WHEN `P` OR `S` OR `Y`.
+        result = `DELETE`.
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD job_cancel.
+
+    DATA lv_jobname  TYPE c LENGTH 32.
+    DATA lv_jobcount TYPE c LENGTH 8.
+    DATA lv_fm       TYPE string.
+    DATA lt_call     TYPE abap_parmbind_tab.
+
+    lv_jobname  = c_trim( jobname ).
+    lv_jobcount = c_trim( jobcount ).
+    IF lv_jobname IS INITIAL OR lv_jobcount IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = `job_cancel: no job name or no job count`.
+    ENDIF.
+
+    IF check_abap_cloud( ).
+      TRY.
+          INSERT VALUE #( name  = `IV_JOBNAME`
+                          kind  = cl_abap_objectdescr=>exporting
+                          value = REF #( lv_jobname ) ) INTO TABLE lt_call.
+          INSERT VALUE #( name  = `IV_JOBCOUNT`
+                          kind  = cl_abap_objectdescr=>exporting
+                          value = REF #( lv_jobcount ) ) INTO TABLE lt_call.
+          dyn_call( class_name = `CL_APJ_RT_API`
+                    name       = `CANCEL_JOB`
+                    t_param    = lt_call ).
+        CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+          RAISE EXCEPTION lx.
+        CATCH cx_root INTO DATA(x).
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+            EXPORTING
+              val = x.
+      ENDTRY.
+      RETURN.
+    ENDIF.
+
+    lv_jobname = to_upper( lv_jobname ).
+    DATA(lv_status) = job_get_status( jobname  = lv_jobname
+                                      jobcount = lv_jobcount ).
+    IF lv_status IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = |job_cancel: no job { lv_jobname } { lv_jobcount }|.
+    ENDIF.
+    CASE job_cancel_action( lv_status ).
+      WHEN `ABORT`.
+        lv_fm = `BP_JOB_ABORT`.
+      WHEN `DELETE`.
+        lv_fm = `BP_JOB_DELETE`.
+      WHEN OTHERS.
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = |job_cancel: job { lv_jobname } { lv_jobcount } has status { lv_status } - nothing to cancel|.
+    ENDCASE.
+
+    TRY.
+        CALL FUNCTION lv_fm
+          EXPORTING
+            jobcount      = lv_jobcount
+            jobname       = lv_jobname
+          EXCEPTIONS
+            error_message = 1
+            OTHERS        = 2.
+        DATA(lv_subrc) = sy-subrc.
+      CATCH cx_root INTO DATA(x_fm).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = x_fm.
+    ENDTRY.
+    sys_fm_raise_subrc( function    = lv_fm
+                        subrc       = lv_subrc
+                        t_exception = VALUE #( ( name = `ERROR_MESSAGE` value = 1 )
+                                               ( name = `OTHERS`        value = 2 ) ) ).
+
+  ENDMETHOD.
+
+  METHOD job_get_runtime_info.
+
+    DATA lv_jobname  TYPE c LENGTH 32.
+    DATA lv_jobcount TYPE c LENGTH 8.
+    DATA lt_call     TYPE abap_parmbind_tab.
+    FIELD-SYMBOLS <batch> TYPE any.
+    FIELD-SYMBOLS <field> TYPE any.
+
+    IF check_abap_cloud( ).
+      TRY.
+          DATA(lv_class) = `CL_APJ_RT_API`.
+          DATA(lv_method) = `GET_JOB_RUNTIME_INFO`.
+          DATA(lr_catalog) = sys_method_param( type_name = lv_class
+                                               method    = lv_method
+                                               parameter = `EV_CATALOG_NAME` ).
+          DATA(lr_template) = sys_method_param( type_name = lv_class
+                                                method    = lv_method
+                                                parameter = `EV_TEMPLATE_NAME` ).
+          DATA(lr_name) = sys_method_param( type_name = lv_class
+                                            method    = lv_method
+                                            parameter = `EV_JOBNAME` ).
+          DATA(lr_count) = sys_method_param( type_name = lv_class
+                                             method    = lv_method
+                                             parameter = `EV_JOBCOUNT` ).
+          INSERT VALUE #( name  = `EV_CATALOG_NAME`
+                          kind  = cl_abap_objectdescr=>importing
+                          value = lr_catalog ) INTO TABLE lt_call.
+          INSERT VALUE #( name  = `EV_TEMPLATE_NAME`
+                          kind  = cl_abap_objectdescr=>importing
+                          value = lr_template ) INTO TABLE lt_call.
+          INSERT VALUE #( name  = `EV_JOBNAME`
+                          kind  = cl_abap_objectdescr=>importing
+                          value = lr_name ) INTO TABLE lt_call.
+          INSERT VALUE #( name  = `EV_JOBCOUNT`
+                          kind  = cl_abap_objectdescr=>importing
+                          value = lr_count ) INTO TABLE lt_call.
+          dyn_call( class_name = lv_class
+                    name       = lv_method
+                    t_param    = lt_call ).
+          ASSIGN lr_name->* TO <field>.
+          result-jobname = c_trim( CONV string( <field> ) ).
+          ASSIGN lr_count->* TO <field>.
+          result-jobcount = c_trim( CONV string( <field> ) ).
+          ASSIGN lr_catalog->* TO <field>.
+          result-catalog = c_trim( CONV string( <field> ) ).
+          ASSIGN lr_template->* TO <field>.
+          result-template = c_trim( CONV string( <field> ) ).
+        CATCH cx_root.
+          " not in a job: the API raises
+          CLEAR result.
+      ENDTRY.
+      RETURN.
+    ENDIF.
+
+    ASSIGN (`SY-BATCH`) TO <batch>.
+    IF sy-subrc <> 0 OR <batch> IS INITIAL.
+      RETURN.
+    ENDIF.
+    TRY.
+        DATA(lv_fm) = `GET_JOB_RUNTIME_INFO`.
+        CALL FUNCTION lv_fm
+          IMPORTING
+            jobcount      = lv_jobcount
+            jobname       = lv_jobname
+          EXCEPTIONS
+            error_message = 1
+            OTHERS        = 2.
+        IF sy-subrc = 0.
+          result-jobname  = c_trim( CONV string( lv_jobname ) ).
+          result-jobcount = c_trim( CONV string( lv_jobcount ) ).
+        ENDIF.
+      CATCH cx_root.
+        CLEAR result.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD row_get_text.
+
+    FIELD-SYMBOLS <field> TYPE any.
+
+    DATA(lv_name) = to_upper( name ).
+    ASSIGN COMPONENT lv_name OF STRUCTURE row TO <field>.
+    IF sy-subrc = 0.
+      result = c_trim( CONV string( <field> ) ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD db_select_ordered.
+
+    FIELD-SYMBOLS <tab> TYPE STANDARD TABLE.
+
+    DATA(lv_tab) = to_upper( c_trim( tabname ) ).
+    DATA(lv_where) = CONV string( where ).
+    DATA(lv_order) = CONV string( order_by ).
+
+    result = rtti_create_tab_by_name( lv_tab ).
+    ASSIGN result->* TO <tab>.
+    IF <tab> IS NOT ASSIGNED.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = |DB_TABLE_NOT_FOUND - no table or view { lv_tab }|.
+    ENDIF.
+
+    TRY.
+        IF max_rows > 0.
+          SELECT * FROM (lv_tab) WHERE (lv_where) ORDER BY (lv_order) INTO TABLE @<tab> UP TO @max_rows ROWS.
+        ELSE.
+          SELECT * FROM (lv_tab) WHERE (lv_where) ORDER BY (lv_order) INTO TABLE @<tab>.
+        ENDIF.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD filter_sql_add_dates.
+
+    result = where.
+    IF date_from IS NOT INITIAL.
+      DATA(lv_from) = |{ column } >= { filter_sql_quote( CONV string( date_from ) ) }|.
+      result = COND #( WHEN result IS INITIAL THEN lv_from ELSE |( { result } ) AND { lv_from }| ).
+    ENDIF.
+    IF date_to IS NOT INITIAL.
+      DATA(lv_to) = |{ column } <= { filter_sql_quote( CONV string( date_to ) ) }|.
+      result = COND #( WHEN result IS INITIAL THEN lv_to ELSE |( { result } ) AND { lv_to }| ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD qrfc_map_queue.
+
+    result-client  = row_get_text( row  = row
+                                   name = `MANDT` ).
+    result-qname   = row_get_text( row  = row
+                                   name = `QNAME` ).
+    result-dest    = row_get_text( row  = row
+                                   name = `DEST` ).
+    result-qstate  = row_get_text( row  = row
+                                   name = `QSTATE` ).
+    DATA(lv_qdeep) = row_get_text( row  = row
+                                   name = `QDEEP` ).
+    IF lv_qdeep IS NOT INITIAL AND lv_qdeep CO `0123456789`.
+      result-qdeep = lv_qdeep.
+    ENDIF.
+    result-errmess = row_get_text( row  = row
+                                   name = `ERRMESS` ).
+
+  ENDMETHOD.
+
+  METHOD qrfc_get_overview.
+
+    FIELD-SYMBOLS <qview> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>   TYPE any.
+
+    DATA(lv_qname) = c_trim( CONV string( qname ) ).
+    IF lv_qname IS INITIAL.
+      lv_qname = `*`.
+    ENDIF.
+    DATA(lv_client) = c_trim( CONV string( client ) ).
+    DATA(lv_dest) = c_trim( CONV string( dest ) ).
+
+    TRY.
+        DATA(lv_function) = CONV string( function ).
+        DATA(lt_interface) = sys_fm_get_interface( lv_function ).
+        DATA(lt_param) = VALUE abap_func_parmbind_tab( ).
+
+        sys_fm_param_set( EXPORTING function    = lv_function
+                                    t_interface = lt_interface
+                                    name        = `QNAME`
+                                    value       = lv_qname
+                          CHANGING  t_param     = lt_param ).
+        IF lv_client IS NOT INITIAL.
+          sys_fm_param_set( EXPORTING function    = lv_function
+                                      t_interface = lt_interface
+                                      name        = `CLIENT`
+                                      value       = lv_client
+                            CHANGING  t_param     = lt_param ).
+        ENDIF.
+        " the module selects by destination where it has the parameter;
+        " the rows are compared below in any case
+        IF lv_dest IS NOT INITIAL AND line_exists( lt_interface[ parameter = `DEST` ] ).
+          sys_fm_param_set( EXPORTING function    = lv_function
+                                      t_interface = lt_interface
+                                      name        = `DEST`
+                                      value       = lv_dest
+                            CHANGING  t_param     = lt_param ).
+        ENDIF.
+
+        DATA(lr_qview) = sys_fm_param_ref( t_interface = lt_interface
+                                           name        = `QVIEW` ).
+        IF lr_qview IS NOT BOUND.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+            EXPORTING
+              val = |{ lv_function }: no parameter QVIEW|.
+        ENDIF.
+        INSERT VALUE #( name  = `QVIEW`
+                        kind  = abap_func_tables
+                        value = lr_qview ) INTO TABLE lt_param.
+
+        DATA(lt_exception) = VALUE abap_func_excpbind_tab( ( name = `ERROR_MESSAGE` value = 1 )
+                                                            ( name = `OTHERS`        value = 2 ) ).
+        sys_fm_raise_subrc( function    = lv_function
+                            subrc       = sys_fm_call( function    = lv_function
+                                                       t_param     = lt_param
+                                                       t_exception = lt_exception )
+                            t_exception = lt_exception ).
+
+        " the row is read by name - a field a release does not have stays initial
+        ASSIGN lr_qview->* TO <qview>.
+        LOOP AT <qview> ASSIGNING <row>.
+          DATA(ls_queue) = qrfc_map_queue( <row> ).
+          IF lv_dest IS NOT INITIAL AND ls_queue-dest NP lv_dest.
+            CONTINUE.
+          ENDIF.
+          INSERT ls_queue INTO TABLE result.
+        ENDLOOP.
+
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD qrfc_in_get_overview.
+
+    x_raise_on_cloud( `qrfc_in_get_overview` ).
+
+    result = qrfc_get_overview( function = `TRFC_QIN_OVERVIEW`
+                                qname    = qname
+                                client   = client ).
+
+  ENDMETHOD.
+
+  METHOD qrfc_out_get_overview.
+
+    x_raise_on_cloud( `qrfc_out_get_overview` ).
+
+    result = qrfc_get_overview( function = `TRFC_QOUT_OVERVIEW`
+                                qname    = qname
+                                dest     = dest
+                                client   = client ).
+
+  ENDMETHOD.
+
+  METHOD trfc_map_row.
+
+    result-tid        = |{ row_get_text( row  = row
+                                         name = `ARFCIPID` ) }{ row_get_text( row  = row
+                                                                               name = `ARFCPID` ) }{
+                          row_get_text( row  = row
+                                        name = `ARFCTIME` ) }{ row_get_text( row  = row
+                                                                              name = `ARFCTIDCNT` ) }|.
+    result-luw_count  = row_get_text( row  = row
+                                      name = `ARFCLUWCNT` ).
+    result-dest       = row_get_text( row  = row
+                                      name = `ARFCDEST` ).
+    result-function   = row_get_text( row  = row
+                                      name = `ARFCFNAM` ).
+    result-status     = row_get_text( row  = row
+                                      name = `ARFCSTATE` ).
+    result-error_text = row_get_text( row  = row
+                                      name = `ARFCMSG` ).
+    result-user       = row_get_text( row  = row
+                                      name = `ARFCUSER` ).
+    result-date       = row_get_text( row  = row
+                                      name = `ARFCDATUM` ).
+    result-time       = row_get_text( row  = row
+                                      name = `ARFCUZEIT` ).
+    DATA(lv_retries) = row_get_text( row  = row
+                                     name = `ARFCRETRYS` ).
+    IF lv_retries IS NOT INITIAL AND lv_retries CO `0123456789`.
+      result-retries = lv_retries.
+    ENDIF.
+    result-tcode      = row_get_text( row  = row
+                                      name = `ARFCTCODE` ).
+    result-host       = row_get_text( row  = row
+                                      name = `ARFCRHOST` ).
+
+  ENDMETHOD.
+
+  METHOD trfc_search.
+
+    DATA lt_filter TYPE ty_t_filter_multi.
+    FIELD-SYMBOLS <rows> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>  TYPE any.
+
+    x_raise_on_cloud( `trfc_search` ).
+
+    INSERT VALUE #( name    = `ARFCDEST`
+                    t_range = t_dest ) INTO TABLE lt_filter.
+    INSERT VALUE #( name    = `ARFCFNAM`
+                    t_range = t_function ) INTO TABLE lt_filter.
+    INSERT VALUE #( name    = `ARFCSTATE`
+                    t_range = t_status ) INTO TABLE lt_filter.
+    INSERT VALUE #( name    = `ARFCUSER`
+                    t_range = t_user ) INTO TABLE lt_filter.
+    DATA(lv_where) = filter_sql_add_dates( where     = filter_get_sql_where( lt_filter )
+                                           column    = `ARFCDATUM`
+                                           date_from = date_from
+                                           date_to   = date_to ).
+
+    DATA(lr_rows) = db_select_ordered(
+        tabname  = `ARFCSSTATE`
+        where    = lv_where
+        order_by = `ARFCDATUM DESCENDING, ARFCUZEIT DESCENDING, ARFCIPID, ARFCPID, ARFCTIME, ARFCTIDCNT, ARFCDEST, ARFCLUWCNT`
+        max_rows = max_rows ).
+    ASSIGN lr_rows->* TO <rows>.
+    LOOP AT <rows> ASSIGNING <row>.
+      INSERT trfc_map_row( <row> ) INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD idoc_docnum_in.
+
+    result = c_trim( val ).
+    IF result IS NOT INITIAL AND result CO `0123456789` AND strlen( result ) < 16.
+      result = |{ repeat( val = `0`
+                          occ = 16 - strlen( result ) ) }{ result }|.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD idoc_status_text.
+
+    result = c_trim( text ).
+    IF result IS INITIAL.
+      RETURN.
+    ENDIF.
+    DATA(lt_value) = VALUE string_table( ( c_trim( v1 ) ) ( c_trim( v2 ) ) ( c_trim( v3 ) ) ( c_trim( v4 ) ) ).
+    " by number first, so that a value holding `&` is not read again
+    DATA(lv_out) = ``.
+    DATA(lv_next) = 1.
+    DATA(lv_length) = strlen( result ).
+    DATA(lv_offset) = 0.
+    WHILE lv_offset < lv_length.
+      DATA(lv_char) = result+lv_offset(1).
+      lv_offset = lv_offset + 1.
+      IF lv_char <> `&`.
+        lv_out = lv_out && lv_char.
+        CONTINUE.
+      ENDIF.
+      DATA(lv_index) = lv_next.
+      IF lv_offset < lv_length.
+        DATA(lv_digit) = result+lv_offset(1).
+        IF lv_digit CO `1234`.
+          lv_index = lv_digit.
+          lv_offset = lv_offset + 1.
+        ELSE.
+          lv_next = lv_next + 1.
+        ENDIF.
+      ELSE.
+        lv_next = lv_next + 1.
+      ENDIF.
+      IF lv_index <= 4.
+        lv_out = lv_out && lt_value[ lv_index ].
+      ENDIF.
+    ENDWHILE.
+    result = c_trim( lv_out ).
+
+  ENDMETHOD.
+
+  METHOD idoc_map_row.
+
+    result-docnum           = row_get_text( row  = row
+                                            name = `DOCNUM` ).
+    result-status           = row_get_text( row  = row
+                                            name = `STATUS` ).
+    result-direction        = row_get_text( row  = row
+                                            name = `DIRECT` ).
+    result-message_type     = row_get_text( row  = row
+                                            name = `MESTYP` ).
+    result-basic_type       = row_get_text( row  = row
+                                            name = `IDOCTP` ).
+    result-extension        = row_get_text( row  = row
+                                            name = `CIMTYP` ).
+    result-sender_port      = row_get_text( row  = row
+                                            name = `SNDPOR` ).
+    result-sender_type      = row_get_text( row  = row
+                                            name = `SNDPRT` ).
+    result-sender_partner   = row_get_text( row  = row
+                                            name = `SNDPRN` ).
+    result-receiver_port    = row_get_text( row  = row
+                                            name = `RCVPOR` ).
+    result-receiver_type    = row_get_text( row  = row
+                                            name = `RCVPRT` ).
+    result-receiver_partner = row_get_text( row  = row
+                                            name = `RCVPRN` ).
+    result-created_date     = row_get_text( row  = row
+                                            name = `CREDAT` ).
+    result-created_time     = row_get_text( row  = row
+                                            name = `CRETIM` ).
+    result-changed_date     = row_get_text( row  = row
+                                            name = `UPDDAT` ).
+    result-changed_time     = row_get_text( row  = row
+                                            name = `UPDTIM` ).
+
+  ENDMETHOD.
+
+  METHOD idoc_search.
+
+    DATA lt_filter TYPE ty_t_filter_multi.
+    FIELD-SYMBOLS <rows> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>  TYPE any.
+
+    x_raise_on_cloud( `idoc_search` ).
+
+    " DOCNUM is NUMC 16: a number is compared with its leading zeros
+    DATA(lt_docnum) = t_docnum.
+    LOOP AT lt_docnum ASSIGNING FIELD-SYMBOL(<ls_docnum>).
+      <ls_docnum>-low  = idoc_docnum_in( <ls_docnum>-low ).
+      <ls_docnum>-high = idoc_docnum_in( <ls_docnum>-high ).
+    ENDLOOP.
+
+    INSERT VALUE #( name    = `DOCNUM`
+                    t_range = lt_docnum ) INTO TABLE lt_filter.
+    INSERT VALUE #( name    = `STATUS`
+                    t_range = t_status ) INTO TABLE lt_filter.
+    INSERT VALUE #( name    = `DIRECT`
+                    t_range = t_direction ) INTO TABLE lt_filter.
+    INSERT VALUE #( name    = `MESTYP`
+                    t_range = t_message_type ) INTO TABLE lt_filter.
+    INSERT VALUE #( name    = `IDOCTP`
+                    t_range = t_basic_type ) INTO TABLE lt_filter.
+    DATA(lv_where) = filter_get_sql_where( lt_filter ).
+
+    " the partner on either side
+    IF t_partner IS NOT INITIAL.
+      DATA(lv_sender) = filter_get_sql_where( VALUE #( ( name    = `SNDPRN`
+                                                         t_range = t_partner ) ) ).
+      DATA(lv_receiver) = filter_get_sql_where( VALUE #( ( name    = `RCVPRN`
+                                                           t_range = t_partner ) ) ).
+      IF lv_sender IS NOT INITIAL AND lv_receiver IS NOT INITIAL.
+        DATA(lv_partner) = |( ( { lv_sender } ) OR ( { lv_receiver } ) )|.
+        lv_where = COND #( WHEN lv_where IS INITIAL THEN lv_partner ELSE |( { lv_where } ) AND { lv_partner }| ).
+      ENDIF.
+    ENDIF.
+
+    lv_where = filter_sql_add_dates( where     = lv_where
+                                     column    = `CREDAT`
+                                     date_from = date_from
+                                     date_to   = date_to ).
+
+    DATA(lr_rows) = db_select_ordered( tabname  = `EDIDC`
+                                       where    = lv_where
+                                       order_by = `CREDAT DESCENDING, CRETIM DESCENDING, DOCNUM DESCENDING`
+                                       max_rows = max_rows ).
+    ASSIGN lr_rows->* TO <rows>.
+    LOOP AT <rows> ASSIGNING <row>.
+      INSERT idoc_map_row( <row> ) INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD idoc_map_status.
+
+    result-counter = row_get_text( row  = row
+                                   name = `COUNTR` ).
+    result-date    = row_get_text( row  = row
+                                   name = `LOGDAT` ).
+    result-time    = row_get_text( row  = row
+                                   name = `LOGTIM` ).
+    result-status  = row_get_text( row  = row
+                                   name = `STATUS` ).
+    result-msgtype = row_get_text( row  = row
+                                   name = `STATYP` ).
+    result-msgid   = row_get_text( row  = row
+                                   name = `STAMID` ).
+    result-msgno   = row_get_text( row  = row
+                                   name = `STAMNO` ).
+    result-user    = row_get_text( row  = row
+                                   name = `UNAME` ).
+    result-program = row_get_text( row  = row
+                                   name = `REPID` ).
+    result-segment = row_get_text( row  = row
+                                   name = `SEGNUM` ).
+    result-field   = row_get_text( row  = row
+                                   name = `SEGFLD` ).
+    " the text of a record without a message id; idoc_get_status puts the
+    " T100 message in its place where there is one
+    result-text    = idoc_status_text( text = row_get_text( row  = row
+                                                            name = `STATXT` )
+                                       v1   = row_get_text( row  = row
+                                                            name = `STAPA1` )
+                                       v2   = row_get_text( row  = row
+                                                            name = `STAPA2` )
+                                       v3   = row_get_text( row  = row
+                                                            name = `STAPA3` )
+                                       v4   = row_get_text( row  = row
+                                                            name = `STAPA4` ) ).
+
+  ENDMETHOD.
+
+  METHOD idoc_get_status.
+
+    TYPES:
+      BEGIN OF ty_s_teds2,
+        status TYPE c LENGTH 2,
+        descrp TYPE c LENGTH 70,
+      END OF ty_s_teds2.
+    DATA lt_teds2 TYPE STANDARD TABLE OF ty_s_teds2 WITH EMPTY KEY.
+    FIELD-SYMBOLS <rows> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>  TYPE any.
+
+    x_raise_on_cloud( `idoc_get_status` ).
+
+    DATA(lv_docnum) = idoc_docnum_in( docnum ).
+    IF lv_docnum IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    DATA(lr_rows) = db_select_ordered( tabname  = `EDIDS`
+                                       where    = |DOCNUM = { filter_sql_quote( lv_docnum ) }|
+                                       order_by = `LOGDAT, LOGTIM, COUNTR`
+                                       max_rows = 0 ).
+    ASSIGN lr_rows->* TO <rows>.
+    IF <rows> IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        DATA(lv_tab) = `TEDS2`.
+        DATA(lv_langu) = context_get_sy( )-langu.
+        SELECT status, descrp FROM (lv_tab) WHERE langua = @lv_langu
+          INTO CORRESPONDING FIELDS OF TABLE @lt_teds2.
+      CATCH cx_root.
+        CLEAR lt_teds2.
+    ENDTRY.
+
+    LOOP AT <rows> ASSIGNING <row>.
+      DATA(ls_status) = idoc_map_status( <row> ).
+      ASSIGN lt_teds2[ status = ls_status-status ] TO FIELD-SYMBOL(<ls_teds2>).
+      IF sy-subrc = 0.
+        ls_status-status_text = c_trim( CONV string( <ls_teds2>-descrp ) ).
+      ENDIF.
+      IF ls_status-msgid IS NOT INITIAL.
+        TRY.
+            DATA(lv_text) = text_get( msgid = ls_status-msgid
+                                      msgno = ls_status-msgno
+                                      v1    = row_get_text( row  = <row>
+                                                            name = `STAPA1` )
+                                      v2    = row_get_text( row  = <row>
+                                                            name = `STAPA2` )
+                                      v3    = row_get_text( row  = <row>
+                                                            name = `STAPA3` )
+                                      v4    = row_get_text( row  = <row>
+                                                            name = `STAPA4` ) ).
+            IF lv_text IS NOT INITIAL.
+              ls_status-text = lv_text.
+            ENDIF.
+          CATCH cx_root ##NO_HANDLER.
+        ENDTRY.
+      ENDIF.
+      INSERT ls_status INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD dump_parse_flist.
+
+    DATA(lv_list) = CONV string( val ).
+    DATA(lv_length) = strlen( lv_list ).
+    DATA(lv_offset) = 0.
+
+    WHILE lv_offset + 5 <= lv_length.
+      DATA(lv_id) = lv_list+lv_offset(2).
+      lv_offset = lv_offset + 2.
+      DATA(lv_digits) = lv_list+lv_offset(3).
+      lv_offset = lv_offset + 3.
+      IF lv_id CO ` ` OR lv_digits CN `0123456789`.
+        EXIT.
+      ENDIF.
+      DATA(lv_count) = CONV i( lv_digits ).
+      IF lv_offset + lv_count > lv_length.
+        " the last value: trailing blanks are not stored
+        lv_count = lv_length - lv_offset.
+      ENDIF.
+      INSERT VALUE #( n = lv_id
+                      v = c_trim( substring( val = lv_list
+                                             off = lv_offset
+                                             len = lv_count ) ) ) INTO TABLE result.
+      lv_offset = lv_offset + lv_count.
+    ENDWHILE.
+
+  ENDMETHOD.
+
+  METHOD dump_map_row.
+
+    result-date   = row_get_text( row  = row
+                                  name = `DATUM` ).
+    result-time   = row_get_text( row  = row
+                                  name = `UZEIT` ).
+    result-host   = row_get_text( row  = row
+                                  name = `AHOST` ).
+    result-user   = row_get_text( row  = row
+                                  name = `UNAME` ).
+    result-client = row_get_text( row  = row
+                                  name = `MANDT` ).
+    result-modno  = row_get_text( row  = row
+                                  name = `MODNO` ).
+
+    FIELD-SYMBOLS <flist> TYPE any.
+    ASSIGN COMPONENT `FLIST` OF STRUCTURE row TO <flist>.
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    LOOP AT dump_parse_flist( <flist> ) INTO DATA(ls_field).
+      CASE ls_field-n.
+        WHEN `FC`.
+          result-runtime_error = ls_field-v.
+        WHEN `AP`.
+          result-program = ls_field-v.
+      ENDCASE.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD dump_search.
+
+    DATA lt_filter TYPE ty_t_filter_multi.
+    FIELD-SYMBOLS <rows> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <row>  TYPE any.
+
+    x_raise_on_cloud( `dump_search` ).
+
+    DATA(lv_from) = date_from.
+    DATA(lv_to) = date_to.
+    IF lv_from IS INITIAL AND lv_to IS INITIAL.
+      lv_from = context_get_sy( )-datum.
+      lv_to = lv_from.
+    ENDIF.
+
+    INSERT VALUE #( name    = `UNAME`
+                    t_range = t_user ) INTO TABLE lt_filter.
+    DATA(lv_where) = filter_get_sql_where( lt_filter ).
+    " the first row of a dump carries the fields of the list
+    DATA(lv_first) = |SEQNO = '000'|.
+    lv_where = COND #( WHEN lv_where IS INITIAL THEN lv_first ELSE |( { lv_where } ) AND { lv_first }| ).
+    lv_where = filter_sql_add_dates( where     = lv_where
+                                     column    = `DATUM`
+                                     date_from = lv_from
+                                     date_to   = lv_to ).
+
+    DATA(lr_rows) = db_select_ordered( tabname  = `SNAP`
+                                       where    = lv_where
+                                       order_by = `DATUM DESCENDING, UZEIT DESCENDING, AHOST, UNAME, MANDT, MODNO`
+                                       max_rows = max_rows ).
+    ASSIGN lr_rows->* TO <rows>.
+    LOOP AT <rows> ASSIGNING <row>.
+      INSERT dump_map_row( <row> ) INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD wf_workitem_id.
+
+    result = c_trim( val ).
+    IF result IS INITIAL OR result CN `0123456789` OR strlen( result ) > 12.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = |{ method }: { result } is no work item id|.
+    ENDIF.
+    IF strlen( result ) < 12.
+      result = |{ repeat( val = `0`
+                          occ = 12 - strlen( result ) ) }{ result }|.
+    ENDIF.
+    IF result CO `0`.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = |{ method }: { result } is no work item id|.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD wf_message_text.
+
+    DATA(lv_all) = ``.
+    LOOP AT t_lines ASSIGNING FIELD-SYMBOL(<row>).
+      DATA(lv_line) = row_get_text( row  = <row>
+                                    name = `LINE` ).
+      IF lv_line IS INITIAL.
+        CONTINUE.
+      ENDIF.
+      lv_all = COND #( WHEN lv_all IS INITIAL THEN lv_line ELSE |{ lv_all }; { lv_line }| ).
+      DATA(lv_type) = row_get_text( row  = <row>
+                                    name = `MSG_TYPE` ).
+      IF lv_type = `E` OR lv_type = `A` OR lv_type = `X`.
+        result = COND #( WHEN result IS INITIAL THEN lv_line ELSE |{ result }; { lv_line }| ).
+      ENDIF.
+    ENDLOOP.
+    IF result IS INITIAL.
+      result = lv_all.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD wf_commit_param.
+
+    INSERT VALUE #( n = `DO_COMMIT`
+                    v = COND #( WHEN with_commit = abap_true THEN `X` ELSE ` ` ) ) INTO TABLE result.
+
+  ENDMETHOD.
+
+  METHOD wf_call.
+
+    DATA lr_line TYPE REF TO data.
+    FIELD-SYMBOLS <container> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <line>      TYPE any.
+    FIELD-SYMBOLS <field>     TYPE any.
+    FIELD-SYMBOLS <lines>     TYPE ANY TABLE.
+
+    TRY.
+        DATA(lv_function) = CONV string( function ).
+        DATA(lt_interface) = sys_fm_get_interface( lv_function ).
+        DATA(lt_param) = VALUE abap_func_parmbind_tab( ).
+
+        IF workitem_id IS NOT INITIAL.
+          sys_fm_param_set( EXPORTING function    = lv_function
+                                      t_interface = lt_interface
+                                      name        = `WORKITEM_ID`
+                                      value       = workitem_id
+                            CHANGING  t_param     = lt_param ).
+        ENDIF.
+        LOOP AT t_value INTO DATA(ls_value).
+          sys_fm_param_set( EXPORTING function    = lv_function
+                                      t_interface = lt_interface
+                                      name        = ls_value-n
+                                      value       = ls_value-v
+                            CHANGING  t_param     = lt_param ).
+        ENDLOOP.
+        LOOP AT t_optional INTO ls_value.
+          IF line_exists( lt_interface[ parameter = ls_value-n ] ).
+            sys_fm_param_set( EXPORTING function    = lv_function
+                                        t_interface = lt_interface
+                                        name        = ls_value-n
+                                        value       = ls_value-v
+                              CHANGING  t_param     = lt_param ).
+          ENDIF.
+        ENDLOOP.
+
+        IF t_container IS NOT INITIAL.
+          DATA(lr_container) = sys_fm_param_ref( t_interface = lt_interface
+                                                 name        = `SIMPLE_CONTAINER` ).
+          IF lr_container IS NOT BOUND.
+            RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+              EXPORTING
+                val = |{ lv_function }: no parameter SIMPLE_CONTAINER|.
+          ENDIF.
+          ASSIGN lr_container->* TO <container>.
+          LOOP AT t_container INTO DATA(ls_element).
+            CREATE DATA lr_line LIKE LINE OF <container>.
+            ASSIGN lr_line->* TO <line>.
+            ASSIGN COMPONENT `ELEMENT` OF STRUCTURE <line> TO <field>.
+            IF sy-subrc <> 0.
+              RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+                EXPORTING
+                  val = |{ lv_function }: SIMPLE_CONTAINER has no component ELEMENT|.
+            ENDIF.
+            <field> = c_trim_upper( ls_element-n ).
+            ASSIGN COMPONENT `VALUE` OF STRUCTURE <line> TO <field>.
+            IF sy-subrc <> 0.
+              RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+                EXPORTING
+                  val = |{ lv_function }: SIMPLE_CONTAINER has no component VALUE|.
+            ENDIF.
+            <field> = ls_element-v.
+            INSERT <line> INTO TABLE <container>.
+          ENDLOOP.
+          INSERT VALUE #( name  = `SIMPLE_CONTAINER`
+                          kind  = abap_func_tables
+                          value = lr_container ) INTO TABLE lt_param.
+        ENDIF.
+
+        " what comes back: the return code, the messages and what the
+        " caller asks for
+        DATA(lt_out) = t_out.
+        INSERT `RETURN_CODE` INTO TABLE lt_out.
+        INSERT `MESSAGE_LINES` INTO TABLE lt_out.
+        LOOP AT lt_out INTO DATA(lv_out).
+          IF line_exists( lt_param[ name = lv_out ] ).
+            CONTINUE.
+          ENDIF.
+          LOOP AT lt_interface INTO DATA(ls_interface) WHERE parameter = lv_out AND paramclass <> `X`.
+            INSERT VALUE #( name  = lv_out
+                            kind  = COND #( WHEN ls_interface-paramclass = `T` THEN abap_func_tables
+                                            ELSE abap_func_importing )
+                            value = sys_fm_create_param( ls_interface ) ) INTO TABLE lt_param.
+            EXIT.
+          ENDLOOP.
+        ENDLOOP.
+
+        DATA(lt_exception) = VALUE abap_func_excpbind_tab( ( name = `ERROR_MESSAGE` value = 1 )
+                                                            ( name = `OTHERS`        value = 2 ) ).
+        sys_fm_raise_subrc( function    = lv_function
+                            subrc       = sys_fm_call( function    = lv_function
+                                                       t_param     = lt_param
+                                                       t_exception = lt_exception )
+                            t_exception = lt_exception ).
+
+        DATA(lv_return_code) = 0.
+        ASSIGN lt_param[ name = `RETURN_CODE` ] TO FIELD-SYMBOL(<ls_code>).
+        IF sy-subrc = 0.
+          ASSIGN <ls_code>-value->* TO <field>.
+          lv_return_code = <field>.
+        ENDIF.
+        IF lv_return_code <> 0.
+          IF no_raise = abap_true.
+            RETURN.
+          ENDIF.
+          DATA(lv_text) = ``.
+          ASSIGN lt_param[ name = `MESSAGE_LINES` ] TO FIELD-SYMBOL(<ls_lines>).
+          IF sy-subrc = 0.
+            ASSIGN <ls_lines>-value->* TO <lines>.
+            lv_text = wf_message_text( <lines> ).
+          ENDIF.
+          IF lv_text IS INITIAL.
+            lv_text = |return code { lv_return_code }|.
+          ENDIF.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+            EXPORTING
+              val = |{ lv_function }: { lv_text }|.
+        ENDIF.
+
+        result = lt_param.
+
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        IF no_raise = abap_true.
+          CLEAR result.
+          RETURN.
+        ENDIF.
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        IF no_raise = abap_true.
+          CLEAR result.
+          RETURN.
+        ENDIF.
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD wf_map_item.
+
+    result-workitem_id  = row_get_text( row  = row
+                                        name = `WI_ID` ).
+    result-task_id      = row_get_text( row  = row
+                                        name = `WI_RH_TASK` ).
+    result-text         = row_get_text( row  = row
+                                        name = `WI_TEXT` ).
+    result-status       = row_get_text( row  = row
+                                        name = `WI_STAT` ).
+    result-priority     = row_get_text( row  = row
+                                        name = `WI_PRIO` ).
+    result-created_date = row_get_text( row  = row
+                                        name = `WI_CD` ).
+    result-created_time = row_get_text( row  = row
+                                        name = `WI_CT` ).
+    result-due_date     = row_get_text( row  = row
+                                        name = `WI_LED` ).
+    result-due_time     = row_get_text( row  = row
+                                        name = `WI_LET` ).
+    result-creator      = row_get_text( row  = row
+                                        name = `WI_CREATOR` ).
+    result-forwarded_by = row_get_text( row  = row
+                                        name = `WI_FORW_BY` ).
+    result-is_decision  = xsdbool( result-task_id = `TS00008267` ).
+
+  ENDMETHOD.
+
+  METHOD wf_get_worklist.
+
+    FIELD-SYMBOLS <worklist> TYPE ANY TABLE.
+    FIELD-SYMBOLS <row>      TYPE any.
+
+    x_raise_on_cloud( `wf_get_worklist` ).
+
+    DATA(lv_user) = c_trim_upper( user ).
+    DATA(lt_optional) = VALUE ty_t_name_value( ).
+    IF lv_user IS NOT INITIAL.
+      INSERT VALUE #( n = `USER`
+                      v = lv_user ) INTO TABLE lt_optional.
+    ENDIF.
+
+    DATA(lt_param) = wf_call( function   = `SAP_WAPI_CREATE_WORKLIST`
+                              t_value    = lt_optional
+                              t_out      = VALUE #( ( `WORKLIST` ) ) ).
+    ASSIGN lt_param[ name = `WORKLIST` ] TO FIELD-SYMBOL(<ls_worklist>).
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = `SAP_WAPI_CREATE_WORKLIST: no parameter WORKLIST`.
+    ENDIF.
+    ASSIGN <ls_worklist>-value->* TO <worklist>.
+
+    LOOP AT <worklist> ASSIGNING <row>.
+      DATA(ls_item) = wf_map_item( <row> ).
+      IF only_open = abap_true AND ls_item-status <> `READY` AND ls_item-status <> `SELECTED`
+          AND ls_item-status <> `STARTED`.
+        CONTINUE.
+      ENDIF.
+      IF t_task IS NOT INITIAL AND ls_item-task_id NOT IN t_task.
+        CONTINUE.
+      ENDIF.
+      INSERT ls_item INTO TABLE result.
+    ENDLOOP.
+
+    SORT result BY created_date DESCENDING created_time DESCENDING workitem_id DESCENDING.
+    IF max_rows > 0 AND lines( result ) > max_rows.
+      DELETE result FROM max_rows + 1.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD wf_get_detail.
+
+    FIELD-SYMBOLS <rows>  TYPE ANY TABLE.
+    FIELD-SYMBOLS <row>   TYPE any.
+    FIELD-SYMBOLS <field> TYPE any.
+
+    x_raise_on_cloud( `wf_get_detail` ).
+
+    DATA(lv_id) = wf_workitem_id( val    = workitem_id
+                                  method = `wf_get_detail` ).
+    result-workitem_id = lv_id.
+
+    " the description
+    DATA(lt_param) = wf_call( function    = `SAP_WAPI_WORKITEM_DESCRIPTION`
+                              workitem_id = lv_id
+                              t_out       = VALUE #( ( `TEXT_LINES` ) )
+                              no_raise    = abap_true ).
+    ASSIGN lt_param[ name = `TEXT_LINES` ] TO FIELD-SYMBOL(<ls_param>).
+    IF sy-subrc = 0.
+      ASSIGN <ls_param>-value->* TO <rows>.
+      DATA(lv_first) = abap_true.
+      LOOP AT <rows> ASSIGNING <row>.
+        DATA(lv_line) = row_get_text( row  = <row>
+                                      name = `TEXTLINE` ).
+        IF lv_first = abap_true.
+          result-description = lv_line.
+          lv_first = abap_false.
+        ELSE.
+          result-description = |{ result-description }\n{ lv_line }|.
+        ENDIF.
+      ENDLOOP.
+    ENDIF.
+
+    " the container
+    lt_param = wf_call( function    = `SAP_WAPI_READ_CONTAINER`
+                        workitem_id = lv_id
+                        t_out       = VALUE #( ( `SIMPLE_CONTAINER` ) )
+                        no_raise    = abap_true ).
+    ASSIGN lt_param[ name = `SIMPLE_CONTAINER` ] TO <ls_param>.
+    IF sy-subrc = 0.
+      ASSIGN <ls_param>-value->* TO <rows>.
+      LOOP AT <rows> ASSIGNING <row>.
+        INSERT VALUE #( n = row_get_text( row  = <row>
+                                          name = `ELEMENT` )
+                        v = row_get_text( row  = <row>
+                                          name = `VALUE` ) ) INTO TABLE result-t_container.
+      ENDLOOP.
+    ENDIF.
+
+    " the attached objects: by category, type and key where the module
+    " hands them out that way
+    lt_param = wf_call( function    = `SAP_WAPI_GET_OBJECTS`
+                        workitem_id = lv_id
+                        t_out       = VALUE #( ( `OBJECTS_2` ) ( `OBJECTS` ) )
+                        no_raise    = abap_true ).
+    ASSIGN lt_param[ name = `OBJECTS_2` ] TO <ls_param>.
+    IF sy-subrc = 0.
+      ASSIGN <ls_param>-value->* TO <rows>.
+      LOOP AT <rows> ASSIGNING <row>.
+        INSERT VALUE #( category = row_get_text( row  = <row>
+                                                 name = `CATID` )
+                        type     = row_get_text( row  = <row>
+                                                 name = `TYPEID` )
+                        key      = row_get_text( row  = <row>
+                                                 name = `INSTID` ) ) INTO TABLE result-t_object.
+      ENDLOOP.
+    ELSE.
+      ASSIGN lt_param[ name = `OBJECTS` ] TO <ls_param>.
+      IF sy-subrc = 0.
+        ASSIGN <ls_param>-value->* TO <rows>.
+        LOOP AT <rows> ASSIGNING <row>.
+          INSERT VALUE #( category = `BO`
+                          key      = row_get_text( row  = <row>
+                                                   name = `OBJECT_ID` ) ) INTO TABLE result-t_object.
+        ENDLOOP.
+      ENDIF.
+    ENDIF.
+
+    " a user decision: its title and alternatives
+    lt_param = wf_call( function    = `SAP_WAPI_DECISION_READ`
+                        workitem_id = lv_id
+                        t_out       = VALUE #( ( `DECISION_TITLE` ) ( `ALTERNATIVES` ) )
+                        no_raise    = abap_true ).
+    ASSIGN lt_param[ name = `ALTERNATIVES` ] TO <ls_param>.
+    IF sy-subrc = 0.
+      ASSIGN <ls_param>-value->* TO <rows>.
+      LOOP AT <rows> ASSIGNING <row>.
+        INSERT VALUE #( key  = row_get_text( row  = <row>
+                                             name = `ALTKEY` )
+                        text = row_get_text( row  = <row>
+                                             name = `ALTTEXT` ) ) INTO TABLE result-t_alternative.
+      ENDLOOP.
+    ENDIF.
+    result-is_decision = xsdbool( result-t_alternative IS NOT INITIAL ).
+    ASSIGN lt_param[ name = `DECISION_TITLE` ] TO <ls_param>.
+    IF sy-subrc = 0 AND result-is_decision = abap_true.
+      ASSIGN <ls_param>-value->* TO <field>.
+      result-decision_title = c_trim( CONV string( <field> ) ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD wf_decide.
+
+    FIELD-SYMBOLS <header> TYPE any.
+    FIELD-SYMBOLS <field>  TYPE any.
+
+    x_raise_on_cloud( `wf_decide` ).
+
+    DATA(lv_id) = wf_workitem_id( val    = workitem_id
+                                  method = `wf_decide` ).
+    DATA(lv_key) = c_trim( decision_key ).
+    IF lv_key IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = `wf_decide: no decision key`.
+    ENDIF.
+
+    DATA(lv_note) = CONV string( note ).
+    IF c_trim( lv_note ) IS NOT INITIAL.
+      " the note as a text attachment of the work item
+      TRY.
+          DATA(lv_function) = `SAP_WAPI_ATTACHMENT_ADD`.
+          DATA(lt_interface) = sys_fm_get_interface( lv_function ).
+          DATA(lt_param) = VALUE abap_func_parmbind_tab( ).
+          sys_fm_param_set( EXPORTING function    = lv_function
+                                      t_interface = lt_interface
+                                      name        = `WORKITEM_ID`
+                                      value       = lv_id
+                            CHANGING  t_param     = lt_param ).
+          sys_fm_param_set( EXPORTING function    = lv_function
+                                      t_interface = lt_interface
+                                      name        = `DO_COMMIT`
+                                      value       = COND string( WHEN with_commit = abap_true THEN `X` ELSE ` ` )
+                            CHANGING  t_param     = lt_param ).
+          DATA(lr_header) = sys_fm_param_ref( t_interface = lt_interface
+                                              name        = `ATT_HEADER` ).
+          DATA(lr_text) = sys_fm_param_ref( t_interface = lt_interface
+                                            name        = `ATT_TXT` ).
+          IF lr_header IS NOT BOUND OR lr_text IS NOT BOUND.
+            RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+              EXPORTING
+                val = |{ lv_function }: no parameter ATT_HEADER or ATT_TXT|.
+          ENDIF.
+          ASSIGN lr_header->* TO <header>.
+          ASSIGN COMPONENT `FILE_TYPE` OF STRUCTURE <header> TO <field>.
+          IF sy-subrc = 0.
+            <field> = `T`.
+          ENDIF.
+          ASSIGN COMPONENT `FILE_NAME` OF STRUCTURE <header> TO <field>.
+          IF sy-subrc = 0.
+            <field> = `Note`.
+          ENDIF.
+          ASSIGN COMPONENT `FILE_EXTENSION` OF STRUCTURE <header> TO <field>.
+          IF sy-subrc = 0.
+            <field> = `TXT`.
+          ENDIF.
+          ASSIGN COMPONENT `LANGUAGE` OF STRUCTURE <header> TO <field>.
+          IF sy-subrc = 0.
+            <field> = context_get_sy( )-langu.
+          ENDIF.
+          ASSIGN lr_text->* TO <field>.
+          <field> = lv_note.
+          INSERT VALUE #( name  = `ATT_HEADER`
+                          kind  = abap_func_exporting
+                          value = lr_header ) INTO TABLE lt_param.
+          INSERT VALUE #( name  = `ATT_TXT`
+                          kind  = abap_func_exporting
+                          value = lr_text ) INTO TABLE lt_param.
+          DATA(lr_code) = sys_fm_param_ref( t_interface = lt_interface
+                                            name        = `RETURN_CODE` ).
+          IF lr_code IS BOUND.
+            INSERT VALUE #( name  = `RETURN_CODE`
+                            kind  = abap_func_importing
+                            value = lr_code ) INTO TABLE lt_param.
+          ENDIF.
+          DATA(lt_exception) = VALUE abap_func_excpbind_tab( ( name = `ERROR_MESSAGE` value = 1 )
+                                                              ( name = `OTHERS`        value = 2 ) ).
+          sys_fm_raise_subrc( function    = lv_function
+                              subrc       = sys_fm_call( function    = lv_function
+                                                         t_param     = lt_param
+                                                         t_exception = lt_exception )
+                              t_exception = lt_exception ).
+          IF lr_code IS BOUND.
+            ASSIGN lr_code->* TO <field>.
+            IF <field> <> 0.
+              RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+                EXPORTING
+                  val = |{ lv_function }: the note could not be attached (return code { <field> })|.
+            ENDIF.
+          ENDIF.
+        CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+          RAISE EXCEPTION lx.
+        CATCH cx_root INTO DATA(x).
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+            EXPORTING
+              val = x.
+      ENDTRY.
+    ENDIF.
+
+    wf_call( function    = `SAP_WAPI_DECISION_COMPLETE`
+             workitem_id = lv_id
+             t_value     = VALUE #( ( n = `DECISION_KEY` v = lv_key ) )
+             t_optional  = wf_commit_param( with_commit ) ).
+
+  ENDMETHOD.
+
+  METHOD wf_complete.
+
+    x_raise_on_cloud( `wf_complete` ).
+
+    wf_call( function    = `SAP_WAPI_WORKITEM_COMPLETE`
+             workitem_id = wf_workitem_id( val    = workitem_id
+                                           method = `wf_complete` )
+             t_optional  = wf_commit_param( with_commit )
+             t_container = t_container ).
+
+  ENDMETHOD.
+
+  METHOD wf_reserve.
+
+    x_raise_on_cloud( `wf_reserve` ).
+
+    wf_call( function    = `SAP_WAPI_RESERVE_WORKITEM`
+             workitem_id = wf_workitem_id( val    = workitem_id
+                                           method = `wf_reserve` )
+             t_optional  = wf_commit_param( with_commit ) ).
+
+  ENDMETHOD.
+
+  METHOD wf_release.
+
+    x_raise_on_cloud( `wf_release` ).
+
+    wf_call( function    = `SAP_WAPI_PUT_BACK_WORKITEM`
+             workitem_id = wf_workitem_id( val    = workitem_id
+                                           method = `wf_release` )
+             t_optional  = wf_commit_param( with_commit ) ).
+
+  ENDMETHOD.
+
+  METHOD wf_forward.
+
+    x_raise_on_cloud( `wf_forward` ).
+
+    DATA(lv_id) = wf_workitem_id( val    = workitem_id
+                                  method = `wf_forward` ).
+    DATA(lv_user) = c_trim_upper( user ).
+    IF lv_user IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = `wf_forward: no user`.
+    ENDIF.
+
+    wf_call( function    = `SAP_WAPI_FORWARD_WORKITEM`
+             workitem_id = lv_id
+             t_value     = VALUE #( ( n = `USER_ID` v = lv_user ) )
+             t_optional  = wf_commit_param( with_commit ) ).
 
   ENDMETHOD.
 
