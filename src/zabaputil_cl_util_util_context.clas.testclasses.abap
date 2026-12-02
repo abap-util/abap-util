@@ -7723,6 +7723,11 @@ CLASS ltcl_fixes DEFINITION FINAL
     METHODS csv_empty_input          FOR TESTING.
     METHODS csv_byte_order_mark      FOR TESTING.
     METHODS csv_fallback_name_taken  FOR TESTING.
+    METHODS csv_cells_header_text    FOR TESTING.
+    METHODS csv_cells_quotes         FOR TESTING.
+    METHODS csv_cells_line_ends      FOR TESTING.
+    METHODS csv_cells_separator      FOR TESTING.
+    METHODS csv_cells_empty          FOR TESTING.
     METHODS sql_like_escape          FOR TESTING.
     METHODS sql_like_cp_escape       FOR TESTING.
     METHODS sql_lowercase_keywords   FOR TESTING.
@@ -8055,6 +8060,79 @@ CLASS ltcl_fixes IMPLEMENTATION.
     cl_abap_unit_assert=>assert_subrc( exp = 0 ).
     cl_abap_unit_assert=>assert_equals( exp = `z`
                                         act = <field> ).
+  ENDMETHOD.
+
+  METHOD csv_cells_header_text.
+    " the header as the file writes it - blanks, case, a leading digit, a
+    " name twice - and a byte order mark in front of it dropped
+    DATA(lv_bom) = zabaputil_cl_util_util_context=>conv_get_string_by_xstring( CONV xstring( `EFBBBF` ) ).
+    DATA(lt_cells) = zabaputil_cl_util_util_context=>csv_get_cells( |{ lv_bom }Order date;2nd value;Order date\r\nx;y;z\r\n| ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lines( lt_cells ) ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `Order date` ) ( `2nd value` ) ( `Order date` ) )
+                                        act = lt_cells[ 1 ] ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `x` ) ( `y` ) ( `z` ) )
+                                        act = lt_cells[ 2 ] ).
+  ENDMETHOD.
+
+  METHOD csv_cells_quotes.
+    " a separator and a line break inside quotes, a doubled quote, an empty
+    " quoted cell, a quoted header, a quote inside a cell that is not quoted
+    DATA(lt_cells) = zabaputil_cl_util_util_context=>csv_get_cells(
+                       |"Name; first";"Say ""hi"""\n"a;b";"line1\r\nline2"\n"";c"d\n"""";""""""| ).
+    cl_abap_unit_assert=>assert_equals( exp = 4
+                                        act = lines( lt_cells ) ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `Name; first` ) ( `Say "hi"` ) )
+                                        act = lt_cells[ 1 ] ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `a;b` ) ( |line1\r\nline2| ) )
+                                        act = lt_cells[ 2 ] ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `` ) ( `c"d` ) )
+                                        act = lt_cells[ 3 ] ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `"` ) ( `""` ) )
+                                        act = lt_cells[ 4 ] ).
+  ENDMETHOD.
+
+  METHOD csv_cells_line_ends.
+    " CRLF, LF and CR end a row; an empty row and the empty last line are
+    " left out; a row keeps the cells it was written with
+    DATA(lt_exp) = VALUE zabaputil_cl_util_util_context=>ty_t_csv_cells( ( VALUE #( ( `A` ) ( `B` ) ) )
+                                                                         ( VALUE #( ( `1` ) ( `2` ) ) )
+                                                                         ( VALUE #( ( `3` ) ) )
+                                                                         ( VALUE #( ( `4` ) ( `5` ) ( `` ) ) ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = lt_exp
+        act = zabaputil_cl_util_util_context=>csv_get_cells( |A;B\r\n1;2\n\n3\r4;5;\r\n| ) ).
+    " the same without a line end behind the last row
+    cl_abap_unit_assert=>assert_equals(
+        exp = lt_exp
+        act = zabaputil_cl_util_util_context=>csv_get_cells( |A;B\r\n1;2\n3\r4;5;| ) ).
+    " and with several empty lines at the end
+    cl_abap_unit_assert=>assert_equals(
+        exp = lt_exp
+        act = zabaputil_cl_util_util_context=>csv_get_cells( |A;B\r\n1;2\n3\r4;5;\r\n\r\n\n| ) ).
+  ENDMETHOD.
+
+  METHOD csv_cells_separator.
+    " another separator: the default one is text then
+    DATA(lt_cells) = zabaputil_cl_util_util_context=>csv_get_cells( val       = |Name,Note\n"Doe, Jane",a;b\n|
+                                                                    separator = `,` ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `Name` ) ( `Note` ) )
+                                        act = lt_cells[ 1 ] ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `Doe, Jane` ) ( `a;b` ) )
+                                        act = lt_cells[ 2 ] ).
+    " a tab
+    lt_cells = zabaputil_cl_util_util_context=>csv_get_cells( val       = |a\tb c\n|
+                                                              separator = |\t| ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `a` ) ( `b c` ) )
+                                        act = lt_cells[ 1 ] ).
+  ENDMETHOD.
+
+  METHOD csv_cells_empty.
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>csv_get_cells( `` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>csv_get_cells( |\r\n\n| ) ).
+    " no separator, nothing to split by
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>csv_get_cells( val       = `a;b`
+                                                                                        separator = `` ) ).
   ENDMETHOD.
 
   METHOD csv_byte_order_mark.
