@@ -642,6 +642,16 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Dictionary name of a type description: its relative name where the
+    "! type is a dictionary type (the data element of a component, as
+    "! rtti_get_data_element_texts takes it), empty for a type declared in a
+    "! program or a class and for a description that is not bound.
+    CLASS-METHODS rtti_get_ddic_name
+      IMPORTING
+        type          TYPE REF TO cl_abap_typedescr
+      RETURNING
+        VALUE(result) TYPE string.
+
     "! T100 message text of the last exception in a chain of previous exceptions
     CLASS-METHODS x_get_last_t100
       IMPORTING
@@ -3470,6 +3480,44 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       END OF ty_s_bal_header.
     TYPES ty_t_bal_header TYPE STANDARD TABLE OF ty_s_bal_header WITH EMPTY KEY.
 
+    TYPES:
+      BEGIN OF ty_s_bal_header_count,
+        log_handle TYPE string,
+        "! the transaction (BALHDR-ALTCODE), the program (ALPROG), the log
+        "! mode (ALMODE) and the problem class (PROBCLASS) of the log
+        tcode      TYPE string,
+        program    TYPE string,
+        mode       TYPE string,
+        probclass  TYPE string,
+        "! the number of messages, of all (MSG_CNT_AL) and of each type
+        cnt_all    TYPE i,
+        cnt_a      TYPE i,
+        cnt_e      TYPE i,
+        cnt_w      TYPE i,
+        cnt_i      TYPE i,
+        cnt_s      TYPE i,
+      END OF ty_s_bal_header_count.
+    TYPES ty_t_bal_header_count TYPE STANDARD TABLE OF ty_s_bal_header_count WITH EMPTY KEY.
+
+    "! The header fields of logs a search does not return (BALHDR by handle):
+    "! transaction, program, log mode, problem class and the message counts
+    "! of each type. A handle without a header has no row; no handle reads
+    "! nothing. Standard ABAP only - BALHDR is not released on ABAP Cloud.
+    CLASS-METHODS bal_get_headers
+      IMPORTING
+        t_handle      TYPE string_table
+      RETURNING
+        VALUE(result) TYPE ty_t_bal_header_count.
+
+    "! Takes the logs behind the handles out of the memory of the session
+    "! again (BAL_GLB_MEMORY_REFRESH) - for a caller that reads many logs by
+    "! handle and keeps none. Never raises: a log that is not in memory is
+    "! what this asks for. Nothing to do on ABAP Cloud, where a log is an
+    "! object of the caller.
+    CLASS-METHODS bal_refresh
+      IMPORTING
+        t_handle TYPE string_table.
+
     "! Application logs by object, subobject, external id, date and user
     CLASS-METHODS bal_search
       IMPORTING
@@ -3649,6 +3697,25 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         object  TYPE clike
         obj_name TYPE clike.
 
+    TYPES:
+      BEGIN OF ty_s_tr_table_key,
+        tabname TYPE string,
+        "! the key of the entries (E071K-TABKEY), generic with `*`
+        tabkey  TYPE string,
+      END OF ty_s_tr_table_key.
+    TYPES ty_t_tr_table_key TYPE STANDARD TABLE OF ty_s_tr_table_key WITH EMPTY KEY.
+
+    "! Records table entries on a task: per row the table as R3TR TABU with
+    "! object function K (E071) and its key (E071K), through
+    "! TR_APPEND_TO_COMM_OBJS_KEYS without a dialog, then
+    "! TR_SORT_AND_COMPRESS_COMM. No COMMIT WORK - the caller commits, or
+    "! rolls back. No row records nothing. Raises zabaputil_cx_util_util_error
+    "! when the request refuses the entries. Standard ABAP only.
+    CLASS-METHODS tr_add_table_keys
+      IMPORTING
+        task  TYPE clike
+        t_key TYPE ty_t_tr_table_key.
+
     "! Creates a transport request and returns its number
     CLASS-METHODS tr_create
       IMPORTING
@@ -3775,7 +3842,10 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " ABAP Cloud: the lock object behind the name through
     " CL_ABAP_LOCK_OBJECT_FACTORY, ENQUEUE or DEQUEUE with the values as
     " parameters - CX_ABAP_FOREIGN_LOCK is subrc 1
-    "! Calls an ENQUEUE_ / DEQUEUE_ module by name with its parameters; subrc and message come back
+    " owner: the user holding the lock where subrc is 1 - the first message
+    " variable of the kernel, on ABAP Cloud the USER_NAME of the exception;
+    " empty for every other outcome
+    "! Calls an ENQUEUE_ / DEQUEUE_ module by name with its parameters; subrc, message and the lock owner come back
     CLASS-METHODS lock_call_function
       IMPORTING
         val     TYPE clike
@@ -3783,7 +3853,8 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       EXPORTING
         subrc   TYPE i
         result  TYPE abap_bool
-        message TYPE string.
+        message TYPE string
+        owner   TYPE string.
 
     "! abap_true when val names the ENQUEUE_ or DEQUEUE_ module of an active
     "! lock object (DD25L, aggregate type E) - namespaced names included
@@ -5088,6 +5159,67 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     CLASS-METHODS sys_get_clients
       RETURNING
         VALUE(result) TYPE ty_t_client.
+
+    TYPES:
+      BEGIN OF ty_s_client_settings,
+        client     TYPE string,
+        "! the role of the client (T000-CCCATEGORY)
+        cccategory TYPE string,
+        "! changes and transports for client-specific objects (T000-CCCORACTIV)
+        cccoractiv TYPE string,
+      END OF ty_s_client_settings.
+
+    "! The settings of a client as SCC4 keeps them (T000): its role and the
+    "! option for changes and transports of client-specific objects. Never
+    "! raises: the fields stay empty where the client is not in T000, is no
+    "! three-digit client, or T000 cannot be read (ABAP Cloud).
+    CLASS-METHODS sys_get_client_settings
+      IMPORTING
+        client        TYPE clike DEFAULT sy-mandt
+      RETURNING
+        VALUE(result) TYPE ty_s_client_settings.
+
+    TYPES:
+      BEGIN OF ty_s_ddic_table_info,
+        tabname    TYPE string,
+        "! abap_true when the dictionary has an active version of the table
+        "! (DD02L) - the three fields below are read from it
+        found      TYPE abap_bool,
+        "! the table category (DD02L-TABCLASS): TRANSP, POOL, CLUSTER, INTTAB, VIEW, APPEND
+        tabclass   TYPE string,
+        "! the delivery class (DD02L-CONTFLAG)
+        contflag   TYPE string,
+        "! abap_true for a client-dependent table (DD02L-CLIDEP)
+        clidep     TYPE abap_bool,
+        "! the authorization group (TDDAT-CCLASS), empty when the table has none
+        auth_group TYPE string,
+        "! the original system of the table (TADIR-SRCSYSTEM of R3TR TABL)
+        srcsystem  TYPE string,
+      END OF ty_s_ddic_table_info.
+
+    "! What the dictionary and the repository say about a table: category,
+    "! delivery class and client dependency (DD02L, active version), the
+    "! authorization group (TDDAT) and the original system (TADIR). Never
+    "! raises: what cannot be read stays empty - a table the dictionary does
+    "! not answer for, a name longer than 30 characters, and every field on
+    "! ABAP Cloud, where none of the three tables is released.
+    CLASS-METHODS ddic_get_table_info
+      IMPORTING
+        tabname       TYPE clike
+      RETURNING
+        VALUE(result) TYPE ty_s_ddic_table_info.
+
+    "! The names of the active transparent tables a select-option on the
+    "! name finds (DD02L, TABCLASS TRANSP), sorted by name. An empty
+    "! selection finds nothing; max_rows 0 reads all. Raises
+    "! zabaputil_cx_util_util_error when the dictionary cannot be read.
+    "! Standard ABAP only.
+    CLASS-METHODS ddic_find_tables
+      IMPORTING
+        t_name        TYPE ty_t_range
+        max_rows      TYPE i DEFAULT 0
+      RETURNING
+        VALUE(result) TYPE string_table.
 
     TYPES:
       BEGIN OF ty_s_user,
@@ -6477,6 +6609,15 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         with_commit   TYPE abap_bool
       RETURNING
         VALUE(result) TYPE ty_t_name_value.
+
+    " one field of a line of E071 / E071K, created by name - raises where
+    " the structure has no such field
+    CLASS-METHODS tr_set_field
+      IMPORTING
+        !name     TYPE string
+        !value    TYPE any
+      CHANGING
+        structure TYPE any.
 
     " raises "<method>: not available on ABAP Cloud" there
     CLASS-METHODS x_raise_on_cloud
@@ -8290,6 +8431,17 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
     DATA(name) = ref->get_referenced_type( )->absolute_name.
     result = substring_after( val = name
                               sub = `\INTERFACE=` ).
+
+  ENDMETHOD.
+
+  METHOD rtti_get_ddic_name.
+
+    IF type IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    IF type->is_ddic_type( ) = abap_true.
+      result = type->get_relative_name( ).
+    ENDIF.
 
   ENDMETHOD.
 
@@ -18825,6 +18977,7 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
     CLEAR subrc.
     CLEAR result.
     CLEAR message.
+    CLEAR owner.
     lv_function = c_trim_upper( val ).
     " the name without a namespace in front (/ABC/ENQUEUE_EZOBJ): ENQUEUE_
     " or DEQUEUE_ is read from there, the lock object keeps the namespace
@@ -18921,6 +19074,7 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
       ENDTRY.
       result = xsdbool( subrc = 0 ).
       IF subrc = 1.
+        owner = gv_lock_owner.
         message = |{ lv_function }: locked by { gv_lock_owner }|.
       ELSEIF subrc <> 0 AND lx_cloud IS BOUND.
         message = |{ lv_function }: { lx_cloud->get_text( ) }|.
@@ -18981,6 +19135,7 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
         " the kernel names the user holding the lock in the first message
         " variable; any other failure has the message of the module
         IF subrc = 1.
+          owner = sy-msgv1.
           message = |{ lv_function }: locked by { sy-msgv1 }|.
         ELSEIF subrc <> 0 AND sy-msgid IS NOT INITIAL.
           message = |{ lv_function }: { text_get( msgid = sy-msgid
@@ -27665,6 +27820,384 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
       IF lv_found = abap_false.
         INSERT VALUE #( name = c_trim( CONV string( ls_view-viewname ) ) ) INTO TABLE result.
       ENDIF.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD bal_get_headers.
+
+    TYPES:
+      BEGIN OF ty_s_row,
+        log_handle TYPE c LENGTH 22,
+        altcode    TYPE c LENGTH 20,
+        alprog     TYPE c LENGTH 40,
+        almode     TYPE c LENGTH 1,
+        probclass  TYPE c LENGTH 1,
+        msg_cnt_al TYPE i,
+        msg_cnt_a  TYPE i,
+        msg_cnt_e  TYPE i,
+        msg_cnt_w  TYPE i,
+        msg_cnt_i  TYPE i,
+        msg_cnt_s  TYPE i,
+      END OF ty_s_row.
+    TYPES ty_handle TYPE c LENGTH 22.
+    DATA lt_key    TYPE STANDARD TABLE OF ty_handle WITH EMPTY KEY.
+    DATA lt_row    TYPE STANDARD TABLE OF ty_s_row WITH EMPTY KEY.
+    DATA lv_handle TYPE ty_handle.
+
+    x_raise_on_cloud( `bal_get_headers` ).
+
+    LOOP AT t_handle INTO DATA(lv_text).
+      lv_handle = lv_text.
+      INSERT lv_handle INTO TABLE lt_key.
+    ENDLOOP.
+    " FOR ALL ENTRIES of an empty table reads them all
+    IF lt_key IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        DATA(lv_tab) = `BALHDR`.
+        SELECT log_handle, altcode, alprog, almode, probclass,
+               msg_cnt_al, msg_cnt_a, msg_cnt_e, msg_cnt_w, msg_cnt_i, msg_cnt_s
+          FROM (lv_tab)
+          FOR ALL ENTRIES IN @lt_key
+          WHERE log_handle = @lt_key-table_line
+          INTO CORRESPONDING FIELDS OF TABLE @lt_row.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    LOOP AT lt_row INTO DATA(ls_row).
+      DATA(ls_head) = VALUE ty_s_bal_header_count( ).
+      ls_head-log_handle = ls_row-log_handle.
+      ls_head-tcode      = ls_row-altcode.
+      ls_head-program    = ls_row-alprog.
+      ls_head-mode       = ls_row-almode.
+      ls_head-probclass  = ls_row-probclass.
+      ls_head-cnt_all    = ls_row-msg_cnt_al.
+      ls_head-cnt_a      = ls_row-msg_cnt_a.
+      ls_head-cnt_e      = ls_row-msg_cnt_e.
+      ls_head-cnt_w      = ls_row-msg_cnt_w.
+      ls_head-cnt_i      = ls_row-msg_cnt_i.
+      ls_head-cnt_s      = ls_row-msg_cnt_s.
+      INSERT ls_head INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD bal_refresh.
+
+    DATA lr_handles TYPE REF TO data.
+    DATA lr_line    TYPE REF TO data.
+    FIELD-SYMBOLS <handles> TYPE ANY TABLE.
+    FIELD-SYMBOLS <handle>  TYPE any.
+
+    IF t_handle IS INITIAL OR check_abap_cloud( ) = abap_true.
+      RETURN.
+    ENDIF.
+
+    " by name, so the class compiles where the types do not exist
+    TRY.
+        CREATE DATA lr_handles TYPE ('BAL_T_LOGH').
+        ASSIGN lr_handles->* TO <handles>.
+        CREATE DATA lr_line TYPE ('BALLOGHNDL').
+        ASSIGN lr_line->* TO <handle>.
+        LOOP AT t_handle INTO DATA(lv_handle).
+          <handle> = lv_handle.
+          INSERT <handle> INTO TABLE <handles>.
+        ENDLOOP.
+
+        DATA(lv_fm) = `BAL_GLB_MEMORY_REFRESH`.
+        CALL FUNCTION lv_fm
+          EXPORTING
+            i_refresh_all            = space
+            i_t_logs_to_be_refreshed = <handles>
+          EXCEPTIONS
+            not_authorized           = 1
+            error_message            = 2
+            OTHERS                   = 3.
+        IF sy-subrc <> 0.
+          RETURN.
+        ENDIF.
+      CATCH cx_root ##NO_HANDLER.
+        " the memory stays as it is - the caller goes on
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD tr_set_field.
+
+    FIELD-SYMBOLS <value> TYPE any.
+
+    ASSIGN COMPONENT name OF STRUCTURE structure TO <value>.
+    IF <value> IS NOT ASSIGNED.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = |The transport tables have no field { name }|.
+    ENDIF.
+    <value> = value.
+
+  ENDMETHOD.
+
+  METHOD tr_add_table_keys.
+
+    DATA lr_e071   TYPE REF TO data.
+    DATA lr_e071k  TYPE REF TO data.
+    DATA lr_line   TYPE REF TO data.
+    DATA lr_line_k TYPE REF TO data.
+    DATA lv_fm     TYPE string.
+    DATA lv_trkorr TYPE c LENGTH 20.
+    FIELD-SYMBOLS <t_e071>  TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <t_e071k> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <e071>    TYPE any.
+    FIELD-SYMBOLS <e071k>   TYPE any.
+
+    x_raise_on_cloud( `tr_add_table_keys` ).
+
+    IF t_key IS INITIAL.
+      RETURN.
+    ENDIF.
+    lv_trkorr = task.
+
+    " by name: E071, E071K and the modules are not released for ABAP Cloud,
+    " where the class has to compile as well
+    DATA(lv_e071)  = `E071`.
+    DATA(lv_e071k) = `E071K`.
+    TRY.
+        CREATE DATA lr_e071 TYPE STANDARD TABLE OF (lv_e071).
+        CREATE DATA lr_e071k TYPE STANDARD TABLE OF (lv_e071k).
+        CREATE DATA lr_line TYPE (lv_e071).
+        CREATE DATA lr_line_k TYPE (lv_e071k).
+      CATCH cx_root.
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = `The transport tables E071 and E071K are not known here`.
+    ENDTRY.
+    ASSIGN lr_e071->* TO <t_e071>.
+    ASSIGN lr_e071k->* TO <t_e071k>.
+    ASSIGN lr_line->* TO <e071>.
+    ASSIGN lr_line_k->* TO <e071k>.
+
+    LOOP AT t_key INTO DATA(ls_key).
+
+      CLEAR <e071>.
+      tr_set_field( EXPORTING name = `TRKORR`   value = lv_trkorr      CHANGING structure = <e071> ).
+      tr_set_field( EXPORTING name = `PGMID`    value = `R3TR`         CHANGING structure = <e071> ).
+      tr_set_field( EXPORTING name = `OBJECT`   value = `TABU`         CHANGING structure = <e071> ).
+      tr_set_field( EXPORTING name = `OBJ_NAME` value = ls_key-tabname CHANGING structure = <e071> ).
+      " K: the object stands for the keys of E071K
+      tr_set_field( EXPORTING name = `OBJFUNC`  value = `K`            CHANGING structure = <e071> ).
+      INSERT <e071> INTO TABLE <t_e071>.
+
+      CLEAR <e071k>.
+      tr_set_field( EXPORTING name = `TRKORR`     value = lv_trkorr      CHANGING structure = <e071k> ).
+      tr_set_field( EXPORTING name = `PGMID`      value = `R3TR`         CHANGING structure = <e071k> ).
+      tr_set_field( EXPORTING name = `OBJECT`     value = `TABU`         CHANGING structure = <e071k> ).
+      tr_set_field( EXPORTING name = `OBJNAME`    value = ls_key-tabname CHANGING structure = <e071k> ).
+      tr_set_field( EXPORTING name = `MASTERTYPE` value = `TABU`         CHANGING structure = <e071k> ).
+      tr_set_field( EXPORTING name = `MASTERNAME` value = ls_key-tabname CHANGING structure = <e071k> ).
+      tr_set_field( EXPORTING name = `TABKEY`     value = ls_key-tabkey  CHANGING structure = <e071k> ).
+      INSERT <e071k> INTO TABLE <t_e071k>.
+
+    ENDLOOP.
+
+    lv_fm = `TR_APPEND_TO_COMM_OBJS_KEYS`.
+    CALL FUNCTION lv_fm
+      EXPORTING
+        wi_trkorr     = lv_trkorr
+        iv_dialog     = abap_false
+      TABLES
+        wt_e071       = <t_e071>
+        wt_e071k      = <t_e071k>
+      EXCEPTIONS
+        error_message = 1
+        OTHERS        = 2.
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = |The request refused the entries: { sy-msgid } { sy-msgno } { sy-msgv1 } { sy-msgv2 } { sy-msgv3 } { sy-msgv4 }|.
+    ENDIF.
+
+    lv_fm = `TR_SORT_AND_COMPRESS_COMM`.
+    CALL FUNCTION lv_fm
+      EXPORTING
+        iv_trkorr     = lv_trkorr
+      EXCEPTIONS
+        error_message = 1
+        OTHERS        = 2.
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = |The request could not be sorted: { sy-msgid } { sy-msgno } { sy-msgv1 } { sy-msgv2 } { sy-msgv3 } { sy-msgv4 }|.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD sys_get_client_settings.
+
+    TYPES:
+      BEGIN OF ty_s_t000,
+        cccategory TYPE c LENGTH 1,
+        cccoractiv TYPE c LENGTH 1,
+      END OF ty_s_t000.
+    DATA ls_t000 TYPE ty_s_t000.
+
+    " the client goes into the condition as text - three digits only
+    DATA(lv_client) = c_trim( client ).
+    IF strlen( lv_client ) <> 3 OR NOT lv_client CO `0123456789`.
+      RETURN.
+    ENDIF.
+    result-client = lv_client.
+
+    " T000 is not released
+    IF check_abap_cloud( ) = abap_true.
+      RETURN.
+    ENDIF.
+
+    " T000 is cross-client: its MANDT is the key to read, not the client
+    " handling of the statement - a dynamic condition, as for a dynamic
+    " table
+    DATA(lv_tab) = `T000`.
+    DATA(lv_where) = |MANDT = '{ lv_client }'|.
+    TRY.
+        SELECT SINGLE cccategory, cccoractiv
+          FROM (lv_tab)
+          WHERE (lv_where)
+          INTO CORRESPONDING FIELDS OF @ls_t000.
+        IF sy-subrc = 0.
+          result-cccategory = ls_t000-cccategory.
+          result-cccoractiv = ls_t000-cccoractiv.
+        ENDIF.
+      CATCH cx_root ##NO_HANDLER.
+        " not readable here - the settings stay empty
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD ddic_get_table_info.
+
+    TYPES:
+      BEGIN OF ty_s_dd02l,
+        tabclass TYPE c LENGTH 8,
+        contflag TYPE c LENGTH 1,
+        clidep   TYPE c LENGTH 1,
+      END OF ty_s_dd02l.
+    DATA lv_table     TYPE c LENGTH 40.
+    DATA lv_tabname   TYPE c LENGTH 30.
+    DATA lv_group     TYPE c LENGTH 4.
+    DATA lv_srcsystem TYPE c LENGTH 10.
+    DATA lv_tab       TYPE string.
+    DATA ls_dd02l     TYPE ty_s_dd02l.
+
+    DATA(lv_name) = to_upper( c_trim( tabname ) ).
+    IF lv_name IS INITIAL OR strlen( lv_name ) > 30.
+      RETURN.
+    ENDIF.
+    result-tabname = lv_name.
+
+    " none of the three tables is released
+    IF check_abap_cloud( ) = abap_true.
+      RETURN.
+    ENDIF.
+    lv_table   = lv_name.
+    lv_tabname = lv_name.
+
+    " by name: the dictionary tables are not released for ABAP Cloud, where
+    " the class has to compile as well. What cannot be read stays empty
+    TRY.
+        lv_tab = `DD02L`.
+        SELECT SINGLE tabclass, contflag, clidep
+          FROM (lv_tab)
+          WHERE tabname  = @lv_tabname
+            AND as4local = 'A'
+            AND as4vers  = '0000'
+          INTO CORRESPONDING FIELDS OF @ls_dd02l.
+        IF sy-subrc = 0.
+          result-found    = abap_true.
+          result-tabclass = ls_dd02l-tabclass.
+          result-contflag = ls_dd02l-contflag.
+          result-clidep   = ls_dd02l-clidep.
+        ENDIF.
+      CATCH cx_root ##NO_HANDLER.
+    ENDTRY.
+
+    TRY.
+        lv_tab = `TDDAT`.
+        SELECT SINGLE cclass
+          FROM (lv_tab)
+          WHERE tabname = @lv_tabname
+          INTO @lv_group.
+        IF sy-subrc = 0.
+          result-auth_group = lv_group.
+        ENDIF.
+      CATCH cx_root ##NO_HANDLER.
+    ENDTRY.
+
+    TRY.
+        lv_tab = `TADIR`.
+        SELECT SINGLE srcsystem
+          FROM (lv_tab)
+          WHERE pgmid    = 'R3TR'
+            AND object   = 'TABL'
+            AND obj_name = @lv_table
+          INTO @lv_srcsystem.
+        IF sy-subrc = 0.
+          result-srcsystem = lv_srcsystem.
+        ENDIF.
+      CATCH cx_root ##NO_HANDLER.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD ddic_find_tables.
+
+    TYPES:
+      BEGIN OF ty_s_name_range,
+        sign   TYPE c LENGTH 1,
+        option TYPE c LENGTH 2,
+        low    TYPE c LENGTH 30,
+        high   TYPE c LENGTH 30,
+      END OF ty_s_name_range.
+    TYPES ty_tabname TYPE c LENGTH 30.
+    DATA lt_range TYPE STANDARD TABLE OF ty_s_name_range WITH EMPTY KEY.
+    DATA lt_name  TYPE STANDARD TABLE OF ty_tabname WITH EMPTY KEY.
+
+    x_raise_on_cloud( `ddic_find_tables` ).
+
+    IF t_name IS INITIAL.
+      RETURN.
+    ENDIF.
+    LOOP AT t_name INTO DATA(ls_name).
+      INSERT VALUE #( sign   = ls_name-sign
+                      option = ls_name-option
+                      low    = ls_name-low
+                      high   = ls_name-high ) INTO TABLE lt_range.
+    ENDLOOP.
+
+    " by name: DD02L is not released for ABAP Cloud, where the class has to
+    " compile as well
+    DATA(lv_tab) = `DD02L`.
+    TRY.
+        SELECT tabname
+          FROM (lv_tab)
+          WHERE tabname  IN @lt_range
+            AND tabclass = 'TRANSP'
+            AND as4local = 'A'
+            AND as4vers  = '0000'
+          ORDER BY tabname
+          INTO TABLE @lt_name
+          UP TO @max_rows ROWS.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = |The dictionary cannot be read: { x->get_text( ) }|.
+    ENDTRY.
+
+    LOOP AT lt_name INTO DATA(lv_name).
+      INSERT CONV string( lv_name ) INTO TABLE result.
     ENDLOOP.
 
   ENDMETHOD.

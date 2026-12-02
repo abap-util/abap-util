@@ -154,6 +154,9 @@ DATA(lr_table) = zabaputil_cl_util_util_context=>rtti_create_tab_by_name( 'SFLIG
 " Get component list of a structure
 DATA(lt_components) = zabaputil_cl_util_util_context=>rtti_get_t_attri_by_any( ls_flight ).
 
+" The data element of a component - empty for a type that is none of the dictionary
+DATA(lv_rollname) = zabaputil_cl_util_util_context=>rtti_get_ddic_name( lt_components[ 1 ]-type ).
+
 " Does a class inherit from another one - before a cast to a class named from outside
 IF zabaputil_cl_util_util_context=>rtti_check_class_inherits( class = lv_name  superclass = `ZCL_MY_BASE` ) = abap_true.
   " ...
@@ -563,6 +566,11 @@ DATA(lv_count)  = zabaputil_cl_util_util_context=>bal_count(        object = `ZM
 
 " Housekeeping: delete logs older than N days
 zabaputil_cl_util_util_context=>bal_delete_before( object = `ZMY_APP`  days = 30 ).
+
+" What a search does not return, by handle: transaction, program, mode, problem class, the counts per type
+DATA(lt_heads) = zabaputil_cl_util_util_context=>bal_get_headers( VALUE #( ( lt_logs[ 1 ]-log_handle ) ) ).
+" Many logs read by handle: out of the session's memory again
+zabaputil_cl_util_util_context=>bal_refresh( VALUE #( ( lt_logs[ 1 ]-log_handle ) ) ).
 ```
 
 #### Locks (Enqueue/Dequeue)
@@ -584,7 +592,8 @@ IF zabaputil_cl_util_util_context=>lock_check_function( lv_module ) = abap_true.
   zabaputil_cl_util_util_context=>lock_call_function( EXPORTING val     = lv_module
                                                            t_param = lt_param
                                                  IMPORTING result  = DATA(lv_ok)
-                                                           message = DATA(lv_why) ).  " `...: locked by JDOE`
+                                                           message = DATA(lv_why)     " `...: locked by JDOE`
+                                                           owner   = DATA(lv_who) ).  " `JDOE` - a foreign lock only
 ENDIF.
 
 " Value lists of a lock display: lock objects with their tables, clients, users
@@ -634,6 +643,10 @@ zabaputil_cl_util_util_context=>tr_add_object(
     object   = `CLAS`
     obj_name = `ZCL_MY_CLASS` ).
 
+" Table entries on a task (R3TR TABU with its key) - no COMMIT WORK
+zabaputil_cl_util_util_context=>tr_add_table_keys( task  = `DEVK900124`
+                                                   t_key = VALUE #( ( tabname = `ZMY_CUST`  tabkey = |{ sy-mandt }*| ) ) ).
+
 " Any requests: select-options on number, owner and text; released ones, tasks, transports of copies on request
 DATA(lt_found) = zabaputil_cl_util_util_context=>tr_get_requests( t_owner = VALUE #( ( sign = `I` option = `EQ` low = sy-uname ) )
                                                              t_text  = VALUE #( ( sign = `I` option = `CP` low = `*invoice*` ) ) ).
@@ -657,6 +670,14 @@ ENDLOOP.
 IF zabaputil_cl_util_util_context=>auth_check( object = `S_TCODE`  field = `TCD`  value = `SE38`  activity = `` ) = abap_true.
   " ...
 ENDIF.
+
+" A table as the dictionary sees it: category, delivery class, client dependency, authorization group, original system
+DATA(ls_table)  = zabaputil_cl_util_util_context=>ddic_get_table_info( `ZMY_CUST` ).  " -tabclass `TRANSP`, -contflag `C`, ...
+DATA(lt_tables) = zabaputil_cl_util_util_context=>ddic_find_tables( t_name   = VALUE #( ( sign = `I` option = `CP` low = `ZMY*` ) )
+                                                                    max_rows = 100 ).
+
+" The client as SCC4 keeps it: role and change option (T000)
+DATA(ls_client) = zabaputil_cl_util_util_context=>sys_get_client_settings( ).
 
 " Next number from a number range
 DATA(lv_number) = zabaputil_cl_util_util_context=>numrange_get_next( object = `ZMY_NR` ).
