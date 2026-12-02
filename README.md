@@ -67,6 +67,10 @@ DATA(lv_suf)   = zabaputil_cl_util_util_context=>c_ends_with(   val = `Hello Wor
 DATA(lt_parts) = zabaputil_cl_util_util_context=>c_split( val = `a,b,c`  sep = `,` ). " => ('a' 'b' 'c')
 DATA(lv_csv)   = zabaputil_cl_util_util_context=>c_join(  tab = lt_parts  sep = `;` ). " => 'a;b;c'
 
+" Word wrap and fixed-width pieces
+DATA(lt_lines)  = zabaputil_cl_util_util_context=>c_wrap( val = `The quick brown fox`  width = 10 ). " => ('The quick' 'brown fox')
+DATA(lt_pieces) = zabaputil_cl_util_util_context=>c_split_by_length( val = `abcdefg`  len = 3 ).     " => ('abc' 'def' 'g')
+
 " Padding, truncating, replacing
 DATA(lv_pad)   = zabaputil_cl_util_util_context=>c_pad_left(    val = `42`  len = 5 ).            " => '00042'
 DATA(lv_cut)   = zabaputil_cl_util_util_context=>c_truncate(    val = `Hello World`  max = 8 ).   " => 'Hello...'
@@ -199,6 +203,11 @@ DATA(lr_table) = zabaputil_cl_util_util_context=>rtti_create_tab_by_name( 'SFLIG
 
 " Get component list of a structure
 DATA(lt_components) = zabaputil_cl_util_util_context=>rtti_get_t_attri_by_any( ls_flight ).
+
+" Does a class inherit from another one - before a cast to a class named from outside
+IF zabaputil_cl_util_util_context=>rtti_check_class_inherits( class = lv_name  superclass = `ZCL_MY_BASE` ) = abap_true.
+  " ...
+ENDIF.
 ```
 
 ###### URL Parameters
@@ -328,6 +337,10 @@ DATA(lt_counts) = zabaputil_cl_util_util_context=>itab_count_by( tab = lt_flight
 DATA(lv_total)    = zabaputil_cl_util_util_context=>itab_sum_by(       tab = lt_flights  fieldname = `PRICE` ).
 DATA(lt_carriers) = zabaputil_cl_util_util_context=>itab_distinct(     tab = lt_flights  fieldname = `CARRID` ).
 DATA(lt_sums)     = zabaputil_cl_util_util_context=>itab_group_sum_by( tab = lt_flights  group_by = `CARRID`  sum_by = `PRICE` ).
+
+" Search and reverse
+DATA(lv_found) = zabaputil_cl_util_util_context=>itab_contains( tab = lt_flights  fieldname = `CARRID`  val = `LH` ).
+zabaputil_cl_util_util_context=>itab_reverse( CHANGING tab = lt_flights ).
 ```
 
 ###### Data Compare & Access
@@ -344,6 +357,14 @@ DATA(lv_city) = zabaputil_cl_util_util_context=>data_get_by_path( data = ls_orde
 zabaputil_cl_util_util_context=>data_set_by_path(
     EXPORTING path  = `CUSTOMER-ADDRESS-CITY`  value = `Berlin`
     CHANGING  data  = ls_order ).
+
+" Is a value in any component of a structure
+DATA(lv_in) = zabaputil_cl_util_util_context=>data_contains_value( struct = ls_order  val = `Berlin` ).
+
+" A flat character-like structure as a fixed-width record and back
+DATA(lv_record) = zabaputil_cl_util_util_context=>conv_struct_to_text( ls_record ).
+zabaputil_cl_util_util_context=>conv_text_to_struct( EXPORTING val    = lv_record
+                                                     IMPORTING result = ls_record ).
 ```
 
 ###### Range & Token Filters
@@ -722,6 +743,13 @@ DATA(lv_printer)  = zabaputil_cl_util_util_context=>print_get_default_printer( )
 DATA(lv_exists) = zabaputil_cl_util_util_context=>db_check_table_exists( `T000` ).
 DATA(lr_rows)   = zabaputil_cl_util_util_context=>db_select_by_name( tabname = `T000`  max_rows = 10 ).
 DATA(lv_count)  = zabaputil_cl_util_util_context=>db_count_by_name( tabname = `T000` ).
+
+" Function modules, selection variables (STVARV) and the work process - Standard ABAP only
+DATA(lv_exists)  = zabaputil_cl_util_util_context=>sys_fm_check_exists( `BAPI_USER_GET_DETAIL` ).
+DATA(lv_fm_text) = zabaputil_cl_util_util_context=>sys_fm_get_text( `BAPI_USER_GET_DETAIL` ).
+DATA(lv_param)   = zabaputil_cl_util_util_context=>param_get_tvarvc( `ZMY_PARAMETER` ).
+DATA(lt_selopt)  = zabaputil_cl_util_util_context=>param_get_tvarvc_range( `ZMY_SELECT_OPTION` ).
+DATA(ls_wp)      = zabaputil_cl_util_util_context=>context_get_work_process( ). " => number, pid
 
 " Misc helpers
 DATA(lv_dist) = zabaputil_cl_util_util_context=>c_levenshtein( val1 = `kitten`  val2 = `sitting` ). " => 3
