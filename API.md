@@ -514,7 +514,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | Method | What it does | In | Out |
 |---|---|---|---|
 | `bal_get_headers` | The header fields of logs a search does not return (BALHDR by handle) | `t_handle` string_table | `result` ty_t_bal_header_count |
-| `bal_refresh` | Takes the logs behind the handles out of the memory of the session again (BAL_LOG_REFRESH each) | `t_handle` string_table |  |
+| `bal_refresh` | Takes the logs behind the handles out of the memory of the session again (BAL_GLB_MEMORY_REFRESH) | `t_handle` string_table |  |
 | `bal_search` | Application logs by object, subobject, external id, date and user | `[object]` clike<br>`[subobject]` clike<br>`[id]` clike<br>`[date_from]` d<br>`[date_to]` d<br>`[user]` clike | `result` ty_t_bal_header |
 | `bal_read_latest` | Messages of the newest application log of an object, subobject and external id | `object` clike<br>`subobject` clike<br>`id` clike | `result` ty_s_msg |
 | `bal_delete_before` | with_commit: COMMIT WORK after the delete (the default, as before the parameter existed) - that commits the caller's open work too | `object` clike<br>`[subobject]` clike<br>`[days]` i = 30<br>`[with_commit]` abap_bool = abap_true |  |

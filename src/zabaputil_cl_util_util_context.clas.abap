@@ -3510,7 +3510,7 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         VALUE(result) TYPE ty_t_bal_header_count.
 
     "! Takes the logs behind the handles out of the memory of the session
-    "! again (BAL_LOG_REFRESH each) - for a caller that reads many logs by
+    "! again (BAL_GLB_MEMORY_REFRESH) - for a caller that reads many logs by
     "! handle and keeps none. Never raises: a log that is not in memory is
     "! what this asks for. Nothing to do on ABAP Cloud, where a log is an
     "! object of the caller.
@@ -27909,7 +27909,19 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
           <handle> = lv_handle.
           INSERT <handle> INTO TABLE <handles>.
         ENDLOOP.
-        bal_std_refresh( <handles> ).
+
+        DATA(lv_fm) = `BAL_GLB_MEMORY_REFRESH`.
+        CALL FUNCTION lv_fm
+          EXPORTING
+            i_refresh_all            = space
+            i_t_logs_to_be_refreshed = <handles>
+          EXCEPTIONS
+            not_authorized           = 1
+            error_message            = 2
+            OTHERS                   = 3.
+        IF sy-subrc <> 0.
+          RETURN.
+        ENDIF.
       CATCH cx_root ##NO_HANDLER.
         " the memory stays as it is - the caller goes on
     ENDTRY.
