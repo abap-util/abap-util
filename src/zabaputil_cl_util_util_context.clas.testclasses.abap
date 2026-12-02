@@ -8917,6 +8917,9 @@ CLASS ltcl_sys_lists DEFINITION FINAL
     METHODS intervals_answer FOR TESTING RAISING cx_static_check.
     METHODS printers_answer  FOR TESTING RAISING cx_static_check.
     METHODS default_printer  FOR TESTING RAISING cx_static_check.
+    METHODS spool_no_device  FOR TESTING RAISING cx_static_check.
+    METHODS spool_no_content FOR TESTING RAISING cx_static_check.
+    METHODS roles_answer     FOR TESTING RAISING cx_static_check.
 
 ENDCLASS.
 
@@ -8957,6 +8960,34 @@ CLASS ltcl_sys_lists IMPLEMENTATION.
     " a user nobody has: no printer
     TRY.
         cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>print_get_default_printer( `ZABAPUTIL_NONE` ) ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+        " ABAP Cloud, or a runtime without the table
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD spool_no_device.
+    " a device nobody defined: no request is opened, on any target
+    TRY.
+        zabaputil_cl_util_util_context=>spool_create( printer = `ZABAPUTIL_NO_SUCH_PRINTER`
+                                                      content = zabaputil_cl_util_util_context=>conv_get_xstring_by_string( `^XA^XZ` ) ).
+        cl_abap_unit_assert=>fail( `a spool request for a device that does not exist` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD spool_no_content.
+    TRY.
+        zabaputil_cl_util_util_context=>spool_create( printer = `LP01`
+                                                      content = VALUE #( ) ).
+        cl_abap_unit_assert=>fail( `a spool request without content` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD roles_answer.
+    " a user nobody has: no roles
+    TRY.
+        cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>user_get_roles( user = `ZABAPUTIL_NO` ) ).
       CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
         " ABAP Cloud, or a runtime without the table
     ENDTRY.

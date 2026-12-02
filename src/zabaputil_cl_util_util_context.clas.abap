@@ -2278,6 +2278,32 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Creates a spool request from bytes that reach the printer as they are:
+    "! a label in the printer's own language (ZPL, EPL), or any other data
+    "! stream the device takes (RSPO_SR_OPEN, RSPO_SR_TABLE_WRITE_BINARY,
+    "! RSPO_SR_CLOSE). A text is passed as conv_get_xstring_by_string( ).
+    "! Raises if the device does not exist or the spool refuses the request.
+    "! Not on ABAP Cloud.
+    "! @parameter printer     | output device, short name (4 characters) or long name
+    "! @parameter content     | the bytes to print
+    "! @parameter title       | title of the request in the spool list (SP01)
+    "! @parameter doctype     | spool document type: BIN is passed through unchanged
+    "! @parameter copies      | number of copies
+    "! @parameter immediate   | print at once; otherwise the request waits in the spool
+    "! @parameter auto_delete | delete the request after printing
+    "! @parameter result      | the number of the spool request
+    CLASS-METHODS spool_create
+      IMPORTING
+        printer       TYPE clike
+        content       TYPE xstring
+        title         TYPE clike OPTIONAL
+        doctype       TYPE clike DEFAULT `BIN`
+        copies        TYPE i DEFAULT 1
+        immediate     TYPE abap_bool DEFAULT abap_true
+        auto_delete   TYPE abap_bool DEFAULT abap_true
+      RETURNING
+        VALUE(result) TYPE i.
+
     "! Renders an Adobe form (PDF-based print form, SFP) to PDF. The components
     "! of `data` are passed to the form interface parameters of the same name.
     "! Standard ABAP only.
@@ -4878,6 +4904,28 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         max_rows      TYPE i DEFAULT 200
       RETURNING
         VALUE(result) TYPE ty_t_user.
+
+    TYPES:
+      BEGIN OF ty_s_user_role,
+        name       TYPE string,
+        text       TYPE string,
+        "! initial: no limit
+        valid_from TYPE d,
+        valid_to   TYPE d,
+      END OF ty_s_user_role.
+    TYPES ty_t_user_role TYPE STANDARD TABLE OF ty_s_user_role WITH EMPTY KEY.
+
+    "! The roles assigned to a user (AGR_USERS) with their texts in the logon
+    "! language (AGR_TEXTS), sorted by name - what SU01 shows on the tab
+    "! "Roles", composite roles included. only_valid leaves out assignments
+    "! outside their validity. A user without roles, or one that does not
+    "! exist, has an empty list. Not on ABAP Cloud.
+    CLASS-METHODS user_get_roles
+      IMPORTING
+        user          TYPE clike DEFAULT sy-uname
+        only_valid    TYPE abap_bool DEFAULT abap_true
+      RETURNING
+        VALUE(result) TYPE ty_t_user_role.
 
     "! Raises a background event (SM64), which starts the jobs waiting for
     "! it. param: the event parameter. Not on ABAP Cloud.
@@ -27798,6 +27846,270 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
     ELSE.
       result = c_trim( CONV string( lv_name ) ).
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD spool_create.
+
+    DATA lv_dest   TYPE c LENGTH 4.
+    DATA lv_offset TYPE i.
+    DATA lv_chunk  TYPE i.
+    FIELD-SYMBOLS <handle_open> TYPE any.
+    FIELD-SYMBOLS <handle>      TYPE any.
+    FIELD-SYMBOLS <spool>       TYPE any.
+    FIELD-SYMBOLS <copies>      TYPE any.
+    FIELD-SYMBOLS <total>       TYPE any.
+    FIELD-SYMBOLS <lines>       TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <line>        TYPE any.
+    FIELD-SYMBOLS <bytes>       TYPE any.
+
+    x_raise_on_cloud( `spool_create` ).
+
+    IF content IS INITIAL.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = `spool_create: nothing to print`.
+    ENDIF.
+
+    TRY.
+        " the spool takes the short name - a long name is looked up, and a
+        " device nobody defined is refused here, not by a request that waits
+        DATA(lv_printer) = c_trim( CONV string( printer ) ).
+        DATA(lv_tab) = `TSP03D`.
+        IF strlen( lv_printer ) <= 4.
+          DATA(lv_short) = to_upper( lv_printer ).
+          SELECT SINGLE padest FROM (lv_tab) WHERE padest = @lv_short INTO @lv_dest.
+        ENDIF.
+        IF lv_dest IS INITIAL.
+          SELECT SINGLE padest FROM (lv_tab) WHERE name = @lv_printer INTO @lv_dest.
+        ENDIF.
+        IF lv_dest IS INITIAL.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+            EXPORTING
+              val = |spool_create: no output device { lv_printer }|.
+        ENDIF.
+
+        " open
+        DATA(lv_fm) = `RSPO_SR_OPEN`.
+        DATA(lt_interface) = sys_fm_get_interface( lv_fm ).
+        DATA lt_param TYPE abap_func_parmbind_tab.
+        sys_fm_param_set( EXPORTING function    = lv_fm
+                                    t_interface = lt_interface
+                                    name        = `DEST`
+                                    value       = lv_dest
+                          CHANGING  t_param     = lt_param ).
+        sys_fm_param_set( EXPORTING function    = lv_fm
+                                    t_interface = lt_interface
+                                    name        = `DOCTYPE`
+                                    value       = to_upper( c_trim( CONV string( doctype ) ) )
+                          CHANGING  t_param     = lt_param ).
+        sys_fm_param_set( EXPORTING function    = lv_fm
+                                    t_interface = lt_interface
+                                    name        = `IMMEDIATE_PRINT`
+                                    value       = immediate
+                          CHANGING  t_param     = lt_param ).
+        sys_fm_param_set( EXPORTING function    = lv_fm
+                                    t_interface = lt_interface
+                                    name        = `AUTO_DELETE`
+                                    value       = auto_delete
+                          CHANGING  t_param     = lt_param ).
+        IF title IS NOT INITIAL.
+          sys_fm_param_set( EXPORTING function    = lv_fm
+                                      t_interface = lt_interface
+                                      name        = `TITLELINE`
+                                      value       = title
+                            CHANGING  t_param     = lt_param ).
+        ENDIF.
+        DATA(lr_copies) = sys_fm_param_ref( t_interface = lt_interface
+                                            name        = `COPIES` ).
+        IF lr_copies IS BOUND.
+          ASSIGN lr_copies->* TO <copies>.
+          <copies> = COND i( WHEN copies > 0 THEN copies ELSE 1 ).
+          INSERT VALUE #( name  = `COPIES`
+                          kind  = abap_func_exporting
+                          value = lr_copies ) INTO TABLE lt_param.
+        ENDIF.
+        DATA(lr_handle_open) = sys_fm_param_ref( t_interface = lt_interface
+                                                 name        = `HANDLE` ).
+        DATA(lr_spool) = sys_fm_param_ref( t_interface = lt_interface
+                                           name        = `SPOOLID` ).
+        IF lr_handle_open IS NOT BOUND OR lr_spool IS NOT BOUND.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+            EXPORTING
+              val = |spool_create: { lv_fm } has no HANDLE or no SPOOLID|.
+        ENDIF.
+        INSERT VALUE #( name  = `HANDLE`
+                        kind  = abap_func_importing
+                        value = lr_handle_open ) INTO TABLE lt_param.
+        INSERT VALUE #( name  = `SPOOLID`
+                        kind  = abap_func_importing
+                        value = lr_spool ) INTO TABLE lt_param.
+        DATA(lt_exception) = VALUE abap_func_excpbind_tab( ( name = `DEVICE_MISSING`   value = 1 )
+                                                           ( name = `NAME_TWICE`       value = 2 )
+                                                           ( name = `NO_SUCH_DEVICE`   value = 3 )
+                                                           ( name = `OPERATION_FAILED` value = 4 )
+                                                           ( name = `OTHERS`           value = 5 ) ).
+        sys_fm_raise_subrc( function    = lv_fm
+                            subrc       = sys_fm_call( function    = lv_fm
+                                                       t_param     = lt_param
+                                                       t_exception = lt_exception )
+                            t_exception = lt_exception ).
+        ASSIGN lr_handle_open->* TO <handle_open>.
+        ASSIGN lr_spool->* TO <spool>.
+
+        " write: the bytes in lines as long as the module's table has them
+        lv_fm = `RSPO_SR_TABLE_WRITE_BINARY`.
+        lt_interface = sys_fm_get_interface( lv_fm ).
+        DATA(lr_handle) = sys_fm_param_ref( t_interface = lt_interface
+                                            name        = `HANDLE` ).
+        DATA(lr_total) = sys_fm_param_ref( t_interface = lt_interface
+                                           name        = `TOTAL` ).
+        DATA(lr_lines) = sys_fm_param_ref( t_interface = lt_interface
+                                           name        = `LINES` ).
+        IF lr_handle IS NOT BOUND OR lr_total IS NOT BOUND OR lr_lines IS NOT BOUND.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+            EXPORTING
+              val = |spool_create: { lv_fm } has no HANDLE, TOTAL or LINES|.
+        ENDIF.
+        ASSIGN lr_handle->* TO <handle>.
+        <handle> = <handle_open>.
+        ASSIGN lr_total->* TO <total>.
+        <total> = xstrlen( content ).
+        ASSIGN lr_lines->* TO <lines>.
+        DATA(lv_total) = xstrlen( content ).
+        WHILE lv_offset < lv_total.
+          INSERT INITIAL LINE INTO TABLE <lines> ASSIGNING <line>.
+          " the line is a byte field, or a structure whose first field is one
+          ASSIGN COMPONENT 1 OF STRUCTURE <line> TO <bytes>.
+          IF sy-subrc <> 0.
+            ASSIGN <line> TO <bytes>.
+          ENDIF.
+          IF lv_chunk = 0.
+            lv_chunk = cl_abap_typedescr=>describe_by_data( <bytes> )->length.
+            IF lv_chunk <= 0 OR rtti_get_type_kind( <bytes> ) <> cl_abap_typedescr=>typekind_hex.
+              RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+                EXPORTING
+                  val = |spool_create: the lines of { lv_fm } hold no bytes|.
+            ENDIF.
+          ENDIF.
+          DATA(lv_part) = nmin( val1 = lv_chunk
+                                val2 = lv_total - lv_offset ).
+          <bytes> = content+lv_offset(lv_part).
+          lv_offset = lv_offset + lv_part.
+        ENDWHILE.
+        lt_param = VALUE #( ( name = `HANDLE` kind = abap_func_exporting value = lr_handle )
+                            ( name = `TOTAL`  kind = abap_func_exporting value = lr_total )
+                            ( name = `LINES`  kind = abap_func_tables    value = lr_lines ) ).
+        lt_exception = VALUE #( ( name = `OTHERS` value = 1 ) ).
+        DATA(lv_subrc) = sys_fm_call( function    = lv_fm
+                                      t_param     = lt_param
+                                      t_exception = lt_exception ).
+
+        " close - also after a failed write, or the request stays open
+        DATA(lv_fm_close) = `RSPO_SR_CLOSE`.
+        lt_interface = sys_fm_get_interface( lv_fm_close ).
+        DATA(lr_handle_close) = sys_fm_param_ref( t_interface = lt_interface
+                                                  name        = `HANDLE` ).
+        IF lr_handle_close IS BOUND.
+          ASSIGN lr_handle_close->* TO <handle>.
+          <handle> = <handle_open>.
+          DATA(lv_subrc_close) = sys_fm_call(
+              function    = lv_fm_close
+              t_param     = VALUE #( ( name = `HANDLE` kind = abap_func_exporting value = lr_handle_close ) )
+              t_exception = lt_exception ).
+        ENDIF.
+        sys_fm_raise_subrc( function    = lv_fm
+                            subrc       = lv_subrc
+                            t_exception = lt_exception ).
+        sys_fm_raise_subrc( function    = lv_fm_close
+                            subrc       = lv_subrc_close
+                            t_exception = lt_exception ).
+
+        result = <spool>.
+
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+        RAISE EXCEPTION lx.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD user_get_roles.
+
+    TYPES:
+      BEGIN OF ty_s_agr,
+        agr_name TYPE c LENGTH 30,
+        from_dat TYPE d,
+        to_dat   TYPE d,
+      END OF ty_s_agr.
+    TYPES:
+      BEGIN OF ty_s_text,
+        agr_name TYPE c LENGTH 30,
+        text     TYPE c LENGTH 80,
+      END OF ty_s_text.
+    DATA lt_agr  TYPE STANDARD TABLE OF ty_s_agr WITH EMPTY KEY.
+    DATA lt_text TYPE STANDARD TABLE OF ty_s_text WITH EMPTY KEY.
+    DATA lt_part TYPE STANDARD TABLE OF ty_s_text WITH EMPTY KEY.
+
+    x_raise_on_cloud( `user_get_roles` ).
+
+    DATA(lv_user) = to_upper( c_trim( CONV string( user ) ) ).
+    TRY.
+        DATA(lv_tab) = `AGR_USERS`.
+        SELECT agr_name, from_dat, to_dat
+          FROM (lv_tab)
+          WHERE uname = @lv_user
+          ORDER BY agr_name, from_dat
+          INTO CORRESPONDING FIELDS OF TABLE @lt_agr.
+      CATCH cx_root INTO DATA(x).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = x.
+    ENDTRY.
+
+    IF only_valid = abap_true.
+      DELETE lt_agr WHERE ( from_dat IS NOT INITIAL AND from_dat > sy-datum )
+                       OR ( to_dat IS NOT INITIAL AND to_dat < sy-datum ).
+    ENDIF.
+
+    " the texts in one SELECT per 50 roles - the short text is line 0, a
+    " role without a text in the logon language keeps an empty one
+    TRY.
+        DATA(lv_tab_text) = `AGR_TEXTS`.
+        DATA(lv_in) = ``.
+        DATA(lv_count) = 0.
+        LOOP AT lt_agr INTO DATA(ls_agr).
+          lv_in = COND #( WHEN lv_in IS INITIAL THEN filter_sql_quote( ls_agr-agr_name )
+                          ELSE |{ lv_in },{ filter_sql_quote( ls_agr-agr_name ) }| ).
+          lv_count = lv_count + 1.
+          IF lv_count = 50 OR sy-tabix = lines( lt_agr ).
+            DATA(lv_where) = |AGR_NAME IN ({ lv_in }) AND SPRAS = { filter_sql_quote( sy-langu ) } AND LINE = '00000'|.
+            CLEAR lt_part.
+            SELECT agr_name, text
+              FROM (lv_tab_text)
+              WHERE (lv_where)
+              INTO CORRESPONDING FIELDS OF TABLE @lt_part.
+            INSERT LINES OF lt_part INTO TABLE lt_text.
+            CLEAR lv_in.
+            lv_count = 0.
+          ENDIF.
+        ENDLOOP.
+      CATCH cx_root ##NO_HANDLER.
+    ENDTRY.
+
+    LOOP AT lt_agr INTO ls_agr.
+      DATA(ls_role) = VALUE ty_s_user_role( name       = c_trim( CONV string( ls_agr-agr_name ) )
+                                            valid_from = ls_agr-from_dat
+                                            valid_to   = ls_agr-to_dat ).
+      ASSIGN lt_text[ agr_name = ls_agr-agr_name ] TO FIELD-SYMBOL(<text>).
+      IF sy-subrc = 0.
+        ls_role-text = c_trim( CONV string( <text>-text ) ).
+      ENDIF.
+      INSERT ls_role INTO TABLE result.
+    ENDLOOP.
 
   ENDMETHOD.
 
