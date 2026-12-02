@@ -82,7 +82,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `c_escape_json` | Escapes a text for a JSON string | `val` clike | `result` string |
 | `c_escape_js` | Escape a text for a JavaScript string literal in a script - single- or double-quoted alike | `val` clike | `result` string |
 | `c_escape_xml` | Escape a text for an XML attribute value | `val` clike | `result` string |
-| `c_unescape_xml` | The text of an XML text node or attribute value with its references resolved: the five named entities (&lt; &gt; &amp; &quot | `val` clike | `result` string |
+| `c_unescape_xml` | The text of an XML text node or attribute value with its references resolved | `val` clike | `result` string |
 | `c_filter_chars` | The characters of val that occur in allowed, in their order - an allow-list strip for a value that is reflected back somewhere | `val` clike<br>`allowed` clike | `result` string |
 | `c_cut_at` | val up to the first occurrence of sub - val itself when sub does not occur (unlike substring_before( ), which answers empty then) | `val` clike<br>`sub` clike | `result` string |
 | `c_levenshtein` | Edit distance between two texts | `val1` clike<br>`val2` clike | `result` i |
@@ -209,7 +209,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `http_check_etag_match` | Whether an If-None-Match header matches the current ETag | `if_none_match` clike<br>`etag` clike | `result` abap_bool |
 | `http_get` | Sends a GET request to a URL and returns status, headers and body | `url` clike<br>`[t_header]` ty_t_name_value | `result` ty_s_http_response |
 | `http_post` | Sends a POST request with a body to a URL and returns status, headers and body | `url` clike<br>`body` clike<br>`[content_type]` clike = `application/json`<br>`[t_header]` ty_t_name_value | `result` ty_s_http_response |
-| `url_unescape_x` | the bytes of percent-encoded val - %XX is the byte XX, every other character its UTF-8, a + stays a + (the data of a data URI, RFC 2397 | `val` string | `result` xstring |
+| `url_unescape_x` | the bytes of percent-encoded val - %XX is the byte XX, every other character its UTF-8, a + stays a + (the data of a data URI, RFC 2397; not a form ... | `val` string | `result` xstring |
 | `url_escape` | val for a URL: every byte of its UTF-8 but the unreserved characters A-Z a-z 0-9 - _  | `val` string | `result` string |
 
 ### <a id="zabaputil-cl-util-util-context-internal-tables-and-data-access"></a>Internal tables and data access
@@ -278,7 +278,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `rtti_get_ddic_type_name` | DDIC name of an elementary type descriptor | `type` REF TO cl_abap_datadescr | `result` string |
 | `rtti_get_typedescr_by_data_ref` | Type descriptor of the data a reference points to | `val` REF TO data | `result` REF TO cl_abap_typedescr |
 | `rtti_check_table_standard` | Is the data object behind the reference a STANDARD table | `val` REF TO data | `result` abap_bool |
-| `rtti_check_wide_numbers` | Whether the data object behind a data reference is, or holds anywhere below it (structure components, table lines | `val` REF TO data | `result` abap_bool |
+| `rtti_check_wide_numbers` | Whether the data object behind a data reference is, or holds anywhere below it (structure components, table lines - references are not followed), a ... | `val` REF TO data | `result` abap_bool |
 | `rtti_get_flat_components` | The components of the FLAT structure behind a data reference - the structure itself, or the line of the STANDARD table it points to | `val` REF TO data | `result` ty_t_flat_comp |
 | `rtti_check_namespaced` | Whether the type of the data object behind a data reference names a component with a namespace (`/ABC/FIELD`) | `val` REF TO data | `result` abap_bool |
 | `rtti_get_typedescr_by_data` | Type descriptor of a data object | `val` any | `result` REF TO cl_abap_typedescr |
@@ -430,7 +430,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `cur_amount_to_internal` | Converts an amount from the decimals of its currency to the internal two-decimal form | `val` decfloat34<br>`[currency]` clike<br>`[decimals]` i = -1 | `result` decfloat34 |
 | `unit_convert` | val in unit_from as a value in unit_to | `val` decfloat34<br>`unit_from` clike<br>`unit_to` clike | `result` decfloat34 |
 | `currency_convert` | An amount in currency_from as an amount in currency_to, at the exchange rate of rate_type on date (today when initial) | `val` decfloat34<br>`currency_from` clike<br>`currency_to` clike<br>`[date]` d<br>`[rate_type]` clike = `M` | `result` decfloat34 |
-| `currency_get_decimals` | The decimals of a currency: TCURX on premise, I_Currency on ABAP Cloud - 2 for one the system does not list (SAP's rule | `currency` clike | `result` i |
+| `currency_get_decimals` | The decimals of a currency: TCURX on premise, I_Currency on ABAP Cloud | `currency` clike | `result` i |
 | `unit_get_decimals` | The decimals a unit of measure is shown with: T006-DECAN on premise, I_UnitOfMeasure on ABAP Cloud | `unit` clike | `result` i |
 
 ### <a id="zabaputil-cl-util-util-context-barcodes"></a>Barcodes
@@ -891,7 +891,7 @@ util - xlsx reader and writer An Excel workbook (.xlsx, Office Open XML) written
 | `get_sheet_names` *(instance)* | the names of the sheets, in the order of the workbook | `[no_hidden]` abap_bool | `result` string_table |
 | `get_cells` *(instance)* | Every cell of a sheet that holds a value, row by row | `[sheet]` clike<br>`[index]` i = 1<br>`[range]` clike<br>`[max_rows]` i<br>`[skip_hidden]` abap_bool<br>`[fill_merged]` abap_bool | `result` ty_t_cell |
 | `get_table` *(instance)* | A sheet into a table | `[sheet]` clike<br>`[index]` i = 1<br>`[header_row]` i = 1<br>`[t_column]` ty_t_column<br>`[range]` clike<br>`[max_rows]` i<br>`[skip_hidden]` abap_bool<br>`[table_name]` clike<br>`[date_order]` clike = `DMY` | `result` ANY TABLE<br>`t_error` ty_t_error |
-| `get_table_ref` *(instance)* | A sheet as a table of strings whose components are named after the header row (`Order Id` becomes ORDER_ID | `[sheet]` clike<br>`[index]` i = 1<br>`[header_row]` i = 1<br>`[range]` clike<br>`[max_rows]` i<br>`[skip_hidden]` abap_bool<br>`[table_name]` clike | `result` REF TO data |
+| `get_table_ref` *(instance)* | A sheet as a table of strings whose components are named after the header row (`Order Id` becomes ORDER_ID; a column without a header, or all of them ... | `[sheet]` clike<br>`[index]` i = 1<br>`[header_row]` i = 1<br>`[range]` clike<br>`[max_rows]` i<br>`[skip_hidden]` abap_bool<br>`[table_name]` clike | `result` REF TO data |
 | `rows_open` *(instance)* | The rows of a sheet one at a time, for a sheet that is too large for a table: rows_open( ), then rows_next( ) until eof | `[sheet]` clike<br>`[index]` i = 1<br>`[range]` clike<br>`[skip_hidden]` abap_bool | `result` REF TO zabaputil_cl_util_util_xlsx |
 | `rows_next` *(instance)* | the cells of the next row that holds a value - eof when there is none |  | `t_cell` ty_t_cell<br>`eof` abap_bool |
 | `get_merged` *(instance)* | the merged ranges of a sheet (`A1:D1`) | `[sheet]` clike<br>`[index]` i = 1 | `result` string_table |

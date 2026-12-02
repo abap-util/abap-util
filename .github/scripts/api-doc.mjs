@@ -47,7 +47,8 @@ function docText(lines) {
 function brief(text) {
   const t = text.split(/(?<!\b(?:e\.g|i\.e|etc|incl|resp|vs))\.\s+/)[0].replace(/\.$/, '');
   if (t.length <= 150) return t;
-  const cut = [...t.matchAll(/: | - |; /g)].map((m) => m.index).filter((i) => i >= 40 && i <= 150);
+  const depth = (i) => (t.slice(0, i).match(/\(/g) || []).length - (t.slice(0, i).match(/\)/g) || []).length;
+  const cut = [...t.matchAll(/: | - |; /g)].map((m) => m.index).filter((i) => i >= 40 && i <= 150 && depth(i) === 0);
   if (cut.length) return t.slice(0, cut[cut.length - 1]);
   return `${t.slice(0, t.lastIndexOf(' ', 150))} ...`;
 }
@@ -57,30 +58,36 @@ function brief(text) {
 function statements(path) {
   const src = readFileSync(path, 'utf8').split(/\r?\n/);
   const out = []; let doc = []; let cur = ''; let lit = null; let inPublic = false; let header = null;
+  let start = 0; let no = 0;
+  // where each method is implemented: the line of its METHOD statement
+  const impl = new Map();
+  src.forEach((l, i) => { const m = /^\s*METHOD\s+([A-Za-z0-9_]+)(?:\s+##\S+)*\s*\./i.exec(l); if (m && !impl.has(m[1].toLowerCase())) impl.set(m[1].toLowerCase(), i + 1); });
   const flush = () => {
     const text = cur.replace(/\s+/g, ' ').trim(); cur = '';
     if (!text) return;
     if (/^(CLASS|INTERFACE)\s/i.test(text) && !header) { header = { doc, text }; doc = []; if (/^INTERFACE/i.test(text)) inPublic = true; return; }
     if (/^PUBLIC SECTION$/i.test(text)) { inPublic = true; doc = []; return; }
     if (/^(PROTECTED|PRIVATE) SECTION$/i.test(text) || /^END(CLASS|INTERFACE)$/i.test(text)) { inPublic = false; doc = []; return 'end'; }
-    if (inPublic) out.push({ doc, text });
+    if (inPublic) out.push({ doc, text, line: start });
     doc = [];
   };
   for (const line of src) {
+    no++;
     const t = line.trim();
     if (!lit && !cur.trim() && t.startsWith('"!')) { doc.push(t.slice(2).trim()); continue; }
     if (!lit && (line.startsWith('*') || t.startsWith('"'))) { if (!cur.trim() && !t.startsWith('"!')) doc = []; continue; }
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
+      if (!cur.trim() && /\S/.test(ch)) start = no;
       if (lit) { cur += ch; if (ch === lit) lit = null; continue; }
       if (ch === "'" || ch === '`' || ch === '|') { lit = ch; cur += ch; continue; }
       if (ch === '"') break;
-      if (ch === '.' && (i + 1 === line.length || /\s/.test(line[i + 1]))) { if (flush() === 'end') return { header, list: out }; continue; }
+      if (ch === '.' && (i + 1 === line.length || /\s/.test(line[i + 1]))) { if (flush() === 'end') return { header, list: out, impl }; continue; }
       cur += ch;
     }
     cur += ' ';
   }
-  return { header, list: out };
+  return { header, list: out, impl };
 }
 
 const SECTIONS = ['IMPORTING', 'EXPORTING', 'CHANGING', 'RETURNING', 'RAISING'];
@@ -138,7 +145,7 @@ function parseTypes(text) {
 }
 
 function parseFile(path) {
-  const { header, list } = statements(path);
+  const { header, list, impl } = statements(path);
   if (!header) return { name: null, methods: [] };
   const name = /^(?:CLASS|INTERFACE)\s+(\S+)/i.exec(header.text)[1].toLowerCase();
   const methods = []; const types = [];
@@ -150,7 +157,7 @@ function parseFile(path) {
     const mm = /^(\S+)\s*(.*)$/.exec(m[2]);
     const mname = mm[1].toLowerCase();
     if (/\bREDEFINITION\b/i.test(mm[2]) || mname === 'class_constructor') continue;
-    methods.push({ name: mname, isStatic, text: docText(st.doc), ...parseParams(mm[2]) });
+    methods.push({ name: mname, isStatic, text: docText(st.doc), line: st.line, implLine: impl.get(mname) || null, ...parseParams(mm[2]) });
   }
   return { name, classDoc: docText(header.doc), methods, types, path: relative(root, path).replace(/\\/g, '/') };
 }
@@ -172,7 +179,7 @@ function model() {
       const anyInstance = c.methods.some((m) => !m.isStatic && m.name !== 'constructor');
       const methods = c.methods.map((m) => {
         if (!m.text) problems.push(`${c.name}=>${m.name}: no ABAP Doc`);
-        return { name: m.name, text: brief(m.text), instance: anyInstance && !m.isStatic,
+        return { name: m.name, text: brief(m.text), instance: anyInstance && !m.isStatic, line: m.line, implLine: m.implLine,
                  ins: names([...m.IMPORTING, ...m.CHANGING]), outs: names([...m.EXPORTING, ...m.CHANGING, ...m.RETURNING]) };
       });
       const spec = cfg.topics?.[c.name];
@@ -245,6 +252,8 @@ function html(classes) {
   }
   const body = [];
   for (const c of classes) {
+    // ?plain=1: GitHub then shows the file as source, where a line anchor always lands
+    const src = `${cfg.repository}/blob/${cfg.branch || 'main'}/${c.path}?plain=1`;
     body.push(`<section class="class" id="${c.name}"><h2>${h(c.name)}</h2>`);
     body.push(`<p class="what">${inline(c.what)}. <a href="${cfg.repository}/blob/main/${c.path}">Source</a></p>`);
     for (const t of c.topics) {
@@ -252,7 +261,7 @@ function html(classes) {
       if (t.title) body.push(`<h3>${h(t.title)}</h3>`);
       body.push('<table><thead><tr><th>Method</th><th>What it does</th><th>In</th><th>Out</th></tr></thead><tbody>');
       for (const m of t.methods) {
-        body.push(`<tr data-s="${h(`${m.name} ${m.text}`.toLowerCase())}"><td><code class="m">${h(m.name)}</code>${m.instance ? ' <i>instance</i>' : ''}</td><td>${h(m.text)}</td><td>${params(m.ins)}</td><td>${params(m.outs)}</td></tr>`);
+        body.push(`<tr data-s="${h(`${m.name} ${m.text}`.toLowerCase())}"><td><a class="m" href="${src}#L${m.line}" title="Definition in ${h(c.path)}"><code>${h(m.name)}</code></a>${m.instance ? ' <i>instance</i>' : ''}<div class="go"><a href="${src}#L${m.line}">definition</a>${m.implLine ? ` · <a href="${src}#L${m.implLine}">implementation</a>` : ''}</div></td><td>${h(m.text)}</td><td>${params(m.ins)}</td><td>${params(m.outs)}</td></tr>`);
       }
       body.push('</tbody></table></div>');
     }
@@ -267,6 +276,7 @@ function html(classes) {
     body.push('</section>');
   }
   const notes = ['<b>In</b> are the importing and changing parameters, <b>Out</b> the exporting, changing and returning ones, each with its type. <code>[name]</code> is optional, <code>= value</code> its default.',
+    'A method name opens its <b>definition</b> in the class on GitHub, the link below it the <b>implementation</b>.',
     'A type <code>ty_...</code> is a public type of the same class, listed under <b>Types</b> at the end of its section. The whole API as data: <a href="api.json">api.json</a>.',
     'Every method is static unless its row says <i>instance</i>.', ...(cfg.notes || []).map(inline)];
   return `<!DOCTYPE html>
@@ -307,7 +317,8 @@ td:first-child { white-space:nowrap; } td:nth-child(2) { min-width:260px; }
 td:nth-child(3), td:nth-child(4) { width:24%; overflow-wrap:anywhere; }
 .t { color:var(--mute); font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
 details.types { margin-top:14px; } details.types summary { cursor:pointer; color:var(--mute); font-size:14px; } details.types td:nth-child(2) { width:auto; }
-.m { color:var(--acc); font-weight:600; }
+.m, .m code { color:var(--acc); font-weight:600; }
+.go { font-size:12px; margin-top:2px; } .go, .go a { color:var(--mute); } .go a:hover { color:var(--acc); }
 i { color:var(--mute); font-size:12px; }
 [hidden] { display:none !important; }
 @media (max-width:900px) { .layout { display:block; } nav { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); } main { padding:20px 14px 60px; } td:first-child { white-space:normal; } }
