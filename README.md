@@ -248,6 +248,11 @@ DATA(lv_csv) = zabaputil_cl_util_util_context=>itab_get_csv_by_itab( lt_flights 
 
 " CSV to internal table (returns data reference)
 DATA(lr_itab) = zabaputil_cl_util_util_context=>itab_get_itab_by_csv( lv_csv ).
+
+" CSV as a grid of cell texts, the header row untouched (`Order date`, not ORDER_DATE) -
+" quoted cells, doubled quotes, CRLF / LF, a byte order mark; empty rows are left out
+DATA(lt_cells) = zabaputil_cl_util_util_context=>csv_get_cells( val = lv_csv separator = `;` ).
+DATA(lt_header) = lt_cells[ 1 ].
 ```
 
 ###### XLSX / Excel
