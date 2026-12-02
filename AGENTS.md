@@ -129,6 +129,21 @@ src/
 
 Every class has a `.testclasses.abap` file. The master carries the **full** test suite — every method, all three targets — and is the only place where a vendored method is guaranteed to be covered. Consumers may additionally test their own copy (abap2UI5 does, for the subset it vendors); that does not replace the coverage here, and a method synced back from a consumer needs its tests written in this repository.
 
+## API.md and the API page
+
+[API.md](API.md) lists every public method with one line on what it does and its parameters. It is **generated** -
+`npm run api` writes it from the ABAP Doc of the classes (`.github/scripts/api-doc.mjs`), the workflow `api` fails
+while it is not current and publishes the same content as a page to GitHub Pages on every push to `main`.
+
+- **Every public method has ABAP Doc**, and its first sentence says what the method does - that
+  sentence is the row. Details, parameters and examples follow behind it; they stay in the class.
+- A new or changed public method: write the comment, run `npm run api`, commit `API.md` with the change.
+- Never edit `API.md` by hand. Texts that are not in a class - the introduction, the text of a class without
+  ABAP Doc of its own, the topics the methods of the context class are sorted into by prefix - are in `.github/api-doc.json`.
+- The script is the same file in abap-util/technical-api and abap-util/business-api; change it in both.
+- The README stays short: what the repository is, the copy-don't-depend model, the link to the API. Calls by
+  topic are in [EXAMPLES.md](EXAMPLES.md).
+
 ## PDF: abap-util/abap-pdf
 
 The PDF classes (`zabaputil_cl_util_pdf*`, `zabaputil_if_util_pdf_*`) were `src/01/` of this catalog until 2026-11 and are now [abap-util/abap-pdf](https://github.com/abap-util/abap-pdf), with their names, their tests and the validation by veraPDF and Mustang. abap-pdf is a consumer of this catalog: a trimmed copy of the context class (`zabaputil_cl_util_pdf_context`) and of the exception (`zabaputil_cx_util_pdf_error`), listed in its `.github/abap-util.json`. The methods the PDF classes call stay here and keep their tests here - `zlib_compress`, `hash_calculate_raw`, `uuid_get_c32`, `barcode_gs1_build`, the RTTI helpers - and a change to one of them is taken over by abap-pdf.

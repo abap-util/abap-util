@@ -22,6 +22,7 @@ CLASS zabaputil_cl_util_util_range DEFINITION PUBLIC
         less_than            TYPE string VALUE `LT`,
       END OF options.
 
+    "! Range row: equal to the value
     CLASS-METHODS eq
       IMPORTING
         val           TYPE clike
@@ -29,6 +30,7 @@ CLASS zabaputil_cl_util_util_range DEFINITION PUBLIC
       RETURNING
         VALUE(result) TYPE zabaputil_cl_util_util_context=>ty_s_range.
 
+    "! Range row: not equal to the value
     CLASS-METHODS ne
       IMPORTING
         val           TYPE clike
@@ -36,6 +38,7 @@ CLASS zabaputil_cl_util_util_range DEFINITION PUBLIC
       RETURNING
         VALUE(result) TYPE zabaputil_cl_util_util_context=>ty_s_range.
 
+    "! Range row: between low and high
     CLASS-METHODS bt
       IMPORTING
         low           TYPE clike
@@ -44,6 +47,7 @@ CLASS zabaputil_cl_util_util_range DEFINITION PUBLIC
       RETURNING
         VALUE(result) TYPE zabaputil_cl_util_util_context=>ty_s_range.
 
+    "! Range row: matches the pattern
     CLASS-METHODS cp
       IMPORTING
         val           TYPE clike
@@ -51,6 +55,7 @@ CLASS zabaputil_cl_util_util_range DEFINITION PUBLIC
       RETURNING
         VALUE(result) TYPE zabaputil_cl_util_util_context=>ty_s_range.
 
+    "! Range row: greater than the value
     CLASS-METHODS gt
       IMPORTING
         val           TYPE clike
@@ -58,6 +63,7 @@ CLASS zabaputil_cl_util_util_range DEFINITION PUBLIC
       RETURNING
         VALUE(result) TYPE zabaputil_cl_util_util_context=>ty_s_range.
 
+    "! Range row: greater than or equal to the value
     CLASS-METHODS ge
       IMPORTING
         val           TYPE clike
@@ -65,6 +71,7 @@ CLASS zabaputil_cl_util_util_range DEFINITION PUBLIC
       RETURNING
         VALUE(result) TYPE zabaputil_cl_util_util_context=>ty_s_range.
 
+    "! Range row: less than the value
     CLASS-METHODS lt
       IMPORTING
         val           TYPE clike
@@ -72,6 +79,7 @@ CLASS zabaputil_cl_util_util_range DEFINITION PUBLIC
       RETURNING
         VALUE(result) TYPE zabaputil_cl_util_util_context=>ty_s_range.
 
+    "! Range row: less than or equal to the value
     CLASS-METHODS le
       IMPORTING
         val           TYPE clike
@@ -79,17 +87,20 @@ CLASS zabaputil_cl_util_util_range DEFINITION PUBLIC
       RETURNING
         VALUE(result) TYPE zabaputil_cl_util_util_context=>ty_s_range.
 
+    "! Renders several ranges, one per field, as one WHERE clause
     CLASS-METHODS get_sql_multi
       IMPORTING
         t_sql         TYPE string_table
       RETURNING
         VALUE(result) TYPE string.
 
+    "! Takes a field name and a reference to its range table
     METHODS constructor
       IMPORTING
         iv_fieldname TYPE clike
         ir_range     TYPE REF TO data.
 
+    "! Renders the range as the WHERE condition of its field
     METHODS get_sql
       RETURNING
         VALUE(result) TYPE string.

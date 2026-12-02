@@ -5,40 +5,47 @@ CLASS zabaputil_cl_util_util_log DEFINITION
 
   PUBLIC SECTION.
 
+    "! Adds the messages found in any data (exception, BAPIRET, sy, text, ...) to the log
     METHODS add
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_log.
 
+    "! Adds a text as information
     METHODS info
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_log.
 
+    "! Adds a text as error
     METHODS error
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_log.
 
+    "! Adds a text as warning
     METHODS warning
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_log.
 
+    "! Adds a text as success message
     METHODS success
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_log.
 
+    "! Removes all messages from the log
     METHODS clear
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_log.
 
+    "! True if the log holds a message of type E, A or X
     METHODS has_error
       RETURNING
         VALUE(result) TYPE abap_bool.
@@ -64,6 +71,7 @@ CLASS zabaputil_cl_util_util_log DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_util_log.
 
+    "! Number of messages in the log
     METHODS count
       RETURNING
         VALUE(result) TYPE i.
@@ -85,12 +93,14 @@ CLASS zabaputil_cl_util_util_log DEFINITION
       RETURNING
         VALUE(result)        TYPE string.
 
+    "! Adds the messages of an application log (BAL) to the log
     METHODS bal_read
       IMPORTING
         object    TYPE clike
         subobject TYPE clike
         id        TYPE clike.
 
+    "! The log as CSV
     METHODS to_csv
       RETURNING
         VALUE(result) TYPE string.
@@ -98,10 +108,12 @@ CLASS zabaputil_cl_util_util_log DEFINITION
     " the log as an Excel workbook (conv_get_xlsx_by_itab). An xstring
     " since 2026-11: it was declared as a string while the method always
     " raised "not implemented", so no caller can have used its value
+    "! The log as XLSX workbook
     METHODS to_xlsx
       RETURNING
         VALUE(result) TYPE xstring.
 
+    "! The log as message table
     METHODS to_msg
       RETURNING
         VALUE(result) TYPE zabaputil_cl_util_util_context=>ty_t_msg.
@@ -125,6 +137,7 @@ CLASS zabaputil_cl_util_util_log DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_bapiret.
 
+    "! The log as text, one line per message
     METHODS to_string
       RETURNING
         VALUE(result) TYPE string.
