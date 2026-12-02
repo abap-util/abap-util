@@ -131,9 +131,13 @@ Every class has a `.testclasses.abap` file. The master carries the **full** test
 
 ## API.md and the API page
 
-[API.md](API.md) lists every public method with one line on what it does and its parameters. It is **generated** -
+[API.md](API.md) lists every public method with one line on what it does and its parameters with their types,
+and the public types of every class. It is **generated** -
 `npm run api` writes it from the ABAP Doc of the classes (`.github/scripts/api-doc.mjs`), the workflow `api` fails
 while it is not current and publishes the same content as a page to GitHub Pages on every push to `main`.
+
+The context class has more than 20,000 lines: to find a method, or to see whether one exists before writing it,
+read `API.md` (one line per method, with the types of its parameters), then the class.
 
 - **Every public method has ABAP Doc**, and its first sentence says what the method does - that
   sentence is the row. Details, parameters and examples follow behind it; they stay in the class.

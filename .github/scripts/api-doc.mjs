@@ -5,7 +5,8 @@
 //
 //   node .github/scripts/api-doc.mjs           write API.md
 //   node .github/scripts/api-doc.mjs --check   fail if API.md is not current
-//   node .github/scripts/api-doc.mjs --html <dir>  write <dir>/index.html, the same content as a page
+//   node .github/scripts/api-doc.mjs --html <dir>  write <dir>/index.html, the same content as a page,
+//                                                  and <dir>/api.json, the same as data
 //   node .github/scripts/api-doc.mjs --missing     list public methods without ABAP Doc
 //
 // .github/api-doc.json: title and intro, the folders left out, the groups of
@@ -51,81 +52,112 @@ function brief(text) {
   return `${t.slice(0, t.lastIndexOf(' ', 150))} ...`;
 }
 
-function parseParams(decl) {
-  // decl: everything between the method name and the closing period
-  const groups = { IMPORTING: [], EXPORTING: [], CHANGING: [], RETURNING: [], RAISING: [] };
-  let cur = null;
-  const tokens = decl.replace(/"[^\n]*/g, '').split(/\s+/).filter(Boolean);
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i].toUpperCase();
-    if (t in groups) { cur = t; continue; }
-    if (t === 'REDEFINITION' || t === 'ABSTRACT' || t === 'FINAL' || t === 'FOR' || t === 'DEFAULT' && cur === null) continue;
-    if (!cur) continue;
-    if (cur === 'RAISING') { groups.RAISING.push(tokens[i].toLowerCase()); continue; }
-    const next = (tokens[i + 1] || '').toUpperCase();
-    if (next === 'TYPE' || next === 'LIKE') {
-      let name = tokens[i].replace(/^!/, '');
-      const m = /^VALUE\((.*)\)$/i.exec(name);
-      if (m) name = m[1];
-      const p = { name: name.toLowerCase(), optional: false };
-      groups[cur].push(p);
-      // look ahead for OPTIONAL / DEFAULT up to the next parameter or section
-      for (let j = i + 2; j < tokens.length; j++) {
-        const u = tokens[j].toUpperCase();
-        if (u in groups) break;
-        if ((tokens[j + 1] || '').toUpperCase() === 'TYPE' || (tokens[j + 1] || '').toUpperCase() === 'LIKE') break;
-        if (u === 'OPTIONAL' || u === 'DEFAULT') p.optional = true;
-      }
+// the statements of the public section: [{ doc: [...], text }] - comments and
+// pragmas taken out, literals kept, the "! lines in front of a statement kept
+function statements(path) {
+  const src = readFileSync(path, 'utf8').split(/\r?\n/);
+  const out = []; let doc = []; let cur = ''; let lit = null; let inPublic = false; let header = null;
+  const flush = () => {
+    const text = cur.replace(/\s+/g, ' ').trim(); cur = '';
+    if (!text) return;
+    if (/^(CLASS|INTERFACE)\s/i.test(text) && !header) { header = { doc, text }; doc = []; if (/^INTERFACE/i.test(text)) inPublic = true; return; }
+    if (/^PUBLIC SECTION$/i.test(text)) { inPublic = true; doc = []; return; }
+    if (/^(PROTECTED|PRIVATE) SECTION$/i.test(text) || /^END(CLASS|INTERFACE)$/i.test(text)) { inPublic = false; doc = []; return 'end'; }
+    if (inPublic) out.push({ doc, text });
+    doc = [];
+  };
+  for (const line of src) {
+    const t = line.trim();
+    if (!lit && !cur.trim() && t.startsWith('"!')) { doc.push(t.slice(2).trim()); continue; }
+    if (!lit && (line.startsWith('*') || t.startsWith('"'))) { if (!cur.trim() && !t.startsWith('"!')) doc = []; continue; }
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (lit) { cur += ch; if (ch === lit) lit = null; continue; }
+      if (ch === "'" || ch === '`' || ch === '|') { lit = ch; cur += ch; continue; }
+      if (ch === '"') break;
+      if (ch === '.' && (i + 1 === line.length || /\s/.test(line[i + 1]))) { if (flush() === 'end') return { header, list: out }; continue; }
+      cur += ch;
     }
+    cur += ' ';
   }
+  return { header, list: out };
+}
+
+const SECTIONS = ['IMPORTING', 'EXPORTING', 'CHANGING', 'RETURNING', 'RAISING'];
+
+// the words of a statement, a literal ('..', `..`, |..|) as one word
+function words(text) {
+  return text.match(/'(?:[^']|'')*'|`(?:[^`]|``)*`|\|[^|]*\||\S+/g) || [];
+}
+
+function parseParams(decl) {
+  const groups = { IMPORTING: [], EXPORTING: [], CHANGING: [], RETURNING: [], RAISING: [] };
+  const tok = words(decl).filter((t) => !/^##/.test(t));
+  const isType = (t) => /^(TYPE|LIKE)$/i.test(t || '');
+  let cur = null; let p = null; let part = null;
+  for (let i = 0; i < tok.length; i++) {
+    const u = tok[i].toUpperCase();
+    if (SECTIONS.includes(u)) { cur = u; p = null; continue; }
+    if (!cur) continue;
+    if (cur === 'RAISING') { groups.RAISING.push(tok[i].toLowerCase()); continue; }
+    // a parameter is the word in front of TYPE or LIKE
+    // (`type TYPE clike` is a parameter called type: the word in front of it is not one)
+    if (isType(tok[i + 1]) && !isType(tok[i + 2]) && !(part === 'type' && p && p.type.length === 0)) {
+      let name = tok[i].replace(/^!/, '');
+      const m = /^(?:VALUE|REFERENCE)\((.*)\)$/i.exec(name);
+      if (m) name = m[1];
+      p = { name: name.toLowerCase(), optional: false, type: [], def: null }; part = null;
+      groups[cur].push(p);
+      continue;
+    }
+    if (!p) continue;
+    if (isType(tok[i])) { part = 'type'; if (u === 'LIKE') p.type.push('LIKE'); continue; }
+    if (u === 'OPTIONAL') { p.optional = true; part = null; continue; }
+    if (u === 'DEFAULT' && part !== 'def' && !/^(WITH)$/i.test(tok[i - 1])) { p.optional = true; part = 'def'; continue; }
+    if (part === 'type') p.type.push(tok[i]);
+    else if (part === 'def' && p.def === null) p.def = tok[i];
+  }
+  const tidy = (t) => t.map((x) => (/^[A-Z-]+$/.test(x) ? x : x.toLowerCase())).join(' ');
+  for (const g of SECTIONS.slice(0, 4)) for (const q of groups[g]) q.type = tidy(q.type);
   return groups;
 }
 
-function parseFile(path) {
-  const src = readFileSync(path, 'utf8').split(/\r?\n/);
-  const isIntf = /\.intf\.abap$/.test(path);
-  let name = null; let classDoc = ''; const methods = [];
-  let pub = isIntf; let doc = []; let i = 0;
-  for (; i < src.length; i++) {
-    const line = src[i]; const t = line.trim();
-    if (!name) {
-      const m = /^(CLASS|INTERFACE)\s+(\S+?)[\s.]/i.exec(t + ' ');
-      if (m && (isIntf || /DEFINITION/i.test(t))) { name = m[2].toLowerCase(); classDoc = docText(doc); doc = []; continue; }
-      if (t.startsWith('"!')) doc.push(t.slice(2).trim()); else if (t) doc = [];
-      continue;
-    }
-    if (/^PUBLIC SECTION\./i.test(t)) { pub = true; doc = []; continue; }
-    if (/^(PROTECTED|PRIVATE) SECTION\./i.test(t) || /^END(CLASS|INTERFACE)\./i.test(t)) break;
-    if (!pub) continue;
-    if (t.startsWith('"!')) { doc.push(t.slice(2).trim()); continue; }
-    const m = /^(CLASS-METHODS|METHODS)\s+(.*)$/i.exec(t);
-    if (m) {
-      const isStatic = /^CLASS-/i.test(m[1]);
-      // the statement up to its period; `METHODS: a ..., b ... .` is a chain
-      let stmt = m[2];
-      while (!/\.\s*(".*)?$/.test(src[i].replace(/"[^\n]*$/, '').trimEnd() + ' '.trimEnd()) && i + 1 < src.length) {
-        if (/\.\s*$/.test(src[i].replace(/\s+"[^"]*$/, '').trimEnd())) break;
-        i++; stmt += '\n' + src[i];
-      }
-      stmt = stmt.replace(/\s+"[^\n]*/g, '').trim().replace(/\.$/, '');
-      const chain = stmt.startsWith(':') ? stmt.slice(1).split(/,\s*\n/) : [stmt];
-      for (const one of chain) {
-        const mm = /^\s*(\S+)([\s\S]*)$/.exec(one.trim());
-        if (!mm) continue;
-        const mname = mm[1].toLowerCase();
-        if (/REDEFINITION/i.test(mm[2]) || mname === 'class_constructor') continue;
-        methods.push({ name: mname, isStatic, text: docText(doc), ...parseParams(mm[2]) });
-      }
-      doc = [];
-      continue;
-    }
-    if (t && !t.startsWith('"') && !t.startsWith('*')) doc = [];
+// TYPES statements -> [{ name, def }]; a structure lists its components
+function parseTypes(text) {
+  const out = []; let struct = null;
+  const body = text.replace(/^TYPES:?\s*/i, '');
+  for (const part of body.split(/,\s+/)) {
+    const t = part.trim(); let m;
+    if ((m = /^BEGIN OF (\S+)/i.exec(t))) { if (!struct) struct = { name: m[1].toLowerCase(), comps: [], depth: 0 }; else struct.depth++; continue; }
+    if (/^END OF /i.test(t)) { if (struct && struct.depth === 0) { out.push({ name: struct.name, comps: struct.comps }); struct = null; } else if (struct) struct.depth--; continue; }
+    if (!(m = /^(\S+)\s+(TYPE|LIKE)\s+(.*)$/i.exec(t))) { if (struct && /^INCLUDE /i.test(t)) struct.comps.push({ name: '...', type: t.toLowerCase() }); continue; }
+    const type = m[3].replace(/\s+##\S+/g, '').split(' ').map((x) => (/^[A-Z-]+$/.test(x) ? x : x.toLowerCase())).join(' ');
+    if (struct) { if (struct.depth === 0) struct.comps.push({ name: m[1].toLowerCase(), type }); } else out.push({ name: m[1].toLowerCase(), def: type });
   }
-  return { name, classDoc, methods, path: relative(root, path).replace(/\\/g, '/') };
+  return out;
+}
+
+function parseFile(path) {
+  const { header, list } = statements(path);
+  if (!header) return { name: null, methods: [] };
+  const name = /^(?:CLASS|INTERFACE)\s+(\S+)/i.exec(header.text)[1].toLowerCase();
+  const methods = []; const types = [];
+  for (const st of list) {
+    let m;
+    if (/^TYPES\b/i.test(st.text)) { types.push(...parseTypes(st.text)); continue; }
+    if (!(m = /^(CLASS-METHODS|METHODS):?\s+(.*)$/i.exec(st.text))) continue;
+    const isStatic = /^CLASS-/i.test(m[1]);
+    const mm = /^(\S+)\s*(.*)$/.exec(m[2]);
+    const mname = mm[1].toLowerCase();
+    if (/\bREDEFINITION\b/i.test(mm[2]) || mname === 'class_constructor') continue;
+    methods.push({ name: mname, isStatic, text: docText(st.doc), ...parseParams(mm[2]) });
+  }
+  return { name, classDoc: docText(header.doc), methods, types, path: relative(root, path).replace(/\\/g, '/') };
 }
 
 const hidden = new Set(cfg.commonParams || []);
-const names = (list) => list.filter((p) => !hidden.has(p.name)).map((p) => (p.optional ? `[${p.name}]` : p.name));
+const names = (list) => list.filter((p) => !hidden.has(p.name))
+  .map((p) => ({ name: p.optional ? `[${p.name}]` : p.name, type: p.type + (p.def !== null ? ` = ${p.def}` : '') }));
 
 // classes -> [{ group, name, what, path, topics: [{ title, methods: [{ name, text, ins, outs, instance }] }] }]
 function model() {
@@ -156,7 +188,7 @@ function model() {
         }
         topics = [...topics, other].filter((t) => t.methods.length);
       }
-      out.push({ group: g.title, name: c.name, what, path: c.path, count: methods.length, topics });
+      out.push({ group: g.title, name: c.name, what, path: c.path, count: methods.length, topics, types: c.types });
     }
   }
   const left = classes.filter((c) => !c.used).map((c) => c.name);
@@ -164,13 +196,15 @@ function model() {
   return { classes: out, problems };
 }
 
-const code = (list) => list.map((n) => `\`${n}\``).join(', ');
+const code = (list) => list.map((p) => `\`${p.name}\` ${esc(p.type)}`).join('<br>');
+const typeDef = (t) => (t.comps ? t.comps.map((c) => `\`${c.name}\` ${esc(c.type)}`).join('<br>') : esc(t.def));
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 function markdown(classes) {
   const out = [`# ${cfg.title}`, '', ...cfg.intro.flatMap((p) => [p, '']), '## How to read this', ''];
   out.push('- One section per class, one row per public method, in the order of the source.');
-  out.push('- **In** are the importing and changing parameters, **Out** the exporting, changing and returning ones. `[name]` is optional.');
+  out.push('- **In** are the importing and changing parameters, **Out** the exporting, changing and returning ones, each with its type. `[name]` is optional, `= value` its default.');
+  out.push('- A type `ty_...` is a public type of the same class, listed under **Types** at the end of its section; `class=>ty_...` is one of another class.');
   out.push('- Every method is static unless its row says *instance*.');
   for (const l of cfg.notes || []) out.push(`- ${l}`);
   out.push('- This file is generated from the ABAP Doc of the classes (`npm run api`). Change the comment in the class, not this file.', '');
@@ -186,6 +220,11 @@ function markdown(classes) {
       for (const m of t.methods) out.push(`| \`${m.name}\`${m.instance ? ' *(instance)*' : ''} | ${esc(m.text)} | ${code(m.ins)} | ${code(m.outs)} |`);
       out.push('');
     }
+    if (c.types.length) {
+      out.push(`### <a id="${slug(`${c.name} types`)}"></a>Types`, '', '| Type | Definition |', '|---|---|');
+      for (const t of c.types) out.push(`| \`${t.name}\` | ${typeDef(t)} |`);
+      out.push('');
+    }
   }
   return out.join('\n');
 }
@@ -197,7 +236,7 @@ const inline = (s) => h(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\
 
 function html(classes) {
   const total = classes.reduce((a, c) => a + c.count, 0);
-  const params = (list) => list.map((n) => `<code>${h(n)}</code>`).join(' ');
+  const params = (list) => list.map((p) => `<div><code>${h(p.name)}</code> <span class="t">${h(p.type)}</span></div>`).join('');
   const nav = []; let last = null;
   for (const c of classes) {
     if (c.group !== last) { nav.push(`<h4>${h(c.group)}</h4>`); last = c.group; }
@@ -217,9 +256,18 @@ function html(classes) {
       }
       body.push('</tbody></table></div>');
     }
+    if (c.types.length) {
+      body.push('<details class="types"><summary>Types (' + c.types.length + ')</summary><table><thead><tr><th>Type</th><th>Definition</th></tr></thead><tbody>');
+      for (const t of c.types) {
+        const def = t.comps ? t.comps.map((x) => `<div><code>${h(x.name)}</code> <span class="t">${h(x.type)}</span></div>`).join('') : `<span class="t">${h(t.def)}</span>`;
+        body.push(`<tr><td><code class="m">${h(t.name)}</code></td><td>${def}</td></tr>`);
+      }
+      body.push('</tbody></table></details>');
+    }
     body.push('</section>');
   }
-  const notes = ['<b>In</b> are the importing and changing parameters, <b>Out</b> the exporting, changing and returning ones. <code>[name]</code> is optional.',
+  const notes = ['<b>In</b> are the importing and changing parameters, <b>Out</b> the exporting, changing and returning ones, each with its type. <code>[name]</code> is optional, <code>= value</code> its default.',
+    'A type <code>ty_...</code> is a public type of the same class, listed under <b>Types</b> at the end of its section. The whole API as data: <a href="api.json">api.json</a>.',
     'Every method is static unless its row says <i>instance</i>.', ...(cfg.notes || []).map(inline)];
   return `<!DOCTYPE html>
 <html lang="en">
@@ -256,7 +304,9 @@ table { width:100%; border-collapse:collapse; font-size:14px; }
 th { text-align:left; font-weight:600; color:var(--mute); font-size:12px; padding:6px 10px; border-bottom:1px solid var(--line); }
 td { padding:6px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
 td:first-child { white-space:nowrap; } td:nth-child(2) { min-width:260px; }
-td:nth-child(3), td:nth-child(4) { color:var(--mute); width:22%; overflow-wrap:anywhere; }
+td:nth-child(3), td:nth-child(4) { width:24%; overflow-wrap:anywhere; }
+.t { color:var(--mute); font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+details.types { margin-top:14px; } details.types summary { cursor:pointer; color:var(--mute); font-size:14px; } details.types td:nth-child(2) { width:auto; }
 .m { color:var(--acc); font-weight:600; }
 i { color:var(--mute); font-size:12px; }
 [hidden] { display:none !important; }
@@ -277,13 +327,13 @@ ${body.join('\n')}
 </div>
 <script>
 const q = document.getElementById('q'), n = document.getElementById('n');
-const rows = [...document.querySelectorAll('tbody tr')];
+const rows = [...document.querySelectorAll('.topic tbody tr')];
 q.addEventListener('input', () => {
   const words = q.value.toLowerCase().split(/\\s+/).filter(Boolean);
   let hit = 0;
   for (const r of rows) { const ok = words.every((w) => r.dataset.s.includes(w)); r.hidden = !ok; if (ok) hit++; }
   for (const t of document.querySelectorAll('.topic')) t.hidden = !t.querySelector('tbody tr:not([hidden])');
-  for (const s of document.querySelectorAll('section.class')) s.hidden = !s.querySelector('tbody tr:not([hidden])');
+  for (const s of document.querySelectorAll('section.class')) s.hidden = !s.querySelector('.topic tbody tr:not([hidden])');
   n.textContent = words.length ? hit + ' of ${total} methods' : '${classes.length} classes, ${total} methods';
 });
 </script>
@@ -315,6 +365,7 @@ if (process.argv.includes('--check')) {
   const dir = join(root, arg('--html'));
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'index.html'), html(classes));
+  writeFileSync(join(dir, 'api.json'), `${JSON.stringify({ title: cfg.title, repository: cfg.repository, notes: cfg.notes || [], classes }, null, 1)}\n`);
   console.log(`${arg('--html')}/index.html written (${classes.length} classes, ${total} methods).`);
 } else {
   writeFileSync(target, text);
