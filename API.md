@@ -18,7 +18,7 @@ abap-util is consumed as a renamed copy, not as an installed dependency: a proje
 | Area | Class | What it is for | Methods |
 |---|---|---|---|
 | util | [`zabaputil_cl_util_util_ai`](#zabaputil_cl_util_util_ai) | A language model behind one call | 6 |
-| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 459 |
+| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 461 |
 | util | [`zabaputil_cl_util_util_db`](#zabaputil_cl_util_util_db) | Key / value persistence in table `zabaputil_t_91`: any data, stored as XML under a user and up to three handles | 5 |
 | util | [`zabaputil_cl_util_util_http`](#zabaputil_cl_util_util_http) | HTTP in both directions: the request and response of an inbound handler, and an outbound client - `if_http_*` on-premise, `if_web_http_*` on ABAP Cloud | 16 |
 | util | [`zabaputil_cl_util_util_log`](#zabaputil_cl_util_util_log) | A message collector: takes messages of any kind and hands them back as table, text, CSV or XLSX | 18 |
@@ -370,6 +370,8 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `error_get_source_position` | Program, include and line where an exception was raised | `val` REF TO cx_root | `result` string |
 | `error_get_attributes` | Public attributes of an exception object as name / value rows | `val` REF TO cx_root | `result` ty_t_name_value |
 | `msg_get_text` | Text of the first message in any data (see msg_get_t) | `val` any<br>`[val2]` any | `result` string |
+| `msg_get_texts` | The texts of all messages in any data (see msg_get_t), one line each - messages without a text are left out | `val` any<br>`[val2]` any | `result` string_table |
+| `ui5_get_msg_t` | The messages in any data (see msg_get_t) with their UI5 message type (Error, Warning, Success, Information) | `val` any<br>`[val2]` any | `result` ty_t_ui5_msg |
 | `msg_get_by_sy` | The message in sy-msgid, sy-msgno, sy-msgty and sy-msgv1 to 4 |  | `result` ty_t_msg |
 | `msg_map` | Sets one message component (id, no, type, text, v1..4, ...) by its name in any message structure | `name` clike<br>`val` data<br>`msg` ty_s_msg | `result` ty_s_msg |
 
@@ -624,6 +626,8 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 
 | Type | Definition |
 |---|---|
+| `ty_s_ui5_msg` | `type` string<br>`text` string |
+| `ty_t_ui5_msg` | STANDARD TABLE OF ty_s_ui5_msg WITH EMPTY KEY |
 | `ty_s_name_value` | `n` string<br>`v` string |
 | `ty_t_name_value` | STANDARD TABLE OF ty_s_name_value WITH EMPTY KEY |
 | `ty_s_token` | `key` string<br>`text` string<br>`visible` abap_bool<br>`selkz` abap_bool<br>`editable` abap_bool |

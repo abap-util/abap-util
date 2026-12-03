@@ -16,6 +16,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         i TYPE string VALUE `Information` ##NO_TEXT,
       END OF cs_ui5_msg_type.
 
+    "! A message as a UI5 control shows it: the UI5 message type and the text
+    TYPES:
+      BEGIN OF ty_s_ui5_msg,
+        type TYPE string,
+        text TYPE string,
+      END OF ty_s_ui5_msg.
+    TYPES ty_t_ui5_msg TYPE STANDARD TABLE OF ty_s_ui5_msg WITH EMPTY KEY.
+
     " Environment-abstracted character/format constants. Callers must read
     " these from z2ui5_cl_util instead of referencing cl_abap_char_utilities /
     " cl_abap_format directly, so the dependency on those SAP standard classes
@@ -3193,6 +3201,25 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         val2          TYPE any OPTIONAL
       RETURNING
         VALUE(result) TYPE string.
+
+    "! The texts of all messages in any data (see msg_get_t), one line
+    "! each - messages without a text are left out
+    CLASS-METHODS msg_get_texts
+      IMPORTING
+        val           TYPE any
+        val2          TYPE any OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string_table.
+
+    "! The messages in any data (see msg_get_t) with their UI5 message type
+    "! (Error, Warning, Success, Information) - for a MessageStrip, a
+    "! MessageView or a list; messages without a text are left out
+    CLASS-METHODS ui5_get_msg_t
+      IMPORTING
+        val           TYPE any
+        val2          TYPE any OPTIONAL
+      RETURNING
+        VALUE(result) TYPE ty_t_ui5_msg.
 
     "! The message in sy-msgid, sy-msgno, sy-msgty and sy-msgv1 to 4
     CLASS-METHODS msg_get_by_sy
@@ -13601,6 +13628,30 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
     IF lt_msg IS NOT INITIAL.
       result = lt_msg[ 1 ]-text.
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD msg_get_texts.
+
+    DATA(lt_msg) = msg_get_t( val  = val
+                              val2 = val2 ).
+    LOOP AT lt_msg INTO DATA(ls_msg) WHERE text IS NOT INITIAL.
+      INSERT ls_msg-text INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD ui5_get_msg_t.
+
+    DATA ls_result TYPE ty_s_ui5_msg.
+
+    DATA(lt_msg) = msg_get_t( val  = val
+                              val2 = val2 ).
+    LOOP AT lt_msg INTO DATA(ls_msg) WHERE text IS NOT INITIAL.
+      ls_result-type = ui5_get_msg_type( ls_msg-type ).
+      ls_result-text = ls_msg-text.
+      INSERT ls_result INTO TABLE result.
+    ENDLOOP.
 
   ENDMETHOD.
 

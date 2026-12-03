@@ -7467,6 +7467,7 @@ CLASS ltcl_bapi_ops DEFINITION FINAL
     METHODS alpha_out               FOR TESTING.
     METHODS number_to_string_short  FOR TESTING.
     METHODS comp_as_string          FOR TESTING.
+    METHODS msg_texts_and_ui5       FOR TESTING.
 
 ENDCLASS.
 
@@ -7718,6 +7719,34 @@ CLASS ltcl_bapi_ops IMPLEMENTATION.
                                              zero_as_blank = abap_true ) ).
     cl_abap_unit_assert=>assert_equals( exp = `7`
                                         act = zabaputil_cl_util_util_context=>conv_number_to_string_short( 7 ) ).
+
+  ENDMETHOD.
+
+  METHOD msg_texts_and_ui5.
+
+    DATA lt_bapiret TYPE STANDARD TABLE OF bapiret2 WITH DEFAULT KEY.
+    DATA ls_bapiret TYPE bapiret2.
+
+    ls_bapiret-type    = `E`.
+    ls_bapiret-message = `first`.
+    INSERT ls_bapiret INTO TABLE lt_bapiret.
+    ls_bapiret-type    = `W`.
+    ls_bapiret-message = `second`.
+    INSERT ls_bapiret INTO TABLE lt_bapiret.
+
+    DATA(lt_text) = zabaputil_cl_util_util_context=>msg_get_texts( lt_bapiret ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lines( lt_text ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `second`
+                                        act = lt_text[ 2 ] ).
+
+    DATA(lt_ui5) = zabaputil_cl_util_util_context=>ui5_get_msg_t( lt_bapiret ).
+    cl_abap_unit_assert=>assert_equals( exp = `Error`
+                                        act = lt_ui5[ 1 ]-type ).
+    cl_abap_unit_assert=>assert_equals( exp = `Warning`
+                                        act = lt_ui5[ 2 ]-type ).
+    cl_abap_unit_assert=>assert_equals( exp = `first`
+                                        act = lt_ui5[ 1 ]-text ).
 
   ENDMETHOD.
 
