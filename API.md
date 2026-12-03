@@ -18,7 +18,7 @@ abap-util is consumed as a renamed copy, not as an installed dependency: a proje
 | Area | Class | What it is for | Methods |
 |---|---|---|---|
 | util | [`zabaputil_cl_util_util_ai`](#zabaputil_cl_util_util_ai) | A language model behind one call | 6 |
-| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 456 |
+| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 459 |
 | util | [`zabaputil_cl_util_util_db`](#zabaputil_cl_util_util_db) | Key / value persistence in table `zabaputil_t_91`: any data, stored as XML under a user and up to three handles | 5 |
 | util | [`zabaputil_cl_util_util_http`](#zabaputil_cl_util_util_http) | HTTP in both directions: the request and response of an inbound handler, and an outbound client - `if_http_*` on-premise, `if_web_http_*` on ABAP Cloud | 16 |
 | util | [`zabaputil_cl_util_util_log`](#zabaputil_cl_util_util_log) | A message collector: takes messages of any kind and hands them back as table, text, CSV or XLSX | 18 |
@@ -128,6 +128,8 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `conv_string_to_time` | A time as a user types it - HH:MM:SS, HH:MM, with AM / PM, or the six digits HHMMSS - as a time | `val` clike | `result` t |
 | `conv_get_xstring_by_bintab` | The bytes of a binary table (SOLIX, BAPICONTEN, W3MIME, TLINE holding raw bytes, ...) as one xstring - the inverse of conv_get_bintab_by_xstring | `val` STANDARD TABLE<br>`[length]` i | `result` xstring |
 | `conv_alpha_in` | A document or object number in the internal format: a number padded with leading zeros to iv_length, anything else unchanged | `iv_value` clike<br>`[iv_length]` i = 10 | `rv_result` string |
+| `conv_alpha_out` | A document or object number as a user reads it: a number without its leading zeros, anything else unchanged | `iv_value` clike | `rv_result` string |
+| `conv_number_to_string_short` | A number as short text for a screen: no trailing zeros after the decimal separator, no separator when nothing follows it | `val` numeric<br>`[sep_decimal]` c = ','<br>`[zero_as_blank]` abap_bool = abap_false | `result` string |
 | `conv_decode_x_base64` | Decodes base64 text to binary | `val` string | `result` xstring |
 | `conv_encode_x_base64` | Encodes binary as base64 text | `val` xstring | `result` string |
 | `conv_get_string_by_xstring` | Converts UTF-8 binary to text | `val` xstring | `result` string |
@@ -309,6 +311,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `rtti_check_structure` | True if the data object is a structure | `val` any | `result` abap_bool |
 | `rtti_check_numeric` | True if the data object has a numeric type | `val` any | `result` abap_bool |
 | `rtti_check_typekind_number` | whether a type kind is a number: i, int1, int2, int8, p, f, decfloat16, decfloat34 - the one list the number checks share | `val` clike | `result` abap_bool |
+| `rtti_get_comp_as_string` | A component of a structure, by its name, as text without leading and trailing blanks | `val` any<br>`comp` clike | `result` string |
 | `enum_to_text` | Text of one fixed value of a domain | `domain` clike<br>`value` clike<br>`[langu]` clike = sy-langu | `result` string |
 | `enum_get_all` | All fixed values of a domain with their texts | `domain` clike<br>`[langu]` clike = sy-langu | `result` ty_t_name_value |
 | `rtti_get_data_element_texts` | Short, medium and long field label and heading of a data element | `val` clike | `result` ty_s_data_element_text |

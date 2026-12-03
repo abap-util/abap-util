@@ -7464,6 +7464,9 @@ CLASS ltcl_bapi_ops DEFINITION FINAL
     METHODS msg_add_table_prott     FOR TESTING.
     METHODS msg_add_table_mesg      FOR TESTING.
     METHODS alpha_in                FOR TESTING.
+    METHODS alpha_out               FOR TESTING.
+    METHODS number_to_string_short  FOR TESTING.
+    METHODS comp_as_string          FOR TESTING.
 
 ENDCLASS.
 
@@ -7677,6 +7680,69 @@ CLASS ltcl_bapi_ops IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `MAT-1`
                                         act = zabaputil_cl_util_util_context=>conv_alpha_in( `MAT-1` ) ).
     cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>conv_alpha_in( `` ) ).
+
+  ENDMETHOD.
+
+  METHOD alpha_out.
+
+    cl_abap_unit_assert=>assert_equals( exp = `80001234`
+                                        act = zabaputil_cl_util_util_context=>conv_alpha_out( `0080001234` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `MAT-1`
+                                        act = zabaputil_cl_util_util_context=>conv_alpha_out( ` MAT-1` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `0`
+                                        act = zabaputil_cl_util_util_context=>conv_alpha_out( `0000` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>conv_alpha_out( `` ) ).
+
+  ENDMETHOD.
+
+  METHOD number_to_string_short.
+
+    DATA lv_quan TYPE p LENGTH 13 DECIMALS 3.
+
+    lv_quan = '12.5'.
+    cl_abap_unit_assert=>assert_equals( exp = `12,5`
+                                        act = zabaputil_cl_util_util_context=>conv_number_to_string_short( lv_quan ) ).
+    lv_quan = 120.
+    cl_abap_unit_assert=>assert_equals( exp = `120`
+                                        act = zabaputil_cl_util_util_context=>conv_number_to_string_short( lv_quan ) ).
+    lv_quan = '-0.25'.
+    cl_abap_unit_assert=>assert_equals( exp = `-0.25`
+                                        act = zabaputil_cl_util_util_context=>conv_number_to_string_short(
+                                                  val         = lv_quan
+                                                  sep_decimal = '.' ) ).
+    lv_quan = 0.
+    cl_abap_unit_assert=>assert_equals( exp = `0`
+                                        act = zabaputil_cl_util_util_context=>conv_number_to_string_short( lv_quan ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>conv_number_to_string_short(
+                                             val           = lv_quan
+                                             zero_as_blank = abap_true ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `7`
+                                        act = zabaputil_cl_util_util_context=>conv_number_to_string_short( 7 ) ).
+
+  ENDMETHOD.
+
+  METHOD comp_as_string.
+
+    TYPES:
+      BEGIN OF ty_s_row,
+        matnr TYPE c LENGTH 18,
+        menge TYPE p LENGTH 13 DECIMALS 3,
+        sub   TYPE string_table,
+      END OF ty_s_row.
+    DATA ls_row TYPE ty_s_row.
+
+    ls_row-matnr = ` P-100`.
+    ls_row-menge = 2.
+    cl_abap_unit_assert=>assert_equals( exp = `P-100`
+                                        act = zabaputil_cl_util_util_context=>rtti_get_comp_as_string( val  = ls_row
+                                                                                                    comp = `MATNR` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `2.000`
+                                        act = zabaputil_cl_util_util_context=>rtti_get_comp_as_string( val  = ls_row
+                                                                                                    comp = `MENGE` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>rtti_get_comp_as_string( val  = ls_row
+                                                                                               comp = `SUB` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>rtti_get_comp_as_string( val  = ls_row
+                                                                                               comp = `NONE` ) ).
 
   ENDMETHOD.
 

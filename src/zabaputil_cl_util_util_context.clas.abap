@@ -2325,6 +2325,40 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(rv_result) TYPE string.
 
+    "! A document or object number as a user reads it: a number without its
+    "! leading zeros, anything else unchanged - the conversion exit ALPHA
+    "! (output) without the module, the counterpart of conv_alpha_in.
+    "! A number of zeros only is `0`.
+    CLASS-METHODS conv_alpha_out
+      IMPORTING
+        iv_value         TYPE clike
+      RETURNING
+        VALUE(rv_result) TYPE string.
+
+    "! A number as short text for a screen: no trailing zeros after the
+    "! decimal separator, no separator when nothing follows it - 12.500
+    "! becomes `12,5`, 120.000 becomes `120`, -0.250 becomes `-0,25`
+    "! @parameter sep_decimal   | the decimal separator written
+    "! @parameter zero_as_blank | abap_true: 0 is an empty text
+    CLASS-METHODS conv_number_to_string_short
+      IMPORTING
+        val           TYPE numeric
+        sep_decimal   TYPE c DEFAULT ','
+        zero_as_blank TYPE abap_bool DEFAULT abap_false
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! A component of a structure, by its name, as text without leading and
+    "! trailing blanks - empty when the structure has no such component or
+    "! the component is a table or structure. For rows whose type is only
+    "! known at runtime (BAPI tables, dynamic selects).
+    CLASS-METHODS rtti_get_comp_as_string
+      IMPORTING
+        val           TYPE any
+        comp          TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
     " ========== MIME Repository ==========
 
     "! Reads a file of the MIME repository, e.g. `/SAP/PUBLIC/ZMY/logo.png`.
@@ -26805,6 +26839,49 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
         bapi_msg_add_exception( EXPORTING ix_error   = lx_error
                                 CHANGING  ct_bapiret = ct_bapiret ).
     ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD conv_alpha_out.
+
+    rv_result = condense( CONV string( iv_value ) ).
+    IF rv_result CO `0123456789` AND rv_result IS NOT INITIAL.
+      rv_result = shift_left( val = rv_result
+                              sub = `0` ).
+      IF rv_result IS INITIAL.
+        rv_result = `0`.
+      ENDIF.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD conv_number_to_string_short.
+
+    IF val = 0.
+      IF zero_as_blank = abap_false.
+        result = `0`.
+      ENDIF.
+      RETURN.
+    ENDIF.
+
+    result = condense( |{ CONV decfloat34( val ) }| ).
+    IF result CA `.`.
+      result = shift_right( val = result
+                            sub = `0` ).
+      result = shift_right( val = result
+                            sub = `.` ).
+      result = condense( result ).
+      result = replace( val  = result
+                        sub  = `.`
+                        with = sep_decimal ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD rtti_get_comp_as_string.
+
+    result = condense( get_comp_str( val  = val
+                                     comp = comp ) ).
 
   ENDMETHOD.
 
