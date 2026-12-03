@@ -18,7 +18,7 @@ abap-util is consumed as a renamed copy, not as an installed dependency: a proje
 | Area | Class | What it is for | Methods |
 |---|---|---|---|
 | util | [`zabaputil_cl_util_util_ai`](#zabaputil_cl_util_util_ai) | A language model behind one call | 6 |
-| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 461 |
+| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 462 |
 | util | [`zabaputil_cl_util_util_db`](#zabaputil_cl_util_util_db) | Key / value persistence in table `zabaputil_t_91`: any data, stored as XML under a user and up to three handles | 5 |
 | util | [`zabaputil_cl_util_util_http`](#zabaputil_cl_util_util_http) | HTTP in both directions: the request and response of an inbound handler, and an outbound client - `if_http_*` on-premise, `if_web_http_*` on ABAP Cloud | 16 |
 | util | [`zabaputil_cl_util_util_log`](#zabaputil_cl_util_util_log) | A message collector: takes messages of any kind and hands them back as table, text, CSV or XLSX | 18 |
@@ -265,6 +265,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `filter_get_range_t_by_value_t` | A range for a list of values, one line per distinct value - CP for a value with a `*`, EQ otherwise | `val` string_table | `result` ty_t_range |
 | `filter_get_token_t_by_range_t` | Converts a range table to a table of tokens | `val` ANY TABLE | `result` ty_t_token |
 | `filter_get_token_range_mapping` | The table of token notations and the range options they stand for |  | `result` ty_t_name_value |
+| `range_alpha_in` | A range with its numbers in the internal format: low and high of every line through conv_alpha_in, except a pattern (CP, NP) | `val` ty_t_range<br>`[length]` i = 10 | `result` ty_t_range |
 | `search_help_select` | the hit list of search help help, its list fields as columns - read without a dialog by F4IF_SELECT_VALUES; unbound when it cannot be read | `help` ty_s_search_help<br>`[max]` i = 500 | `result` REF TO data |
 | `sql_like` | a condition column LIKE pattern for a dynamic WHERE: * and + of pattern are the wildcards, % _ # and quotes are escaped | `column` clike<br>`pattern` clike | `result` string |
 | `range_to_text` | Renders a range table as readable text, the first three rows | `val` ANY TABLE | `result` string |

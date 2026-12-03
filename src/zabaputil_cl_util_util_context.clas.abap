@@ -2333,6 +2333,16 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(rv_result) TYPE string.
 
+    "! A range with its numbers in the internal format: low and high of every
+    "! line through conv_alpha_in, except a pattern (CP, NP) - what a user
+    "! typed into a select-option for a document or object number
+    CLASS-METHODS range_alpha_in
+      IMPORTING
+        val           TYPE ty_t_range
+        length        TYPE i DEFAULT 10
+      RETURNING
+        VALUE(result) TYPE ty_t_range.
+
     "! A document or object number as a user reads it: a number without its
     "! leading zeros, anything else unchanged - the conversion exit ALPHA
     "! (output) without the module, the counterpart of conv_alpha_in.
@@ -26943,6 +26953,21 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
       rv_result = c_pad_left( val = rv_result
                               len = iv_length ).
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD range_alpha_in.
+
+    result = val.
+    LOOP AT result ASSIGNING FIELD-SYMBOL(<ls_line>).
+      IF <ls_line>-option = `CP` OR <ls_line>-option = `NP`.
+        CONTINUE.
+      ENDIF.
+      <ls_line>-low = conv_alpha_in( iv_value  = <ls_line>-low
+                                     iv_length = length ).
+      <ls_line>-high = conv_alpha_in( iv_value  = <ls_line>-high
+                                      iv_length = length ).
+    ENDLOOP.
 
   ENDMETHOD.
 

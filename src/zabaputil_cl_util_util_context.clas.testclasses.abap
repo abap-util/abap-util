@@ -9629,6 +9629,8 @@ CLASS ltcl_report_ops DEFINITION FINAL FOR TESTING
   PRIVATE SECTION.
     TYPES ty_t_range_i TYPE RANGE OF i.
 
+    METHODS range_alpha_in FOR TESTING.
+
     METHODS range_empty_selects_all FOR TESTING.
     METHODS range_include_eq FOR TESTING.
     METHODS range_include_bt FOR TESTING.
@@ -9680,6 +9682,26 @@ CLASS ltcl_report_ops IMPLEMENTATION.
     " no wildcard - no restriction
     cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>sql_like( column  = `KUNNR`
                                                                            pattern = `4711` ) ).
+
+  ENDMETHOD.
+
+  METHOD range_alpha_in.
+
+    DATA(lt_range) = zabaputil_cl_util_util_context=>range_alpha_in(
+        VALUE #( ( sign = `I` option = `EQ` low = `4711` )
+                 ( sign = `I` option = `BT` low = `1` high = `99` )
+                 ( sign = `I` option = `CP` low = `47*` )
+                 ( sign = `E` option = `EQ` low = `MAT-1` ) ) ).
+
+    cl_abap_unit_assert=>assert_equals( exp = `0000004711`
+                                        act = lt_range[ 1 ]-low ).
+    cl_abap_unit_assert=>assert_equals( exp = `0000000099`
+                                        act = lt_range[ 2 ]-high ).
+    cl_abap_unit_assert=>assert_equals( exp = `47*`
+                                        act = lt_range[ 3 ]-low ).
+    cl_abap_unit_assert=>assert_equals( exp = `MAT-1`
+                                        act = lt_range[ 4 ]-low ).
+    cl_abap_unit_assert=>assert_initial( lt_range[ 1 ]-high ).
 
   ENDMETHOD.
 
