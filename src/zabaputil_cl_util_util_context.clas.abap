@@ -2248,6 +2248,30 @@ CLASS zabaputil_cl_util_util_context DEFINITION
     " type in a signature and every module called by name, so the class
     " compiles everywhere - the modules themselves are Standard ABAP.
 
+    "! One message of a BAPI: the components of BAPIRET2 with their lengths,
+    "! in ABAP types - for a caller that names no DDIC type of its own
+    TYPES:
+      BEGIN OF ty_s_bapiret,
+        type       TYPE c LENGTH 1,
+        id         TYPE c LENGTH 20,
+        number     TYPE n LENGTH 3,
+        message    TYPE c LENGTH 220,
+        log_no     TYPE c LENGTH 20,
+        log_msg_no TYPE n LENGTH 6,
+        message_v1 TYPE c LENGTH 50,
+        message_v2 TYPE c LENGTH 50,
+        message_v3 TYPE c LENGTH 50,
+        message_v4 TYPE c LENGTH 50,
+        parameter  TYPE c LENGTH 32,
+        row        TYPE i,
+        field      TYPE c LENGTH 30,
+        system     TYPE c LENGTH 10,
+      END OF ty_s_bapiret.
+    "! The messages of a BAPI: BAPIRETTAB in ABAP types, a standard table
+    "! with the default key like the DDIC type, so it fits a parameter
+    "! typed with it
+    TYPES ty_t_bapiret TYPE STANDARD TABLE OF ty_s_bapiret WITH DEFAULT KEY.
+
     "! Ends a call of a BAPI: sets cv_is_error when ct_bapiret holds a
     "! message of type E, A or X, and with iv_commit = abap_true commits
     "! (BAPI_TRANSACTION_COMMIT, wait) on success or rolls back
