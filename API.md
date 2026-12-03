@@ -18,7 +18,7 @@ abap-util is consumed as a renamed copy, not as an installed dependency: a proje
 | Area | Class | What it is for | Methods |
 |---|---|---|---|
 | util | [`zabaputil_cl_util_util_ai`](#zabaputil_cl_util_util_ai) | A language model behind one call | 6 |
-| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 456 |
+| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 462 |
 | util | [`zabaputil_cl_util_util_db`](#zabaputil_cl_util_util_db) | Key / value persistence in table `zabaputil_t_91`: any data, stored as XML under a user and up to three handles | 5 |
 | util | [`zabaputil_cl_util_util_http`](#zabaputil_cl_util_util_http) | HTTP in both directions: the request and response of an inbound handler, and an outbound client - `if_http_*` on-premise, `if_web_http_*` on ABAP Cloud | 16 |
 | util | [`zabaputil_cl_util_util_log`](#zabaputil_cl_util_util_log) | A message collector: takes messages of any kind and hands them back as table, text, CSV or XLSX | 18 |
@@ -128,6 +128,8 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `conv_string_to_time` | A time as a user types it - HH:MM:SS, HH:MM, with AM / PM, or the six digits HHMMSS - as a time | `val` clike | `result` t |
 | `conv_get_xstring_by_bintab` | The bytes of a binary table (SOLIX, BAPICONTEN, W3MIME, TLINE holding raw bytes, ...) as one xstring - the inverse of conv_get_bintab_by_xstring | `val` STANDARD TABLE<br>`[length]` i | `result` xstring |
 | `conv_alpha_in` | A document or object number in the internal format: a number padded with leading zeros to iv_length, anything else unchanged | `iv_value` clike<br>`[iv_length]` i = 10 | `rv_result` string |
+| `conv_alpha_out` | A document or object number as a user reads it: a number without its leading zeros, anything else unchanged | `iv_value` clike | `rv_result` string |
+| `conv_number_to_string_short` | A number as short text for a screen: no trailing zeros after the decimal separator, no separator when nothing follows it | `val` numeric<br>`[sep_decimal]` c = ','<br>`[zero_as_blank]` abap_bool = abap_false | `result` string |
 | `conv_decode_x_base64` | Decodes base64 text to binary | `val` string | `result` xstring |
 | `conv_encode_x_base64` | Encodes binary as base64 text | `val` xstring | `result` string |
 | `conv_get_string_by_xstring` | Converts UTF-8 binary to text | `val` xstring | `result` string |
@@ -263,6 +265,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `filter_get_range_t_by_value_t` | A range for a list of values, one line per distinct value - CP for a value with a `*`, EQ otherwise | `val` string_table | `result` ty_t_range |
 | `filter_get_token_t_by_range_t` | Converts a range table to a table of tokens | `val` ANY TABLE | `result` ty_t_token |
 | `filter_get_token_range_mapping` | The table of token notations and the range options they stand for |  | `result` ty_t_name_value |
+| `range_alpha_in` | A range with its numbers in the internal format: low and high of every line through conv_alpha_in, except a pattern (CP, NP) | `val` ty_t_range<br>`[length]` i = 10 | `result` ty_t_range |
 | `search_help_select` | the hit list of search help help, its list fields as columns - read without a dialog by F4IF_SELECT_VALUES; unbound when it cannot be read | `help` ty_s_search_help<br>`[max]` i = 500 | `result` REF TO data |
 | `sql_like` | a condition column LIKE pattern for a dynamic WHERE: * and + of pattern are the wildcards, % _ # and quotes are escaped | `column` clike<br>`pattern` clike | `result` string |
 | `range_to_text` | Renders a range table as readable text, the first three rows | `val` ANY TABLE | `result` string |
@@ -309,6 +312,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `rtti_check_structure` | True if the data object is a structure | `val` any | `result` abap_bool |
 | `rtti_check_numeric` | True if the data object has a numeric type | `val` any | `result` abap_bool |
 | `rtti_check_typekind_number` | whether a type kind is a number: i, int1, int2, int8, p, f, decfloat16, decfloat34 - the one list the number checks share | `val` clike | `result` abap_bool |
+| `rtti_get_comp_as_string` | A component of a structure, by its name, as text without leading and trailing blanks | `val` any<br>`comp` clike | `result` string |
 | `enum_to_text` | Text of one fixed value of a domain | `domain` clike<br>`value` clike<br>`[langu]` clike = sy-langu | `result` string |
 | `enum_get_all` | All fixed values of a domain with their texts | `domain` clike<br>`[langu]` clike = sy-langu | `result` ty_t_name_value |
 | `rtti_get_data_element_texts` | Short, medium and long field label and heading of a data element | `val` clike | `result` ty_s_data_element_text |
@@ -367,6 +371,8 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `error_get_source_position` | Program, include and line where an exception was raised | `val` REF TO cx_root | `result` string |
 | `error_get_attributes` | Public attributes of an exception object as name / value rows | `val` REF TO cx_root | `result` ty_t_name_value |
 | `msg_get_text` | Text of the first message in any data (see msg_get_t) | `val` any<br>`[val2]` any | `result` string |
+| `msg_get_texts` | The texts of all messages in any data (see msg_get_t), one line each - messages without a text are left out | `val` any<br>`[val2]` any | `result` string_table |
+| `ui5_get_msg_t` | The messages in any data (see msg_get_t) with their UI5 message type (Error, Warning, Success, Information) | `val` any<br>`[val2]` any | `result` ty_t_ui5_msg |
 | `msg_get_by_sy` | The message in sy-msgid, sy-msgno, sy-msgty and sy-msgv1 to 4 |  | `result` ty_t_msg |
 | `msg_map` | Sets one message component (id, no, type, text, v1..4, ...) by its name in any message structure | `name` clike<br>`val` data<br>`msg` ty_s_msg | `result` ty_s_msg |
 
@@ -621,6 +627,8 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 
 | Type | Definition |
 |---|---|
+| `ty_s_ui5_msg` | `type` string<br>`text` string |
+| `ty_t_ui5_msg` | STANDARD TABLE OF ty_s_ui5_msg WITH EMPTY KEY |
 | `ty_s_name_value` | `n` string<br>`v` string |
 | `ty_t_name_value` | STANDARD TABLE OF ty_s_name_value WITH EMPTY KEY |
 | `ty_s_token` | `key` string<br>`text` string<br>`visible` abap_bool<br>`selkz` abap_bool<br>`editable` abap_bool |

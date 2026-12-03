@@ -16,6 +16,14 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         i TYPE string VALUE `Information` ##NO_TEXT,
       END OF cs_ui5_msg_type.
 
+    "! A message as a UI5 control shows it: the UI5 message type and the text
+    TYPES:
+      BEGIN OF ty_s_ui5_msg,
+        type TYPE string,
+        text TYPE string,
+      END OF ty_s_ui5_msg.
+    TYPES ty_t_ui5_msg TYPE STANDARD TABLE OF ty_s_ui5_msg WITH EMPTY KEY.
+
     " Environment-abstracted character/format constants. Callers must read
     " these from z2ui5_cl_util instead of referencing cl_abap_char_utilities /
     " cl_abap_format directly, so the dependency on those SAP standard classes
@@ -2325,6 +2333,50 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(rv_result) TYPE string.
 
+    "! A range with its numbers in the internal format: low and high of every
+    "! line through conv_alpha_in, except a pattern (CP, NP) - what a user
+    "! typed into a select-option for a document or object number
+    CLASS-METHODS range_alpha_in
+      IMPORTING
+        val           TYPE ty_t_range
+        length        TYPE i DEFAULT 10
+      RETURNING
+        VALUE(result) TYPE ty_t_range.
+
+    "! A document or object number as a user reads it: a number without its
+    "! leading zeros, anything else unchanged - the conversion exit ALPHA
+    "! (output) without the module, the counterpart of conv_alpha_in.
+    "! A number of zeros only is `0`.
+    CLASS-METHODS conv_alpha_out
+      IMPORTING
+        iv_value         TYPE clike
+      RETURNING
+        VALUE(rv_result) TYPE string.
+
+    "! A number as short text for a screen: no trailing zeros after the
+    "! decimal separator, no separator when nothing follows it - 12.500
+    "! becomes `12,5`, 120.000 becomes `120`, -0.250 becomes `-0,25`
+    "! @parameter sep_decimal   | the decimal separator written
+    "! @parameter zero_as_blank | abap_true: 0 is an empty text
+    CLASS-METHODS conv_number_to_string_short
+      IMPORTING
+        val           TYPE numeric
+        sep_decimal   TYPE c DEFAULT ','
+        zero_as_blank TYPE abap_bool DEFAULT abap_false
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! A component of a structure, by its name, as text without leading and
+    "! trailing blanks - empty when the structure has no such component or
+    "! the component is a table or structure. For rows whose type is only
+    "! known at runtime (BAPI tables, dynamic selects).
+    CLASS-METHODS rtti_get_comp_as_string
+      IMPORTING
+        val           TYPE any
+        comp          TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
     " ========== MIME Repository ==========
 
     "! Reads a file of the MIME repository, e.g. `/SAP/PUBLIC/ZMY/logo.png`.
@@ -3159,6 +3211,25 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         val2          TYPE any OPTIONAL
       RETURNING
         VALUE(result) TYPE string.
+
+    "! The texts of all messages in any data (see msg_get_t), one line
+    "! each - messages without a text are left out
+    CLASS-METHODS msg_get_texts
+      IMPORTING
+        val           TYPE any
+        val2          TYPE any OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string_table.
+
+    "! The messages in any data (see msg_get_t) with their UI5 message type
+    "! (Error, Warning, Success, Information) - for a MessageStrip, a
+    "! MessageView or a list; messages without a text are left out
+    CLASS-METHODS ui5_get_msg_t
+      IMPORTING
+        val           TYPE any
+        val2          TYPE any OPTIONAL
+      RETURNING
+        VALUE(result) TYPE ty_t_ui5_msg.
 
     "! The message in sy-msgid, sy-msgno, sy-msgty and sy-msgv1 to 4
     CLASS-METHODS msg_get_by_sy
@@ -13567,6 +13638,30 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
     IF lt_msg IS NOT INITIAL.
       result = lt_msg[ 1 ]-text.
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD msg_get_texts.
+
+    DATA(lt_msg) = msg_get_t( val  = val
+                              val2 = val2 ).
+    LOOP AT lt_msg INTO DATA(ls_msg) WHERE text IS NOT INITIAL.
+      INSERT ls_msg-text INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD ui5_get_msg_t.
+
+    DATA ls_result TYPE ty_s_ui5_msg.
+
+    DATA(lt_msg) = msg_get_t( val  = val
+                              val2 = val2 ).
+    LOOP AT lt_msg INTO DATA(ls_msg) WHERE text IS NOT INITIAL.
+      ls_result-type = ui5_get_msg_type( ls_msg-type ).
+      ls_result-text = ls_msg-text.
+      INSERT ls_result INTO TABLE result.
+    ENDLOOP.
 
   ENDMETHOD.
 
@@ -26808,6 +26903,49 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD conv_alpha_out.
+
+    rv_result = condense( CONV string( iv_value ) ).
+    IF rv_result CO `0123456789` AND rv_result IS NOT INITIAL.
+      rv_result = shift_left( val = rv_result
+                              sub = `0` ).
+      IF rv_result IS INITIAL.
+        rv_result = `0`.
+      ENDIF.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD conv_number_to_string_short.
+
+    IF val = 0.
+      IF zero_as_blank = abap_false.
+        result = `0`.
+      ENDIF.
+      RETURN.
+    ENDIF.
+
+    result = condense( |{ CONV decfloat34( val ) }| ).
+    IF result CA `.`.
+      result = shift_right( val = result
+                            sub = `0` ).
+      result = shift_right( val = result
+                            sub = `.` ).
+      result = condense( result ).
+      result = replace( val  = result
+                        sub  = `.`
+                        with = sep_decimal ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD rtti_get_comp_as_string.
+
+    result = condense( get_comp_str( val  = val
+                                     comp = comp ) ).
+
+  ENDMETHOD.
+
   METHOD conv_alpha_in.
 
     rv_result = condense( CONV string( iv_value ) ).
@@ -26815,6 +26953,21 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
       rv_result = c_pad_left( val = rv_result
                               len = iv_length ).
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD range_alpha_in.
+
+    result = val.
+    LOOP AT result ASSIGNING FIELD-SYMBOL(<ls_line>).
+      IF <ls_line>-option = `CP` OR <ls_line>-option = `NP`.
+        CONTINUE.
+      ENDIF.
+      <ls_line>-low = conv_alpha_in( iv_value  = <ls_line>-low
+                                     iv_length = length ).
+      <ls_line>-high = conv_alpha_in( iv_value  = <ls_line>-high
+                                      iv_length = length ).
+    ENDLOOP.
 
   ENDMETHOD.
 
