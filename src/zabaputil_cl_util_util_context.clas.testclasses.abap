@@ -11782,3 +11782,65 @@ CLASS ltcl_system_reads IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+CLASS ltcl_bus_search_help DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+    METHODS default_quoted_literal     FOR TESTING.
+    METHODS default_quoted_blank       FOR TESTING.
+    METHODS default_system_field       FOR TESTING.
+    METHODS default_system_field_lower FOR TESTING.
+    METHODS default_system_field_unkn  FOR TESTING.
+    METHODS default_empty              FOR TESTING.
+
+ENDCLASS.
+
+CLASS ltcl_bus_search_help IMPLEMENTATION.
+
+  METHOD default_quoted_literal.
+
+    cl_abap_unit_assert=>assert_equals( exp = `E`
+                                        act = zabaputil_cl_util_util_context=>bus_search_help_default( `'E'` ) ).
+
+  ENDMETHOD.
+
+  METHOD default_quoted_blank.
+
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>bus_search_help_default( `''` ) ).
+
+  ENDMETHOD.
+
+  METHOD default_system_field.
+
+    DATA lv_exp TYPE string.
+
+    lv_exp = sy-uname.
+    cl_abap_unit_assert=>assert_equals( exp = lv_exp
+                                        act = zabaputil_cl_util_util_context=>bus_search_help_default( `SY-UNAME` ) ).
+
+  ENDMETHOD.
+
+  METHOD default_system_field_lower.
+
+    DATA lv_exp TYPE string.
+
+    lv_exp = sy-uname.
+    cl_abap_unit_assert=>assert_equals( exp = lv_exp
+                                        act = zabaputil_cl_util_util_context=>bus_search_help_default( `sy-uname` ) ).
+
+  ENDMETHOD.
+
+  METHOD default_system_field_unkn.
+
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>bus_search_help_default( `SY-NO_SUCH_FIELD` ) ).
+
+  ENDMETHOD.
+
+  METHOD default_empty.
+
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>bus_search_help_default( `` ) ).
+
+  ENDMETHOD.
+
+ENDCLASS.
