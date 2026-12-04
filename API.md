@@ -18,7 +18,7 @@ abap-util is consumed as a renamed copy, not as an installed dependency: a proje
 | Area | Class | What it is for | Methods |
 |---|---|---|---|
 | util | [`zabaputil_cl_util_util_ai`](#zabaputil_cl_util_util_ai) | A language model behind one call | 6 |
-| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 462 |
+| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 471 |
 | util | [`zabaputil_cl_util_util_db`](#zabaputil_cl_util_util_db) | Key / value persistence in table `zabaputil_t_91`: any data, stored as XML under a user and up to three handles | 5 |
 | util | [`zabaputil_cl_util_util_http`](#zabaputil_cl_util_util_http) | HTTP in both directions: the request and response of an inbound handler, and an outbound client - `if_http_*` on-premise, `if_web_http_*` on ABAP Cloud | 16 |
 | util | [`zabaputil_cl_util_util_log`](#zabaputil_cl_util_util_log) | A message collector: takes messages of any kind and hands them back as table, text, CSV or XLSX | 18 |
@@ -67,6 +67,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `c_starts_with` | True if the text starts with the prefix | `val` clike<br>`prefix` clike | `result` abap_bool |
 | `c_ends_with` | True if the text ends with the suffix | `val` clike<br>`suffix` clike | `result` abap_bool |
 | `c_split` | Splits a text at a separator into a table of strings | `val` clike<br>`sep` clike | `result` string_table |
+| `c_split_any` | Splits a text at any of several separators into its parts, each one trimmed, empty parts left out | `val` clike<br>`[t_sep]` string_table | `result` string_table |
 | `c_join` | Concatenates a table of strings with a separator | `tab` string_table<br>`[sep]` clike = `` | `result` string |
 | `c_pad_left` | Fills a text on the left up to a length (default pad character 0) | `val` clike<br>`len` i<br>`[pad]` c = '0' | `result` string |
 | `c_pad_right` | Fills a text on the right up to a length | `val` clike<br>`len` i<br>`[pad]` c = ' ' | `result` string |
@@ -123,7 +124,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `conv_exit` | Run a conversion exit: CONVERSION_EXIT_&lt;convexit&gt;_INPUT, or _OUTPUT | `convexit` clike<br>`[output]` abap_bool = abap_false<br>`[from]` any<br>`value` data | `value` data |
 | `conv_string_to_date` | Parses a date given as text in the format named (default YYYY-MM-DD) | `val` clike<br>`[format]` clike = `YYYY-MM-DD` | `result` d |
 | `conv_date_to_string` | Renders a date as text in the format named (default YYYY-MM-DD) | `val` d<br>`[format]` clike = `YYYY-MM-DD` | `result` string |
-| `conv_number_to_string` | Renders a number as text with a number of decimals and an optional thousands separator | `val` numeric<br>`[decimals]` i = -1<br>`[sep_thousands]` c = '' | `result` string |
+| `conv_number_to_string` | Renders a number as text with a number of decimals and an optional thousands separator | `val` numeric<br>`[decimals]` i = -1<br>`[sep_thousands]` c = ''<br>`[sep_decimal]` c = '.' | `result` string |
 | `conv_string_to_number` | Parses a number given as text, with either decimal separator | `val` clike | `result` decfloat34 |
 | `conv_string_to_time` | A time as a user types it - HH:MM:SS, HH:MM, with AM / PM, or the six digits HHMMSS - as a time | `val` clike | `result` t |
 | `conv_get_xstring_by_bintab` | The bytes of a binary table (SOLIX, BAPICONTEN, W3MIME, TLINE holding raw bytes, ...) as one xstring - the inverse of conv_get_bintab_by_xstring | `val` STANDARD TABLE<br>`[length]` i | `result` xstring |
@@ -138,6 +139,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `convexit_ext` | Runs the input conversion exit of a field (CONVERSION_EXIT_*_INPUT); no conversion on ABAP Cloud | `name` ty_s_dfies<br>`val` data<br>`result` data | `result` data |
 | `conv_get_xlsx_by_itab` | An Excel workbook (Office Open XML) of one sheet: a header row with the component names, then one row per line of val | `val` ANY TABLE | `result` xstring |
 | `conv_get_itab_by_xlsx` | Deprecated - raises always | `val` xstring | `result` REF TO data |
+| `num_get_statistics` | Count, sum, minimum, maximum, mean, standard deviation and coefficient of variation of a table of numbers (its lines numeric) | `val` ANY TABLE<br>`[sample]` abap_bool = abap_false | `result` ty_s_num_statistics |
 | `num_round` | Rounds a number to a number of decimals (half up by default) | `val` decfloat34<br>`[decimals]` i = 0<br>`[mode]` clike = `HALF_UP` | `result` decfloat34 |
 | `conv_get_text_by_user` | A value as the current user reads it: a date or a time in the user's format (DATE = USER, TIME = USER), a number with the user's separators (NUMBER = ... | `val` any<br>`[currency]` clike<br>`[unit]` clike<br>`[decimals]` i = -1 | `result` string |
 | `conv_struct_to_text` | A flat structure as one text: every component in its full length, one behind the other, nested structures included | `val` any | `result` string |
@@ -318,6 +320,8 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `rtti_get_data_element_texts` | Short, medium and long field label and heading of a data element | `val` clike | `result` ty_s_data_element_text |
 | `rtti_get_data_element_text` | One text of a data element, picked from rtti_get_data_element_texts | `val` clike<br>`[type]` clike = `S` | `result` string |
 | `rtti_get_classes_impl_intf` | Classes that implement an interface, optionally with their descriptions | `val` clike<br>`[read_description]` abap_bool = abap_false | `result` ty_t_classes |
+| `rtti_get_class_impl_intf` | The one class that implements an interface - initial when there is none | `val` clike | `result` string |
+| `rtti_create_by_intf` | An instance of the one class that implements an interface (see rtti_get_class_impl_intf) - unbound when there is none | `val` clike | `result` REF TO object |
 | `rtti_check_printable` | True if the value can go into a string template - character-like, hex or numeric | `val` any | `result` abap_bool |
 | `rtti_get_t_fixvalues` | Fixed values of the domain behind an elementary type descriptor | `elemdescr` REF TO cl_abap_elemdescr<br>`langu` clike | `result` ty_t_fix_val |
 | `rtti_get_table_desrc` | Short description of a DDIC table; the table name on ABAP Cloud | `tabname` clike<br>`[langu]` clike | `result` string |
@@ -372,6 +376,9 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `error_get_attributes` | Public attributes of an exception object as name / value rows | `val` REF TO cx_root | `result` ty_t_name_value |
 | `msg_get_text` | Text of the first message in any data (see msg_get_t) | `val` any<br>`[val2]` any | `result` string |
 | `msg_get_texts` | The texts of all messages in any data (see msg_get_t), one line each - messages without a text are left out | `val` any<br>`[val2]` any | `result` string_table |
+| `msg_get_type_rank` | The rank of a message type, the worse the higher: E, A and X 4, W 3, S 2, I 1, anything else 0 | `val` clike | `result` i |
+| `msg_get_type_worst` | The worse of two message types (see msg_get_type_rank), in upper case; an abort (A) or a dump (X) is returned as the error it is for a user (E) | `type1` clike<br>`type2` clike | `result` string |
+| `msg_get_worst_type` | The worst message type of the messages in any data (see msg_get_t and msg_get_type_worst): E, W, S or I - initial when there is no message | `val` any<br>`[val2]` any | `result` string |
 | `ui5_get_msg_t` | The messages in any data (see msg_get_t) with their UI5 message type (Error, Warning, Success, Information) | `val` any<br>`[val2]` any | `result` ty_t_ui5_msg |
 | `msg_get_by_sy` | The message in sy-msgid, sy-msgno, sy-msgty and sy-msgv1 to 4 |  | `result` ty_t_msg |
 | `msg_map` | Sets one message component (id, no, type, text, v1..4, ...) by its name in any message structure | `name` clike<br>`val` data<br>`msg` ty_s_msg | `result` ty_s_msg |
@@ -415,6 +422,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `cal_get_first_day_of_week` | The Monday of the date's week | `date` d | `result` d |
 | `cal_get_last_day_of_week` | The Sunday of the date's week | `date` d | `result` d |
 | `cal_add_months` | The date months later (earlier for a negative number) | `date` d<br>`months` i | `result` d |
+| `cal_get_periods` | The periods (YYYYMM) of the last months months before the month of date, the oldest first - with with_current the month of date is the last of them | `date` d<br>`months` i<br>`[with_current]` abap_bool = abap_false | `result` string_table |
 | `cal_get_years_between` | The full years from date_from to date_to - an age | `date_from` d<br>`date_to` d | `result` i |
 | `cal_is_workday` | True if the date is a working day of the factory calendar | `date` d<br>`[calendar_id]` clike | `result` abap_bool |
 | `cal_add_workdays` | Adds working days of the factory calendar to a date | `date` d<br>`days` i<br>`[calendar_id]` clike | `result` d |
@@ -449,6 +457,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `barcode_gs1_parse` | Splits a GS1 barcode into its element strings | `val` clike<br>`[separator]` clike<br>`[check_digit]` abap_bool = abap_true<br>`[ref_date]` d | `result` ty_t_gs1 |
 | `barcode_gs1_build` | Builds a GS1 element string from AI/value pairs - the inverse of barcode_gs1_parse | `t_gs1` ty_t_gs1<br>`[separator]` clike<br>`[human_readable]` abap_bool = abap_false<br>`[check_digit]` abap_bool = abap_false | `result` string |
 | `barcode_gs1_get_value` | The value of an AI in a parsed barcode, initial if it is missing | `t_gs1` ty_t_gs1<br>`ai` clike | `result` string |
+| `barcode_gs1_get_number` | The digits of a measure or amount AI with its implied decimals as a number text with a dot: `001250` with three decimals is `1.250`, with none `1250` | `value` clike<br>`[decimals]` i = 0 | `result` string |
 | `barcode_gs1_calc_check_digit` | The GS1 check digit (modulo 10, weights 3-1 from the right) for the digits of a GTIN-8/12/13/14, GLN, SSCC etc. without the check digit | `val` clike | `result` string |
 | `barcode_split_separator` | Splits a barcode whose fields follow each other with a separator between them: `4711\|LOT42\|12` with the fields material, batch and quantity | `val` clike<br>`separator` clike<br>`t_field` ty_t_barcode_field | `result` ty_t_barcode_value |
 | `barcode_split_position` | Splits a barcode of fixed layout: every field has its place, given by pos (from 1) and len (0 = to the end) | `val` clike<br>`t_field` ty_t_barcode_field | `result` ty_t_barcode_value |
@@ -756,6 +765,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `ty_t_codepoint` | STANDARD TABLE OF i WITH EMPTY KEY |
 | `ty_s_http_response` | `code` i<br>`reason` string<br>`body` string |
 | `ty_s_user_info` | `uname` string<br>`name_formatted` string<br>`email` string<br>`langu` string<br>`timezone` string<br>`date_format` string<br>`decimal_format` string<br>`alias` string |
+| `ty_s_num_statistics` | `count` i<br>`sum` decfloat34<br>`min` decfloat34<br>`max` decfloat34<br>`mean` decfloat34<br>`deviation` decfloat34<br>`variation` decfloat34 |
 | `ty_s_now` | `date` d<br>`time` t<br>`time_zone` string<br>`timestampl` timestampl |
 | `ty_s_terminal_info` | `address` string<br>`terminal` string |
 | `ty_s_job_runtime` | `jobname` string<br>`jobcount` string<br>`catalog` string<br>`template` string |

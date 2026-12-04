@@ -11782,3 +11782,361 @@ CLASS ltcl_system_reads IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+" helpers written for cloud-erp (2026-12), which kept private copies of
+" them: German number format, statistics of a list of numbers, the last
+" periods before a date, the number of a GS1 measure AI, a split at several
+" separators, the one class of an interface and the worst message type
+CLASS ltcl_cloud_erp_helpers DEFINITION DEFERRED.
+CLASS zabaputil_cl_util_util_context DEFINITION LOCAL FRIENDS ltcl_cloud_erp_helpers.
+
+CLASS ltcl_cloud_erp_helpers DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+    METHODS number_decimal_comma     FOR TESTING.
+    METHODS number_decimal_default   FOR TESTING.
+    METHODS statistics_population    FOR TESTING.
+    METHODS statistics_sample        FOR TESTING.
+    METHODS statistics_empty         FOR TESTING.
+    METHODS periods_before_date      FOR TESTING.
+    METHODS periods_with_current     FOR TESTING.
+    METHODS gs1_number               FOR TESTING.
+    METHODS split_any_default        FOR TESTING.
+    METHODS split_any_custom         FOR TESTING.
+    METHODS class_single             FOR TESTING.
+    METHODS class_single_ambiguous   FOR TESTING.
+    METHODS create_impl_intf         FOR TESTING.
+    METHODS create_impl_intf_wrong   FOR TESTING.
+    METHODS create_by_intf           FOR TESTING.
+    METHODS msg_type_rank            FOR TESTING.
+    METHODS msg_type_worst           FOR TESTING.
+    METHODS msg_worst_type_of_data   FOR TESTING.
+
+ENDCLASS.
+
+CLASS ltcl_cloud_erp_helpers IMPLEMENTATION.
+
+  METHOD number_decimal_comma.
+
+    cl_abap_unit_assert=>assert_equals( exp = `1.234,5`
+                                        act = zabaputil_cl_util_util_context=>conv_number_to_string(
+                                                  val           = CONV decfloat34( '1234.5' )
+                                                  decimals      = 1
+                                                  sep_thousands = '.'
+                                                  sep_decimal   = ',' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `-1.234.567,89`
+                                        act = zabaputil_cl_util_util_context=>conv_number_to_string(
+                                                  val           = CONV decfloat34( '-1234567.891' )
+                                                  decimals      = 2
+                                                  sep_thousands = '.'
+                                                  sep_decimal   = ',' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `3,14`
+                                        act = zabaputil_cl_util_util_context=>conv_number_to_string(
+                                                  val         = CONV decfloat34( '3.14' )
+                                                  decimals    = 2
+                                                  sep_decimal = ',' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `1.000`
+                                        act = zabaputil_cl_util_util_context=>conv_number_to_string(
+                                                  val           = 1000
+                                                  sep_thousands = '.'
+                                                  sep_decimal   = ',' ) ).
+
+  ENDMETHOD.
+
+  METHOD number_decimal_default.
+
+    " without sep_decimal, and with an initial one, the dot stays
+    cl_abap_unit_assert=>assert_equals( exp = `1,234.5`
+                                        act = zabaputil_cl_util_util_context=>conv_number_to_string(
+                                                  val           = CONV decfloat34( '1234.5' )
+                                                  decimals      = 1
+                                                  sep_thousands = ',' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `3.14`
+                                        act = zabaputil_cl_util_util_context=>conv_number_to_string(
+                                                  val         = CONV decfloat34( '3.14' )
+                                                  decimals    = 2
+                                                  sep_decimal = ' ' ) ).
+
+  ENDMETHOD.
+
+  METHOD statistics_population.
+
+    DATA lt_value TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+
+    lt_value = VALUE #( ( 2 ) ( 4 ) ( 4 ) ( 4 ) ( 5 ) ( 5 ) ( 7 ) ( 9 ) ).
+    DATA(ls_stat) = zabaputil_cl_util_util_context=>num_get_statistics( lt_value ).
+
+    cl_abap_unit_assert=>assert_equals( exp = 8
+                                        act = ls_stat-count ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( 40 )
+                                        act = ls_stat-sum ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( 2 )
+                                        act = ls_stat-min ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( 9 )
+                                        act = ls_stat-max ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( 5 )
+                                        act = ls_stat-mean ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( 2 )
+                                        act = ls_stat-deviation ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( '0.4' )
+                                        act = ls_stat-variation ).
+
+  ENDMETHOD.
+
+  METHOD statistics_sample.
+
+    TYPES ty_number TYPE p LENGTH 15 DECIMALS 3.
+    DATA lt_value TYPE STANDARD TABLE OF ty_number WITH EMPTY KEY.
+
+    lt_value = VALUE #( ( CONV #( 0 ) ) ( CONV #( 2 ) ) ( CONV #( 4 ) ) ).
+    DATA(ls_stat) = zabaputil_cl_util_util_context=>num_get_statistics( val    = lt_value
+                                                                        sample = abap_true ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( 2 )
+                                        act = ls_stat-mean ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( 2 )
+                                        act = ls_stat-deviation ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( 1 )
+                                        act = ls_stat-variation ).
+
+    " one value has no sample deviation; a mean of zero no variation
+    lt_value = VALUE #( ( CONV #( 7 ) ) ).
+    ls_stat = zabaputil_cl_util_util_context=>num_get_statistics( val    = lt_value
+                                                                  sample = abap_true ).
+    cl_abap_unit_assert=>assert_initial( ls_stat-deviation ).
+    DATA lv_value TYPE ty_number.
+    CLEAR lt_value.
+    lv_value = '-1.5'.
+    INSERT lv_value INTO TABLE lt_value.
+    lv_value = '1.5'.
+    INSERT lv_value INTO TABLE lt_value.
+    ls_stat = zabaputil_cl_util_util_context=>num_get_statistics( lt_value ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( '1.5' )
+                                        act = ls_stat-deviation ).
+    cl_abap_unit_assert=>assert_initial( ls_stat-variation ).
+
+    " a mean that is no integer
+    lt_value = VALUE #( ( CONV #( 1 ) ) ( CONV #( 2 ) ) ).
+    ls_stat = zabaputil_cl_util_util_context=>num_get_statistics( lt_value ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( '1.5' )
+                                        act = ls_stat-mean ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( '0.5' )
+                                        act = ls_stat-deviation ).
+
+  ENDMETHOD.
+
+  METHOD statistics_empty.
+
+    DATA lt_value TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>num_get_statistics( lt_value ) ).
+
+  ENDMETHOD.
+
+  METHOD periods_before_date.
+
+    DATA(lt_period) = zabaputil_cl_util_util_context=>cal_get_periods( date   = '20240315'
+                                                                       months = 3 ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `202312` ) ( `202401` ) ( `202402` ) )
+                                        act = lt_period ).
+
+    lt_period = zabaputil_cl_util_util_context=>cal_get_periods( date   = '20240131'
+                                                                 months = 1 ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `202312` ) )
+                                        act = lt_period ).
+
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>cal_get_periods( date   = '20240315'
+                                                                                          months = 0 ) ).
+
+  ENDMETHOD.
+
+  METHOD periods_with_current.
+
+    DATA(lt_period) = zabaputil_cl_util_util_context=>cal_get_periods( date         = '20240131'
+                                                                       months       = 2
+                                                                       with_current = abap_true ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `202312` ) ( `202401` ) )
+                                        act = lt_period ).
+
+  ENDMETHOD.
+
+  METHOD gs1_number.
+
+    cl_abap_unit_assert=>assert_equals( exp = `1.250`
+                                        act = zabaputil_cl_util_util_context=>barcode_gs1_get_number(
+                                                  value    = `001250`
+                                                  decimals = 3 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `1250`
+                                        act = zabaputil_cl_util_util_context=>barcode_gs1_get_number( `001250` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `0.123456`
+                                        act = zabaputil_cl_util_util_context=>barcode_gs1_get_number(
+                                                  value    = `123456`
+                                                  decimals = 6 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `0.00125`
+                                        act = zabaputil_cl_util_util_context=>barcode_gs1_get_number(
+                                                  value    = `125`
+                                                  decimals = 5 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `0.00`
+                                        act = zabaputil_cl_util_util_context=>barcode_gs1_get_number(
+                                                  value    = `000000`
+                                                  decimals = 2 ) ).
+
+  ENDMETHOD.
+
+  METHOD split_any_default.
+
+    DATA(lv_text) = |A1, A2;A3\r\nA4\tA5  A6\n\n;|.
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( `A1` ) ( `A2` ) ( `A3` ) ( `A4` ) ( `A5` ) ( `A6` ) )
+        act = zabaputil_cl_util_util_context=>c_split_any( lv_text ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>c_split_any( `` ) ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>c_split_any( ` ,; ` ) ).
+
+  ENDMETHOD.
+
+  METHOD split_any_custom.
+
+    " the longer separator wins at the same place
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( `a` ) ( `b` ) ( `c` ) )
+        act = zabaputil_cl_util_util_context=>c_split_any( val   = `a::b:c`
+                                                           t_sep = VALUE #( ( `:` ) ( `::` ) ) ) ).
+    " parts are trimmed, a blank is no separator here
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( `a b` ) ( `c` ) )
+        act = zabaputil_cl_util_util_context=>c_split_any( val   = ` a b ||c `
+                                                           t_sep = VALUE #( ( `|` ) ) ) ).
+
+  ENDMETHOD.
+
+  METHOD class_single.
+
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>rtti_get_class_single(
+                                             t_class = VALUE #( )
+                                             intf    = `ZIF_ANY` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `ZCL_ONE`
+                                        act = zabaputil_cl_util_util_context=>rtti_get_class_single(
+                                                  t_class = VALUE #( ( classname = `zcl_one` )
+                                                                     ( classname = `ZCL_ONE` ) )
+                                                  intf    = `ZIF_ANY` ) ).
+
+  ENDMETHOD.
+
+  METHOD class_single_ambiguous.
+
+    TRY.
+        zabaputil_cl_util_util_context=>rtti_get_class_single( t_class = VALUE #( ( classname = `ZCL_B` )
+                                                                                  ( classname = `ZCL_A` ) )
+                                                               intf    = `ZIF_ANY` ).
+        cl_abap_unit_assert=>fail( `two classes must raise` ).
+      CATCH zabaputil_cx_util_util_error INTO DATA(lx_error).
+        cl_abap_unit_assert=>assert_char_cp( exp = `*ZIF_ANY*ZCL_A, ZCL_B*`
+                                             act = lx_error->get_text( ) ).
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD create_impl_intf.
+
+    DATA li_ajs TYPE REF TO zabaputil_if_util_ajs.
+
+    DATA(lo_object) = zabaputil_cl_util_util_context=>rtti_create_impl_intf( class = `zabaputil_cl_util_ajs`
+                                                                             intf  = `ZABAPUTIL_IF_UTIL_AJS` ).
+    cl_abap_unit_assert=>assert_bound( lo_object ).
+    li_ajs ?= lo_object.
+    cl_abap_unit_assert=>assert_bound( li_ajs ).
+
+  ENDMETHOD.
+
+  METHOD create_impl_intf_wrong.
+
+    TRY.
+        zabaputil_cl_util_util_context=>rtti_create_impl_intf( class = `ZABAPUTIL_CL_UTIL_AJS`
+                                                               intf  = `IF_SERIALIZABLE_OBJECT` ).
+        cl_abap_unit_assert=>fail( `a class without the interface must raise` ).
+      CATCH zabaputil_cx_util_util_error ##NO_HANDLER.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD create_by_intf.
+
+    " the repository lookup is the environment's: where it answers, the one
+    " class of the ajson interface in this catalog is instantiated
+    DATA li_ajs TYPE REF TO zabaputil_if_util_ajs.
+    DATA lo_object TYPE REF TO object.
+
+    TRY.
+        lo_object = zabaputil_cl_util_util_context=>rtti_create_by_intf( `ZABAPUTIL_IF_UTIL_AJS` ).
+      CATCH cx_root.
+        RETURN.
+    ENDTRY.
+    IF lo_object IS BOUND.
+      li_ajs ?= lo_object.
+      cl_abap_unit_assert=>assert_bound( li_ajs ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD msg_type_rank.
+
+    cl_abap_unit_assert=>assert_equals( exp = 4
+                                        act = zabaputil_cl_util_util_context=>msg_get_type_rank( `E` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 4
+                                        act = zabaputil_cl_util_util_context=>msg_get_type_rank( `x` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 3
+                                        act = zabaputil_cl_util_util_context=>msg_get_type_rank( `W` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = zabaputil_cl_util_util_context=>msg_get_type_rank( `S` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = zabaputil_cl_util_util_context=>msg_get_type_rank( `I` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0
+                                        act = zabaputil_cl_util_util_context=>msg_get_type_rank( `` ) ).
+
+  ENDMETHOD.
+
+  METHOD msg_type_worst.
+
+    cl_abap_unit_assert=>assert_equals( exp = `E`
+                                        act = zabaputil_cl_util_util_context=>msg_get_type_worst( type1 = `W`
+                                                                                                  type2 = `E` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `W`
+                                        act = zabaputil_cl_util_util_context=>msg_get_type_worst( type1 = `w`
+                                                                                                  type2 = `S` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `E`
+                                        act = zabaputil_cl_util_util_context=>msg_get_type_worst( type1 = `S`
+                                                                                                  type2 = `A` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `I`
+                                        act = zabaputil_cl_util_util_context=>msg_get_type_worst( type1 = ``
+                                                                                                  type2 = `I` ) ).
+
+  ENDMETHOD.
+
+  METHOD msg_worst_type_of_data.
+
+    DATA lt_bapiret TYPE STANDARD TABLE OF bapiret2 WITH DEFAULT KEY.
+    DATA ls_bapiret TYPE bapiret2.
+
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_util_context=>msg_get_worst_type( lt_bapiret ) ).
+
+    ls_bapiret-type    = `S`.
+    ls_bapiret-message = `saved`.
+    INSERT ls_bapiret INTO TABLE lt_bapiret.
+    ls_bapiret-type    = `W`.
+    ls_bapiret-message = `look`.
+    INSERT ls_bapiret INTO TABLE lt_bapiret.
+    ls_bapiret-type    = `I`.
+    ls_bapiret-message = `note`.
+    INSERT ls_bapiret INTO TABLE lt_bapiret.
+    cl_abap_unit_assert=>assert_equals( exp = `W`
+                                        act = zabaputil_cl_util_util_context=>msg_get_worst_type( lt_bapiret ) ).
+
+    ls_bapiret-type    = `A`.
+    ls_bapiret-message = `abort`.
+    INSERT ls_bapiret INTO TABLE lt_bapiret.
+    cl_abap_unit_assert=>assert_equals( exp = `E`
+                                        act = zabaputil_cl_util_util_context=>msg_get_worst_type( lt_bapiret ) ).
+
+  ENDMETHOD.
+
+ENDCLASS.

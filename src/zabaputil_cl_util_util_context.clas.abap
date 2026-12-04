@@ -1165,6 +1165,18 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE string_table.
 
+    "! Splits a text at any of several separators into its parts, each one
+    "! trimmed, empty parts left out. Without t_sep the separators are line
+    "! breaks (CR LF, LF, CR), tab, blank, comma and semicolon - a list typed
+    "! or pasted in any of these forms: `A1, A2;A3` is A1, A2 and A3. A longer
+    "! separator wins over a shorter one at the same place
+    CLASS-METHODS c_split_any
+      IMPORTING
+        val           TYPE clike
+        t_sep         TYPE string_table OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string_table.
+
     "! Concatenates a table of strings with a separator
     CLASS-METHODS c_join
       IMPORTING
@@ -1319,12 +1331,15 @@ CLASS zabaputil_cl_util_util_context DEFINITION
 
     " ========== Number Formatting ==========
 
-    "! Renders a number as text with a number of decimals and an optional thousands separator
+    "! Renders a number as text with a number of decimals and an optional thousands separator.
+    "! sep_decimal is the decimal separator (a dot when it is initial): with
+    "! sep_thousands = `.` and sep_decimal = `,` 1234.5 is `1.234,5`
     CLASS-METHODS conv_number_to_string
       IMPORTING
         val           TYPE numeric
         decimals      TYPE i DEFAULT -1
         sep_thousands TYPE c DEFAULT ''
+        sep_decimal   TYPE c DEFAULT '.'
       RETURNING
         VALUE(result) TYPE string.
 
@@ -1609,6 +1624,16 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       IMPORTING
         t_gs1         TYPE ty_t_gs1
         ai            TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The digits of a measure or amount AI with its implied decimals as a
+    "! number text with a dot: `001250` with three decimals is `1.250`, with
+    "! none `1250`. Pass value and decimals of a parsed element (ty_s_gs1)
+    CLASS-METHODS barcode_gs1_get_number
+      IMPORTING
+        !value        TYPE clike
+        decimals      TYPE i DEFAULT 0
       RETURNING
         VALUE(result) TYPE string.
 
@@ -3174,6 +3199,26 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result)    TYPE ty_t_classes.
 
+    "! The one class that implements an interface - initial when there is
+    "! none. More than one raises zabaputil_cx_util_util_error (naming them):
+    "! which one a lookup lists first differs between systems, so none is
+    "! picked. A repository that cannot be read raises as well
+    CLASS-METHODS rtti_get_class_impl_intf
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! An instance of the one class that implements an interface (see
+    "! rtti_get_class_impl_intf) - unbound when there is none. Raises when
+    "! there is more than one or the class cannot be instantiated; cast the
+    "! result to the interface
+    CLASS-METHODS rtti_create_by_intf
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE REF TO object.
+
     " abap_true for values that can be rendered into a text without a
     " conversion dump - the elementary types. Anything structured (struct,
     " table, reference) must be excluded before a generic `|{ val }|`.
@@ -3244,6 +3289,32 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         val2          TYPE any OPTIONAL
       RETURNING
         VALUE(result) TYPE string_table.
+
+    "! The rank of a message type, the worse the higher: E, A and X 4, W 3,
+    "! S 2, I 1, anything else 0
+    CLASS-METHODS msg_get_type_rank
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE i.
+
+    "! The worse of two message types (see msg_get_type_rank), in upper case;
+    "! an abort (A) or a dump (X) is returned as the error it is for a user (E)
+    CLASS-METHODS msg_get_type_worst
+      IMPORTING
+        type1         TYPE clike
+        type2         TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The worst message type of the messages in any data (see msg_get_t and
+    "! msg_get_type_worst): E, W, S or I - initial when there is no message
+    CLASS-METHODS msg_get_worst_type
+      IMPORTING
+        val           TYPE any
+        val2          TYPE any OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
 
     "! The messages in any data (see msg_get_t) with their UI5 message type
     "! (Error, Warning, Success, Information) - for a MessageStrip, a
@@ -4423,6 +4494,17 @@ CLASS zabaputil_cl_util_util_context DEFINITION
       RETURNING
         VALUE(result) TYPE d.
 
+    "! The periods (YYYYMM) of the last months months before the month of
+    "! date, the oldest first - with with_current the month of date is the
+    "! last of them. For the 15.03.2024 and three months: 202312, 202401, 202402
+    CLASS-METHODS cal_get_periods
+      IMPORTING
+        !date         TYPE d
+        !months       TYPE i
+        with_current  TYPE abap_bool DEFAULT abap_false
+      RETURNING
+        VALUE(result) TYPE string_table.
+
     "! The full years from date_from to date_to - an age. Born on the
     "! 29.02.2020, the first year is not full on 28.02.2021, it is on
     "! 01.03.2021. Negative when date_to is before date_from.
@@ -4850,6 +4932,32 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         sum_by        TYPE clike
       RETURNING
         VALUE(result) TYPE ty_t_name_value.
+
+    TYPES:
+      "! count, sum, smallest and largest value, mean, standard deviation and
+      "! coefficient of variation of a list of numbers (num_get_statistics)
+      BEGIN OF ty_s_num_statistics,
+        count     TYPE i,
+        sum       TYPE decfloat34,
+        min       TYPE decfloat34,
+        max       TYPE decfloat34,
+        mean      TYPE decfloat34,
+        deviation TYPE decfloat34,
+        variation TYPE decfloat34,
+      END OF ty_s_num_statistics.
+
+    "! Count, sum, minimum, maximum, mean, standard deviation and coefficient
+    "! of variation of a table of numbers (its lines numeric). The deviation
+    "! is the one of the population (divided by n) unless sample is set
+    "! (divided by n - 1, initial for fewer than two values). The variation
+    "! is the deviation divided by the absolute mean, initial when the mean
+    "! is zero. An empty table gives an initial result
+    CLASS-METHODS num_get_statistics
+      IMPORTING
+        val           TYPE ANY TABLE
+        sample        TYPE abap_bool DEFAULT abap_false
+      RETURNING
+        VALUE(result) TYPE ty_s_num_statistics.
 
     "! Rounds a number to a number of decimals (half up by default)
     CLASS-METHODS num_round
@@ -6256,6 +6364,23 @@ CLASS zabaputil_cl_util_util_context DEFINITION
         VALUE(result) TYPE ty_t_dfies ##NEEDED.
 
   PRIVATE SECTION.
+
+    "! An instance of class, which must implement the interface intf
+    CLASS-METHODS rtti_create_impl_intf
+      IMPORTING
+        !class        TYPE clike
+        intf          TYPE clike
+      RETURNING
+        VALUE(result) TYPE REF TO object.
+
+    "! The one class of a list of implementing classes, initial for none,
+    "! raises for more than one
+    CLASS-METHODS rtti_get_class_single
+      IMPORTING
+        t_class       TYPE ty_t_classes
+        intf          TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
 
     "! the values of fields of row, one text - a row of a value table and
     "! a row of its text table compared on the fields they share
@@ -10663,6 +10788,65 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD c_split_any.
+
+    DATA lt_sep TYPE string_table.
+
+    lt_sep = t_sep.
+    IF lt_sep IS INITIAL.
+      lt_sep = VALUE #( ( CONV string( cv_char_util_cr_lf ) )
+                        ( CONV string( cv_char_util_newline ) )
+                        ( CONV string( cv_char_util_cr_lf(1) ) )
+                        ( CONV string( cv_char_util_horizontal_tab ) )
+                        ( ` ` )
+                        ( `,` )
+                        ( `;` ) ).
+    ENDIF.
+    DELETE lt_sep WHERE table_line IS INITIAL.
+
+    DATA(lv_val) = CONV string( val ).
+    DATA(lv_len) = strlen( lv_val ).
+    DATA(lv_pos) = 0.
+    DATA(lv_start) = 0.
+    DATA lt_part TYPE string_table.
+
+    WHILE lv_pos < lv_len.
+      " the longest separator that starts here
+      DATA(lv_sep_len) = 0.
+      LOOP AT lt_sep INTO DATA(lv_sep).
+        DATA(lv_len_sep) = strlen( lv_sep ).
+        IF lv_len_sep > lv_sep_len AND lv_len - lv_pos >= lv_len_sep.
+          IF substring( val = lv_val
+                        off = lv_pos
+                        len = lv_len_sep ) = lv_sep.
+            lv_sep_len = lv_len_sep.
+          ENDIF.
+        ENDIF.
+      ENDLOOP.
+      IF lv_sep_len > 0.
+        DATA(lv_piece) = substring( val = lv_val
+                                    off = lv_start
+                                    len = lv_pos - lv_start ).
+        INSERT lv_piece INTO TABLE lt_part.
+        lv_pos = lv_pos + lv_sep_len.
+        lv_start = lv_pos.
+      ELSE.
+        lv_pos = lv_pos + 1.
+      ENDIF.
+    ENDWHILE.
+    lv_piece = substring( val = lv_val
+                          off = lv_start ).
+    INSERT lv_piece INTO TABLE lt_part.
+
+    LOOP AT lt_part INTO DATA(lv_part).
+      lv_part = c_trim( lv_part ).
+      IF lv_part IS NOT INITIAL.
+        INSERT lv_part INTO TABLE result.
+      ENDIF.
+    ENDLOOP.
+
+  ENDMETHOD.
+
   METHOD c_join.
 
     LOOP AT tab INTO DATA(lv_line).
@@ -11681,6 +11865,11 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
 
     DATA lv_str TYPE string.
 
+    " the decimal separator is put in last, so a dot as thousands separator
+    " (`1.234,5`) is never mistaken for it
+    DATA(lv_sep_decimal) = COND string( WHEN sep_decimal IS INITIAL THEN `.`
+                                        ELSE sep_decimal ).
+
     IF decimals >= 0.
       " rounded to the decimals asked for - cutting the digits off turned
       " 1.999 into 1.99
@@ -11711,7 +11900,8 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
       DATA(lv_dot) = find( val = lv_str sub = `.` ).
       DATA(lv_integer) = COND string( WHEN lv_dot >= 0 THEN lv_str(lv_dot)
                                                        ELSE lv_str ).
-      DATA(lv_decimal) = COND string( WHEN lv_dot >= 0 THEN substring( val = lv_str off = lv_dot ) ).
+      DATA(lv_decimal) = COND string( WHEN lv_dot >= 0 THEN lv_sep_decimal && substring( val = lv_str
+                                                                                          off = lv_dot + 1 ) ).
       DATA(lv_negative) = ``.
       IF strlen( lv_integer ) > 0 AND lv_integer(1) = `-`.
         lv_negative = `-`.
@@ -11729,6 +11919,10 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
         lv_i = lv_i - 1.
       ENDWHILE.
       lv_str = lv_negative && lv_result && lv_decimal.
+    ELSEIF lv_sep_decimal <> `.`.
+      lv_str = replace( val  = lv_str
+                        sub  = `.`
+                        with = lv_sep_decimal ).
     ENDIF.
 
     result = lv_str.
@@ -12915,6 +13109,73 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD rtti_get_class_impl_intf.
+
+    result = rtti_get_class_single( t_class = rtti_get_classes_impl_intf( val )
+                                    intf    = val ).
+
+  ENDMETHOD.
+
+  METHOD rtti_get_class_single.
+
+    DATA lt_name TYPE string_table.
+
+    LOOP AT t_class INTO DATA(ls_class) WHERE classname IS NOT INITIAL.
+      DATA(lv_name) = to_upper( ls_class-classname ).
+      INSERT lv_name INTO TABLE lt_name.
+    ENDLOOP.
+    SORT lt_name BY table_line.
+    DELETE ADJACENT DUPLICATES FROM lt_name.
+
+    CASE lines( lt_name ).
+      WHEN 0.
+        RETURN.
+      WHEN 1.
+        result = lt_name[ 1 ].
+      WHEN OTHERS.
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val = |More than one class implements { intf }: { concat_lines_of( table = lt_name
+                                                                               sep   = `, ` ) }|.
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD rtti_create_by_intf.
+
+    DATA(lv_class) = rtti_get_class_impl_intf( val ).
+    IF lv_class IS INITIAL.
+      RETURN.
+    ENDIF.
+    result = rtti_create_impl_intf( class = lv_class
+                                    intf  = val ).
+
+  ENDMETHOD.
+
+  METHOD rtti_create_impl_intf.
+
+    DATA(lv_class) = to_upper( c_trim( CONV string( class ) ) ).
+
+    " asked before the class is loaded: a class that does not implement the
+    " interface is never instantiated
+    IF rtti_check_class_impl_intf( class = lv_class
+                                   intf  = intf ) = abap_false.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+        EXPORTING
+          val = |Class { lv_class } does not implement { intf }|.
+    ENDIF.
+
+    TRY.
+        CREATE OBJECT result TYPE (lv_class).
+      CATCH cx_root INTO DATA(lx_error).
+        RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
+          EXPORTING
+            val      = |Class { lv_class } cannot be instantiated: { lx_error->get_text( ) }|
+            previous = lx_error.
+    ENDTRY.
+
+  ENDMETHOD.
+
   METHOD rtti_get_classes_intf_cloud.
 
     DATA obj TYPE REF TO object.
@@ -13671,6 +13932,52 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
                               val2 = val2 ).
     LOOP AT lt_msg INTO DATA(ls_msg) WHERE text IS NOT INITIAL.
       INSERT ls_msg-text INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD msg_get_type_rank.
+
+    CASE to_upper( c_trim( CONV string( val ) ) ).
+      WHEN `E` OR `A` OR `X`.
+        result = 4.
+      WHEN `W`.
+        result = 3.
+      WHEN `S`.
+        result = 2.
+      WHEN `I`.
+        result = 1.
+      WHEN OTHERS.
+        result = 0.
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD msg_get_type_worst.
+
+    DATA(lv_type1) = to_upper( c_trim( CONV string( type1 ) ) ).
+    DATA(lv_type2) = to_upper( c_trim( CONV string( type2 ) ) ).
+
+    IF msg_get_type_rank( lv_type2 ) > msg_get_type_rank( lv_type1 ).
+      result = lv_type2.
+    ELSE.
+      result = lv_type1.
+    ENDIF.
+    IF result = `A` OR result = `X`.
+      result = `E`.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD msg_get_worst_type.
+
+    DATA(lt_msg) = msg_get_t( val  = val
+                              val2 = val2 ).
+    LOOP AT lt_msg INTO DATA(ls_msg).
+      IF msg_get_type_rank( ls_msg-type ) > 0.
+        result = msg_get_type_worst( type1 = result
+                                     type2 = ls_msg-type ).
+      ENDIF.
     ENDLOOP.
 
   ENDMETHOD.
@@ -19374,6 +19681,31 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD cal_get_periods.
+
+    DATA lv_month TYPE d.
+
+    IF months <= 0.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_first) = CONV d( |{ date(6) }01| ).
+    DATA(lv_offset) = 0.
+    IF with_current = abap_false.
+      lv_offset = 1.
+    ENDIF.
+
+    DATA(lv_index) = months - 1 + lv_offset.
+    WHILE lv_index >= lv_offset.
+      lv_month = cal_add_months( date   = lv_first
+                                 months = 0 - lv_index ).
+      DATA(lv_period) = CONV string( lv_month(6) ).
+      INSERT lv_period INTO TABLE result.
+      lv_index = lv_index - 1.
+    ENDWHILE.
+
+  ENDMETHOD.
+
   METHOD cal_get_years_between.
 
     IF date_to < date_from.
@@ -21203,6 +21535,56 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
     ENDIF.
 
     result = lv_rounded * lv_sign / lv_factor.
+
+  ENDMETHOD.
+
+  METHOD num_get_statistics.
+
+    DATA lv_value  TYPE decfloat34.
+    DATA lv_square TYPE decfloat34.
+    FIELD-SYMBOLS <line> TYPE any.
+
+    result-count = lines( val ).
+    IF result-count = 0.
+      RETURN.
+    ENDIF.
+
+    LOOP AT val ASSIGNING <line>.
+      lv_value = <line>.
+      IF sy-tabix = 1 OR lv_value < result-min.
+        result-min = lv_value.
+      ENDIF.
+      IF sy-tabix = 1 OR lv_value > result-max.
+        result-max = lv_value.
+      ENDIF.
+      result-sum = result-sum + lv_value.
+    ENDLOOP.
+    " divided as decimals: the transpiled runtime divides a decimal by an
+    " integer as integers (4.5 / 2 gave 2)
+    DATA lv_count TYPE decfloat34.
+    lv_count = result-count.
+    result-mean = result-sum / lv_count.
+
+    LOOP AT val ASSIGNING <line>.
+      lv_value = <line>.
+      lv_square = lv_square + ( lv_value - result-mean ) * ( lv_value - result-mean ).
+    ENDLOOP.
+
+    DATA(lv_divisor) = lv_count.
+    IF sample = abap_true.
+      lv_divisor = lv_count - 1.
+    ENDIF.
+    IF lv_divisor > 0.
+      " the root of a binary float: the transpiled runtime takes the root
+      " of a decimal float as the root of its integer part
+      DATA lv_variance TYPE f.
+      lv_variance = lv_square / lv_divisor.
+      result-deviation = sqrt( lv_variance ).
+    ENDIF.
+
+    IF result-mean <> 0.
+      result-variation = result-deviation / abs( result-mean ).
+    ENDIF.
 
   ENDMETHOD.
 
@@ -23913,6 +24295,39 @@ CLASS zabaputil_cl_util_util_context IMPLEMENTATION.
         RETURN.
       ENDIF.
     ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD barcode_gs1_get_number.
+
+    DATA(lv_digits) = c_trim( CONV string( value ) ).
+    DATA(lv_whole) = lv_digits.
+    DATA(lv_fraction) = ``.
+    DATA(lv_length) = strlen( lv_digits ).
+
+    IF decimals > 0.
+      IF decimals < lv_length.
+        lv_whole = substring( val = lv_digits
+                              len = lv_length - decimals ).
+        lv_fraction = substring( val = lv_digits
+                                 off = lv_length - decimals ).
+      ELSE.
+        lv_whole = ``.
+        lv_fraction = repeat( val = `0`
+                              occ = decimals - lv_length ) && lv_digits.
+      ENDIF.
+    ENDIF.
+
+    lv_whole = shift_left( val = lv_whole
+                           sub = `0` ).
+    IF lv_whole IS INITIAL.
+      lv_whole = `0`.
+    ENDIF.
+
+    result = lv_whole.
+    IF lv_fraction IS NOT INITIAL.
+      result = |{ lv_whole }.{ lv_fraction }|.
+    ENDIF.
 
   ENDMETHOD.
 
