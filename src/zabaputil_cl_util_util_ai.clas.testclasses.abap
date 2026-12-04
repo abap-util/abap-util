@@ -30,20 +30,33 @@ CLASS ltcl_ai IMPLEMENTATION.
 
   METHOD conversation.
 
-    INSERT VALUE #( role    = zabaputil_cl_util_util_ai=>cs_role-system
-                    content = `Be brief.` ) INTO TABLE result.
-    INSERT VALUE #( role    = zabaputil_cl_util_util_ai=>cs_role-user
-                    content = `Hi "there"` ) INTO TABLE result.
-    INSERT VALUE #( role    = zabaputil_cl_util_util_ai=>cs_role-assistant
-                    content = `Hello.` ) INTO TABLE result.
-    INSERT VALUE #( role    = zabaputil_cl_util_util_ai=>cs_role-user
-                    content = `Why?` ) INTO TABLE result.
+    DATA temp1 TYPE zabaputil_cl_util_util_ai=>ty_s_message.
+    DATA temp2 TYPE zabaputil_cl_util_util_ai=>ty_s_message.
+    DATA temp3 TYPE zabaputil_cl_util_util_ai=>ty_s_message.
+    DATA temp4 TYPE zabaputil_cl_util_util_ai=>ty_s_message.
+    CLEAR temp1.
+    temp1-role = zabaputil_cl_util_util_ai=>cs_role-system.
+    temp1-content = `Be brief.`.
+    INSERT temp1 INTO TABLE result.
+    CLEAR temp2.
+    temp2-role = zabaputil_cl_util_util_ai=>cs_role-user.
+    temp2-content = `Hi "there"`.
+    INSERT temp2 INTO TABLE result.
+    CLEAR temp3.
+    temp3-role = zabaputil_cl_util_util_ai=>cs_role-assistant.
+    temp3-content = `Hello.`.
+    INSERT temp3 INTO TABLE result.
+    CLEAR temp4.
+    temp4-role = zabaputil_cl_util_util_ai=>cs_role-user.
+    temp4-content = `Why?`.
+    INSERT temp4 INTO TABLE result.
 
   ENDMETHOD.
 
   METHOD defaults_anthropic.
 
-    DATA(ls_config) = zabaputil_cl_util_util_ai=>config_default( `anthropic` ).
+    DATA ls_config TYPE zabaputil_cl_util_util_ai=>ty_s_config.
+    ls_config = zabaputil_cl_util_util_ai=>config_default( `anthropic` ).
     cl_abap_unit_assert=>assert_equals( exp = `ANTHROPIC`
                                         act = ls_config-provider ).
     cl_abap_unit_assert=>assert_equals( exp = `claude-opus-5-5`
@@ -60,15 +73,18 @@ CLASS ltcl_ai IMPLEMENTATION.
 
     " the system texts go into the field system, the turns keep their order,
     " the quote in a message is escaped, no temperature on this API version
-    DATA(ls_config) = zabaputil_cl_util_util_ai=>config_default( zabaputil_cl_util_util_ai=>cs_provider-anthropic ).
+    DATA ls_config TYPE zabaputil_cl_util_util_ai=>ty_s_config.
+    DATA lv_body TYPE string.
+    DATA li_json TYPE REF TO zabaputil_cl_util_ajs.
+    ls_config = zabaputil_cl_util_util_ai=>config_default( zabaputil_cl_util_util_ai=>cs_provider-anthropic ).
     ls_config-system      = `You help.`.
     ls_config-effort      = `LOW`.
     ls_config-temperature = `0.5`.
     ls_config-json        = abap_true.
 
-    DATA(lv_body) = zabaputil_cl_util_util_ai=>request_body( messages = conversation( )
+    lv_body = zabaputil_cl_util_util_ai=>request_body( messages = conversation( )
                                                         config   = ls_config ).
-    DATA(li_json) = zabaputil_cl_util_ajs=>parse( lv_body ).
+    li_json = zabaputil_cl_util_ajs=>parse( lv_body ).
 
     cl_abap_unit_assert=>assert_equals( exp = `claude-opus-5-5`
                                         act = li_json->get_string( `/model` ) ).
@@ -99,11 +115,19 @@ CLASS ltcl_ai IMPLEMENTATION.
   METHOD body_anthropic_plain.
 
     " without system text, effort and fallback the fields are not there
-    DATA(ls_config) = zabaputil_cl_util_util_ai=>config_default( zabaputil_cl_util_util_ai=>cs_provider-anthropic ).
+    DATA ls_config TYPE zabaputil_cl_util_util_ai=>ty_s_config.
+    DATA temp5 TYPE zabaputil_cl_util_util_ai=>ty_t_message.
+    DATA temp6 LIKE LINE OF temp5.
+    DATA li_json TYPE REF TO zabaputil_cl_util_ajs.
+    ls_config = zabaputil_cl_util_util_ai=>config_default( zabaputil_cl_util_util_ai=>cs_provider-anthropic ).
     ls_config-fallback = abap_false.
 
-    DATA(li_json) = zabaputil_cl_util_ajs=>parse( zabaputil_cl_util_util_ai=>request_body(
-                                                   messages = VALUE #( ( role = `user` content = `Hi` ) )
+    CLEAR temp5.
+    temp6-role = `user`.
+    temp6-content = `Hi`.
+    INSERT temp6 INTO TABLE temp5.
+    li_json = zabaputil_cl_util_ajs=>parse( zabaputil_cl_util_util_ai=>request_body(
+                                                   messages = temp5
                                                    config   = ls_config ) ).
 
     cl_abap_unit_assert=>assert_false( li_json->exists( `/system` ) ).
@@ -116,40 +140,87 @@ CLASS ltcl_ai IMPLEMENTATION.
 
   METHOD header_anthropic.
 
-    DATA(ls_config) = zabaputil_cl_util_util_ai=>config_default( zabaputil_cl_util_util_ai=>cs_provider-anthropic ).
+    DATA ls_config TYPE zabaputil_cl_util_util_ai=>ty_s_config.
+    DATA lt_header TYPE zabaputil_cl_util_util_context=>ty_t_name_value.
+    FIELD-SYMBOLS <temp7> LIKE LINE OF lt_header.
+    DATA temp8 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp9> LIKE LINE OF lt_header.
+    DATA temp10 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp11> LIKE LINE OF lt_header.
+    DATA temp12 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp13> LIKE LINE OF lt_header.
+    DATA temp14 LIKE sy-tabix.
+    DATA temp1 TYPE xsdboolean.
+    DATA temp3 LIKE sy-subrc.
+    DATA temp2 TYPE xsdboolean.
+    DATA temp4 LIKE sy-subrc.
+    ls_config = zabaputil_cl_util_util_ai=>config_default( zabaputil_cl_util_util_ai=>cs_provider-anthropic ).
     ls_config-api_key = `secret`.
 
-    DATA(lt_header) = zabaputil_cl_util_util_ai=>request_header( ls_config ).
+    lt_header = zabaputil_cl_util_util_ai=>request_header( ls_config ).
 
+    temp8 = sy-tabix.
+    READ TABLE lt_header WITH KEY n = `anthropic-version` ASSIGNING <temp7>.
+    sy-tabix = temp8.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `2026-10-21`
-                                        act = lt_header[ n = `anthropic-version` ]-v ).
+                                        act = <temp7>-v ).
+    temp10 = sy-tabix.
+    READ TABLE lt_header WITH KEY n = `anthropic-beta` ASSIGNING <temp9>.
+    sy-tabix = temp10.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `server-side-fallback-2026-07-01`
-                                        act = lt_header[ n = `anthropic-beta` ]-v ).
+                                        act = <temp9>-v ).
+    temp12 = sy-tabix.
+    READ TABLE lt_header WITH KEY n = `x-api-key` ASSIGNING <temp11>.
+    sy-tabix = temp12.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `secret`
-                                        act = lt_header[ n = `x-api-key` ]-v ).
+                                        act = <temp11>-v ).
+    temp14 = sy-tabix.
+    READ TABLE lt_header WITH KEY n = `content-type` ASSIGNING <temp13>.
+    sy-tabix = temp14.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `application/json`
-                                        act = lt_header[ n = `content-type` ]-v ).
+                                        act = <temp13>-v ).
 
     " without fallback no beta header; without key no key header
     ls_config-fallback = abap_false.
     CLEAR ls_config-api_key.
     lt_header = zabaputil_cl_util_util_ai=>request_header( ls_config ).
-    cl_abap_unit_assert=>assert_false( xsdbool( line_exists( lt_header[ n = `anthropic-beta` ] ) ) ).
-    cl_abap_unit_assert=>assert_false( xsdbool( line_exists( lt_header[ n = `x-api-key` ] ) ) ).
+    READ TABLE lt_header WITH KEY n = `anthropic-beta` TRANSPORTING NO FIELDS.
+    temp3 = sy-subrc.
+    temp1 = boolc( temp3 = 0 ).
+    cl_abap_unit_assert=>assert_false( temp1 ).
+    READ TABLE lt_header WITH KEY n = `x-api-key` TRANSPORTING NO FIELDS.
+    temp4 = sy-subrc.
+    temp2 = boolc( temp4 = 0 ).
+    cl_abap_unit_assert=>assert_false( temp2 ).
 
   ENDMETHOD.
 
   METHOD body_openai.
 
     " the system text is the first message, temperature and JSON as asked
-    DATA(ls_config) = zabaputil_cl_util_util_ai=>config_default( zabaputil_cl_util_util_ai=>cs_provider-openai ).
+    DATA ls_config TYPE zabaputil_cl_util_util_ai=>ty_s_config.
+    DATA lv_body TYPE string.
+    DATA li_json TYPE REF TO zabaputil_cl_util_ajs.
+    ls_config = zabaputil_cl_util_util_ai=>config_default( zabaputil_cl_util_util_ai=>cs_provider-openai ).
     ls_config-model       = `gpt-model`.
     ls_config-temperature = `0.2`.
     ls_config-json        = abap_true.
 
-    DATA(lv_body) = zabaputil_cl_util_util_ai=>request_body( messages = conversation( )
+    lv_body = zabaputil_cl_util_util_ai=>request_body( messages = conversation( )
                                                         config   = ls_config ).
-    DATA(li_json) = zabaputil_cl_util_ajs=>parse( lv_body ).
+    li_json = zabaputil_cl_util_ajs=>parse( lv_body ).
 
     cl_abap_unit_assert=>assert_equals( exp = `gpt-model`
                                         act = li_json->get_string( `/model` ) ).
@@ -172,19 +243,53 @@ CLASS ltcl_ai IMPLEMENTATION.
   METHOD header_openai_override.
 
     " the key as bearer token; a field of the caller replaces one of the same name
-    DATA(ls_config) = zabaputil_cl_util_util_ai=>config_default( zabaputil_cl_util_util_ai=>cs_provider-openai ).
+    DATA ls_config TYPE zabaputil_cl_util_util_ai=>ty_s_config.
+    DATA temp15 TYPE zabaputil_cl_util_util_context=>ty_t_name_value.
+    DATA temp16 LIKE LINE OF temp15.
+    DATA lt_header TYPE zabaputil_cl_util_util_context=>ty_t_name_value.
+    FIELD-SYMBOLS <temp17> LIKE LINE OF lt_header.
+    DATA temp18 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp19> LIKE LINE OF lt_header.
+    DATA temp20 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp21> LIKE LINE OF lt_header.
+    DATA temp22 LIKE sy-tabix.
+    ls_config = zabaputil_cl_util_util_ai=>config_default( zabaputil_cl_util_util_ai=>cs_provider-openai ).
     ls_config-api_key  = `k`.
-    ls_config-t_header = VALUE #( ( n = `Content-Type` v = `application/json; charset=utf-8` )
-                                  ( n = `AI-Resource-Group` v = `default` ) ).
+    CLEAR temp15.
+    temp16-n = `Content-Type`.
+    temp16-v = `application/json; charset=utf-8`.
+    INSERT temp16 INTO TABLE temp15.
+    temp16-n = `AI-Resource-Group`.
+    temp16-v = `default`.
+    INSERT temp16 INTO TABLE temp15.
+    ls_config-t_header = temp15.
 
-    DATA(lt_header) = zabaputil_cl_util_util_ai=>request_header( ls_config ).
+    lt_header = zabaputil_cl_util_util_ai=>request_header( ls_config ).
 
+    temp18 = sy-tabix.
+    READ TABLE lt_header WITH KEY n = `authorization` ASSIGNING <temp17>.
+    sy-tabix = temp18.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `Bearer k`
-                                        act = lt_header[ n = `authorization` ]-v ).
+                                        act = <temp17>-v ).
+    temp20 = sy-tabix.
+    READ TABLE lt_header WITH KEY n = `content-type` ASSIGNING <temp19>.
+    sy-tabix = temp20.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `application/json; charset=utf-8`
-                                        act = lt_header[ n = `content-type` ]-v ).
+                                        act = <temp19>-v ).
+    temp22 = sy-tabix.
+    READ TABLE lt_header WITH KEY n = `ai-resource-group` ASSIGNING <temp21>.
+    sy-tabix = temp22.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `default`
-                                        act = lt_header[ n = `ai-resource-group` ]-v ).
+                                        act = <temp21>-v ).
     cl_abap_unit_assert=>assert_equals( exp = 3
                                         act = lines( lt_header ) ).
 
@@ -193,7 +298,8 @@ CLASS ltcl_ai IMPLEMENTATION.
   METHOD answer_anthropic.
 
     " a thinking block before the text is left out, two text blocks are joined
-    DATA(ls_answer) = zabaputil_cl_util_util_ai=>answer_parse(
+    DATA ls_answer TYPE zabaputil_cl_util_util_ai=>ty_s_answer.
+    ls_answer = zabaputil_cl_util_util_ai=>answer_parse(
         provider = `ANTHROPIC`
         body     = `{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5",`
                 && `"content":[{"type":"thinking","thinking":""},{"type":"text","text":"Hello "},`
@@ -216,7 +322,8 @@ CLASS ltcl_ai IMPLEMENTATION.
 
   METHOD answer_anthropic_refusal.
 
-    DATA(ls_answer) = zabaputil_cl_util_util_ai=>answer_parse(
+    DATA ls_answer TYPE zabaputil_cl_util_util_ai=>ty_s_answer.
+    ls_answer = zabaputil_cl_util_util_ai=>answer_parse(
         provider = `ANTHROPIC`
         body     = `{"model":"claude-opus-5-5","content":[],"stop_reason":"refusal",`
                 && `"stop_details":{"type":"refusal","category":null},"usage":{"input_tokens":3,"output_tokens":0}}` ).
@@ -228,7 +335,8 @@ CLASS ltcl_ai IMPLEMENTATION.
 
   METHOD answer_openai.
 
-    DATA(ls_answer) = zabaputil_cl_util_util_ai=>answer_parse(
+    DATA ls_answer TYPE zabaputil_cl_util_util_ai=>ty_s_answer.
+    ls_answer = zabaputil_cl_util_util_ai=>answer_parse(
         provider = `OPENAI`
         body     = `{"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"Fine."},`
                 && `"finish_reason":"stop"}],"usage":{"prompt_tokens":7,"completion_tokens":2}}` ).
@@ -256,13 +364,17 @@ CLASS ltcl_ai IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD chat_unknown_provider.
+        DATA temp23 TYPE zabaputil_cl_util_util_ai=>ty_s_config.
+        DATA lx TYPE REF TO zabaputil_cx_util_util_error.
 
     TRY.
+        CLEAR temp23.
+        temp23-provider = `NONE`.
+        temp23-url = `https://example.invalid`.
         zabaputil_cl_util_util_ai=>complete( prompt = `Hi`
-                                        config = VALUE #( provider = `NONE`
-                                                          url      = `https://example.invalid` ) ).
+                                        config = temp23 ).
         cl_abap_unit_assert=>fail( `no exception for an unknown provider` ).
-      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+      CATCH zabaputil_cx_util_util_error INTO lx.
         cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
                                              exp = `*NONE*` ).
     ENDTRY.
@@ -271,7 +383,8 @@ CLASS ltcl_ai IMPLEMENTATION.
 
   METHOD chat_no_endpoint.
 
-    DATA(ls_config) = zabaputil_cl_util_util_ai=>config_default( zabaputil_cl_util_util_ai=>cs_provider-openai ).
+    DATA ls_config TYPE zabaputil_cl_util_util_ai=>ty_s_config.
+    ls_config = zabaputil_cl_util_util_ai=>config_default( zabaputil_cl_util_util_ai=>cs_provider-openai ).
     TRY.
         zabaputil_cl_util_util_ai=>complete( prompt = `Hi`
                                         config = ls_config ).
@@ -282,12 +395,13 @@ CLASS ltcl_ai IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD islm_without_scenario.
+        DATA lx TYPE REF TO zabaputil_cx_util_util_error.
 
     TRY.
         zabaputil_cl_util_util_ai=>complete( prompt = `Hi`
                                         config = zabaputil_cl_util_util_ai=>config_default( `ISLM` ) ).
         cl_abap_unit_assert=>fail( `no exception without a scenario` ).
-      CATCH zabaputil_cx_util_util_error INTO DATA(lx).
+      CATCH zabaputil_cx_util_util_error INTO lx.
         cl_abap_unit_assert=>assert_char_cp( act = lx->get_text( )
                                              exp = `*islm_scenario*` ).
     ENDTRY.
@@ -297,7 +411,8 @@ CLASS ltcl_ai IMPLEMENTATION.
   METHOD islm_without_sdk.
 
     " where the ABAP AI SDK is not installed: an exception, never a dump
-    DATA(ls_config) = zabaputil_cl_util_util_ai=>config_default( `ISLM` ).
+    DATA ls_config TYPE zabaputil_cl_util_util_ai=>ty_s_config.
+    ls_config = zabaputil_cl_util_util_ai=>config_default( `ISLM` ).
     ls_config-islm_scenario = `ZABAPUTIL_NONE`.
     TRY.
         zabaputil_cl_util_util_ai=>complete( prompt = `Hi`

@@ -554,6 +554,8 @@ CLASS ltcl_json_utils IMPLEMENTATION.
     DATA li_cut TYPE REF TO zabaputil_if_util_ajs.
     DATA li_iterator TYPE REF TO zabaputil_if_util_ajs_iter.
     DATA lx TYPE REF TO zabaputil_cx_util_ajs_error.
+    DATA lt_data TYPE TABLE OF string.
+    DATA li_json_item TYPE REF TO zabaputil_if_util_ajs.
 
     li_cut = zabaputil_cl_util_ajs=>create_empty( ).
     li_cut->touch_array( '/a' ).
@@ -579,8 +581,6 @@ CLASS ltcl_json_utils IMPLEMENTATION.
       iv_path = '/c'
       iv_val  = 6 ).
 
-    DATA lt_data TYPE TABLE OF string.
-    DATA li_json_item TYPE REF TO zabaputil_if_util_ajs.
 
     li_iterator = zabaputil_cl_util_ajs_utils=>iterate_array(
       ii_json = li_cut
@@ -638,6 +638,8 @@ CLASS ltcl_json_utils IMPLEMENTATION.
     DATA li_cut TYPE REF TO zabaputil_if_util_ajs.
     DATA li_iterator TYPE REF TO zabaputil_if_util_ajs_iter.
     DATA lx TYPE REF TO zabaputil_cx_util_ajs_error.
+    DATA lt_data TYPE TABLE OF string.
+    DATA li_json_item TYPE REF TO zabaputil_if_util_ajs.
 
     li_cut = zabaputil_cl_util_ajs=>create_empty( ).
     li_cut->touch_array( '/array' ).
@@ -651,8 +653,6 @@ CLASS ltcl_json_utils IMPLEMENTATION.
       iv_path = '/x/y'
       iv_val  = 3 ).
 
-    DATA lt_data TYPE TABLE OF string.
-    DATA li_json_item TYPE REF TO zabaputil_if_util_ajs.
 
     li_iterator = zabaputil_cl_util_ajs_utils=>iterate_object(
       ii_json = li_cut

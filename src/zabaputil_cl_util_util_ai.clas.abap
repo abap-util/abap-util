@@ -42,7 +42,7 @@ CLASS zabaputil_cl_util_util_ai DEFINITION PUBLIC FINAL CREATE PUBLIC.
         role    TYPE string,
         content TYPE string,
       END OF ty_s_message.
-    TYPES ty_t_message TYPE STANDARD TABLE OF ty_s_message WITH EMPTY KEY.
+    TYPES ty_t_message TYPE STANDARD TABLE OF ty_s_message WITH DEFAULT KEY.
 
     TYPES:
       BEGIN OF ty_s_config,
@@ -221,8 +221,11 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
 
     DATA lt_message TYPE ty_t_message.
 
-    INSERT VALUE #( role    = cs_role-user
-                    content = prompt ) INTO TABLE lt_message.
+    DATA temp24 TYPE zabaputil_cl_util_util_ai=>ty_s_message.
+    CLEAR temp24.
+    temp24-role = cs_role-user.
+    temp24-content = prompt.
+    INSERT temp24 INTO TABLE lt_message.
     result = chat( messages = lt_message
                    config   = config ).
 
@@ -230,7 +233,12 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
 
   METHOD chat.
 
-    DATA(lv_provider) = to_upper( config-provider ).
+    DATA lv_provider TYPE string.
+    DATA temp25 TYPE zabaputil_cl_util_util_http=>ty_s_client_req.
+    DATA ls_req LIKE temp25.
+    DATA ls_res TYPE zabaputil_cl_util_util_http=>ty_s_http_res.
+      DATA lv_message TYPE string.
+    lv_provider = to_upper( config-provider ).
     IF lv_provider = cs_provider-islm.
       result = chat_islm( messages = messages
                           config   = config ).
@@ -247,19 +255,21 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
           val = `ai chat: neither url nor destination`.
     ENDIF.
 
-    DATA(ls_req) = VALUE zabaputil_cl_util_util_http=>ty_s_client_req( method      = `POST`
-                                                                  url         = config-url
-                                                                  destination = config-destination
-                                                                  timeout     = config-timeout ).
+    CLEAR temp25.
+    temp25-method = `POST`.
+    temp25-url = config-url.
+    temp25-destination = config-destination.
+    temp25-timeout = config-timeout.
+    ls_req = temp25.
     ls_req-body     = request_body( messages = messages
                                     config   = config ).
     ls_req-t_header = request_header( config ).
 
-    DATA(ls_res) = zabaputil_cl_util_util_http=>client_request( ls_req ).
+    ls_res = zabaputil_cl_util_util_http=>client_request( ls_req ).
 
     IF ls_res-status_code < 200 OR ls_res-status_code >= 300.
       " the provider's own message where it sent one: error.message in both formats
-      DATA(lv_message) = ``.
+      lv_message = ``.
       TRY.
           lv_message = zabaputil_cl_util_ajs=>parse( ls_res-body )->get_string( `/error/message` ).
         CATCH cx_root ##NO_HANDLER.
@@ -279,17 +289,28 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD system_text.
+    DATA ls_message LIKE LINE OF messages.
+      DATA temp26 TYPE string.
+      DATA temp27 TYPE string.
 
     IF config-system IS NOT INITIAL.
       result = config-system.
     ENDIF.
-    LOOP AT messages INTO DATA(ls_message) WHERE role = cs_role-system.
-      result = COND #( WHEN result IS INITIAL THEN ls_message-content
-                       ELSE |{ result }\n\n{ ls_message-content }| ).
+    LOOP AT messages INTO ls_message WHERE role = cs_role-system.
+      IF result IS INITIAL.
+        temp26 = ls_message-content.
+      ELSE.
+        temp26 = |{ result }\n\n{ ls_message-content }|.
+      ENDIF.
+      result = temp26.
     ENDLOOP.
     IF json_hint = abap_true.
-      result = COND #( WHEN result IS INITIAL THEN cv_json_hint
-                       ELSE |{ result }\n\n{ cv_json_hint }| ).
+      IF result IS INITIAL.
+        temp27 = cv_json_hint.
+      ELSE.
+        temp27 = |{ result }\n\n{ cv_json_hint }|.
+      ENDIF.
+      result = temp27.
     ENDIF.
 
   ENDMETHOD.
@@ -298,10 +319,16 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
 
     DATA lv_index TYPE i.
 
-    DATA(lv_provider) = to_upper( config-provider ).
+    DATA lv_provider TYPE string.
+        DATA li_json TYPE REF TO zabaputil_cl_util_ajs.
+          DATA lv_system TYPE string.
+          DATA ls_message LIKE LINE OF messages.
+            DATA lv_temperature TYPE p LENGTH 4 DECIMALS 2.
+        DATA x TYPE REF TO cx_root.
+    lv_provider = to_upper( config-provider ).
 
     TRY.
-        DATA(li_json) = zabaputil_cl_util_ajs=>new( iv_keep_item_order = abap_true ).
+        li_json = zabaputil_cl_util_ajs=>new( iv_keep_item_order = abap_true ).
 
         IF config-model IS NOT INITIAL.
           li_json->set_string( iv_path = `/model`
@@ -315,7 +342,7 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
         IF lv_provider = cs_provider-anthropic.
 
           " the system text is a field of its own, not a message
-          DATA(lv_system) = system_text( messages  = messages
+          lv_system = system_text( messages  = messages
                                          config    = config
                                          json_hint = config-json ).
           IF lv_system IS NOT INITIAL.
@@ -323,7 +350,7 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
                                  iv_val  = lv_system ).
           ENDIF.
           li_json->touch_array( `/messages` ).
-          LOOP AT messages INTO DATA(ls_message) WHERE role <> cs_role-system.
+          LOOP AT messages INTO ls_message WHERE role <> cs_role-system.
             lv_index = lv_index + 1.
             li_json->set_string( iv_path = |/messages/{ lv_index }/role|
                                  iv_val  = ls_message-role ).
@@ -361,7 +388,6 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
                                  iv_val  = ls_message-content ).
           ENDLOOP.
           IF config-temperature IS NOT INITIAL.
-            DATA lv_temperature TYPE p LENGTH 4 DECIMALS 2.
             lv_temperature = config-temperature.
             li_json->set( iv_path = `/temperature`
                           iv_val  = lv_temperature ).
@@ -375,7 +401,7 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
 
         result = li_json->stringify( ).
 
-      CATCH cx_root INTO DATA(x).
+      CATCH cx_root INTO x.
         RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = x.
@@ -385,67 +411,102 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
 
   METHOD request_header.
 
-    INSERT VALUE #( n = `content-type`
-                    v = `application/json` ) INTO TABLE result.
+    DATA temp28 TYPE zabaputil_cl_util_util_context=>ty_s_name_value.
+    DATA lv_provider TYPE string.
+        DATA temp29 TYPE zabaputil_cl_util_util_context=>ty_s_name_value.
+          DATA temp30 TYPE zabaputil_cl_util_util_context=>ty_s_name_value.
+          DATA temp31 TYPE zabaputil_cl_util_util_context=>ty_s_name_value.
+          DATA temp32 TYPE zabaputil_cl_util_util_context=>ty_s_name_value.
+    DATA ls_header LIKE LINE OF config-t_header.
+      DATA temp33 TYPE zabaputil_cl_util_util_context=>ty_s_name_value.
+    CLEAR temp28.
+    temp28-n = `content-type`.
+    temp28-v = `application/json`.
+    INSERT temp28 INTO TABLE result.
     " a variable, not to_upper( ) in the CASE - 7.02 takes no function there
-    DATA(lv_provider) = to_upper( config-provider ).
+    lv_provider = to_upper( config-provider ).
     CASE lv_provider.
       WHEN cs_provider-anthropic.
-        INSERT VALUE #( n = `anthropic-version`
-                        v = cv_anthropic_version ) INTO TABLE result.
+        CLEAR temp29.
+        temp29-n = `anthropic-version`.
+        temp29-v = cv_anthropic_version.
+        INSERT temp29 INTO TABLE result.
         IF config-fallback = abap_true.
-          INSERT VALUE #( n = `anthropic-beta`
-                          v = cv_anthropic_beta ) INTO TABLE result.
+          CLEAR temp30.
+          temp30-n = `anthropic-beta`.
+          temp30-v = cv_anthropic_beta.
+          INSERT temp30 INTO TABLE result.
         ENDIF.
         IF config-api_key IS NOT INITIAL.
-          INSERT VALUE #( n = `x-api-key`
-                          v = config-api_key ) INTO TABLE result.
+          CLEAR temp31.
+          temp31-n = `x-api-key`.
+          temp31-v = config-api_key.
+          INSERT temp31 INTO TABLE result.
         ENDIF.
       WHEN cs_provider-openai.
         IF config-api_key IS NOT INITIAL.
-          INSERT VALUE #( n = `authorization`
-                          v = |Bearer { config-api_key }| ) INTO TABLE result.
+          CLEAR temp32.
+          temp32-n = `authorization`.
+          temp32-v = |Bearer { config-api_key }|.
+          INSERT temp32 INTO TABLE result.
         ENDIF.
     ENDCASE.
     " the caller's fields last: one of the same name replaces the default
-    LOOP AT config-t_header INTO DATA(ls_header).
+    LOOP AT config-t_header INTO ls_header.
       DELETE result WHERE n = to_lower( ls_header-n ).
-      INSERT VALUE #( n = to_lower( ls_header-n )
-                      v = ls_header-v ) INTO TABLE result.
+      CLEAR temp33.
+      temp33-n = to_lower( ls_header-n ).
+      temp33-v = ls_header-v.
+      INSERT temp33 INTO TABLE result.
     ENDLOOP.
 
   ENDMETHOD.
 
   METHOD answer_parse.
+        DATA li_json TYPE REF TO zabaputil_cl_util_ajs.
+          DATA temp34 TYPE string_table.
+          DATA lv_member LIKE LINE OF temp34.
+              DATA lv_text TYPE string.
+              DATA temp35 TYPE zabaputil_cl_util_util_ai=>ty_s_answer-text.
+          DATA temp1 TYPE xsdboolean.
+          DATA temp2 TYPE xsdboolean.
+        DATA x TYPE REF TO cx_root.
 
     result-raw = body.
     TRY.
-        DATA(li_json) = zabaputil_cl_util_ajs=>parse( body ).
+        li_json = zabaputil_cl_util_ajs=>parse( body ).
         result-model = li_json->get_string( `/model` ).
 
         IF to_upper( provider ) = cs_provider-anthropic.
           " content is a list of blocks: text, thinking, fallback, ... -
           " the answer is the text blocks, in their order
-          LOOP AT li_json->members( `/content` ) INTO DATA(lv_member).
+          temp34 = li_json->members( `/content` ).
+          LOOP AT temp34 INTO lv_member.
             IF li_json->get_string( |/content/{ lv_member }/type| ) = `text`.
-              DATA(lv_text) = li_json->get_string( |/content/{ lv_member }/text| ).
-              result-text = COND #( WHEN result-text IS INITIAL THEN lv_text
-                                    ELSE |{ result-text }{ lv_text }| ).
+              lv_text = li_json->get_string( |/content/{ lv_member }/text| ).
+              IF result-text IS INITIAL.
+                temp35 = lv_text.
+              ELSE.
+                temp35 = |{ result-text }{ lv_text }|.
+              ENDIF.
+              result-text = temp35.
             ENDIF.
           ENDLOOP.
           result-stop_reason   = li_json->get_string( `/stop_reason` ).
-          result-refused       = xsdbool( result-stop_reason = `refusal` ).
+          temp1 = boolc( result-stop_reason = `refusal` ).
+          result-refused       = temp1.
           result-input_tokens  = li_json->get_integer( `/usage/input_tokens` ).
           result-output_tokens = li_json->get_integer( `/usage/output_tokens` ).
         ELSE.
           result-text          = li_json->get_string( `/choices/1/message/content` ).
           result-stop_reason   = li_json->get_string( `/choices/1/finish_reason` ).
-          result-refused       = xsdbool( result-stop_reason = `content_filter` ).
+          temp2 = boolc( result-stop_reason = `content_filter` ).
+          result-refused       = temp2.
           result-input_tokens  = li_json->get_integer( `/usage/prompt_tokens` ).
           result-output_tokens = li_json->get_integer( `/usage/completion_tokens` ).
         ENDIF.
 
-      CATCH cx_root INTO DATA(x).
+      CATCH cx_root INTO x.
         RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = x.
@@ -463,6 +524,17 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
     " Not run on a system yet: the names are from SAP's tutorials.
     DATA lv_max_tokens TYPE i.
     FIELD-SYMBOLS <text> TYPE any.
+        DATA lo_factory TYPE REF TO object.
+        DATA lv_scenario TYPE c LENGTH 30.
+        DATA lo_api TYPE REF TO object.
+        DATA lo_container TYPE REF TO object.
+        DATA lv_system TYPE string.
+        DATA ls_message LIKE LINE OF messages.
+          DATA temp36 TYPE string.
+        DATA lo_result TYPE REF TO object.
+        DATA lr_text TYPE REF TO data.
+        DATA lx_known TYPE REF TO zabaputil_cx_util_util_error.
+        DATA x TYPE REF TO cx_root.
 
     IF config-islm_scenario IS INITIAL.
       RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
@@ -471,11 +543,10 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
     ENDIF.
 
     TRY.
-        DATA(lo_factory) = dyn_obj( class_name = `CL_AIC_ISLM_COMPL_API_FACTORY`
+        lo_factory = dyn_obj( class_name = `CL_AIC_ISLM_COMPL_API_FACTORY`
                                     name       = `GET` ).
-        DATA lv_scenario TYPE c LENGTH 30.
         lv_scenario = to_upper( config-islm_scenario ).
-        DATA(lo_api) = dyn_obj( obj  = lo_factory
+        lo_api = dyn_obj( obj  = lo_factory
                                 name = `CREATE_INSTANCE`
                                 arg  = lv_scenario ).
 
@@ -491,9 +562,9 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
           ENDTRY.
         ENDIF.
 
-        DATA(lo_container) = dyn_obj( obj  = lo_api
+        lo_container = dyn_obj( obj  = lo_api
                                       name = `CREATE_MESSAGE_CONTAINER` ).
-        DATA(lv_system) = system_text( messages  = messages
+        lv_system = system_text( messages  = messages
                                        config    = config
                                        json_hint = config-json ).
         IF lv_system IS NOT INITIAL.
@@ -501,25 +572,29 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
                name = `SET_SYSTEM_ROLE`
                arg  = lv_system ).
         ENDIF.
-        LOOP AT messages INTO DATA(ls_message) WHERE role <> cs_role-system.
+        LOOP AT messages INTO ls_message WHERE role <> cs_role-system.
+          IF ls_message-role = cs_role-assistant.
+            temp36 = `ADD_ASSISTANT_MESSAGE`.
+          ELSE.
+            temp36 = `ADD_USER_MESSAGE`.
+          ENDIF.
           dyn( obj  = lo_container
-               name = COND #( WHEN ls_message-role = cs_role-assistant THEN `ADD_ASSISTANT_MESSAGE`
-                              ELSE `ADD_USER_MESSAGE` )
+               name = temp36
                arg  = ls_message-content ).
         ENDLOOP.
 
-        DATA(lo_result) = dyn_obj( obj  = lo_api
+        lo_result = dyn_obj( obj  = lo_api
                                    name = `EXECUTE_FOR_MESSAGES`
                                    arg  = lo_container ).
-        DATA(lr_text) = dyn( obj  = lo_result
+        lr_text = dyn( obj  = lo_result
                              name = `GET_COMPLETION` ).
         ASSIGN lr_text->* TO <text>.
         result-text = <text>.
         result-model = config-islm_scenario.
 
-      CATCH zabaputil_cx_util_util_error INTO DATA(lx_known).
+      CATCH zabaputil_cx_util_util_error INTO lx_known.
         RAISE EXCEPTION lx_known.
-      CATCH cx_root INTO DATA(x).
+      CATCH cx_root INTO x.
         RAISE EXCEPTION TYPE zabaputil_cx_util_util_error
           EXPORTING
             val = x.
@@ -531,7 +606,8 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
 
     FIELD-SYMBOLS <obj> TYPE any.
 
-    DATA(lr_value) = dyn( obj        = obj
+    DATA lr_value TYPE REF TO data.
+    lr_value = dyn( obj        = obj
                           class_name = class_name
                           name       = name
                           arg        = arg ).
@@ -552,7 +628,16 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
     DATA lr_arg    TYPE REF TO data.
     FIELD-SYMBOLS <arg> TYPE any.
 
-    DATA(lv_name) = to_upper( name ).
+    DATA lv_name TYPE string.
+    DATA lv_method TYPE string.
+    DATA ls_method LIKE LINE OF lo_descr->methods.
+      DATA lv_tilde TYPE i.
+      DATA ls_parameter LIKE LINE OF ls_method-parameters.
+            DATA lo_type TYPE REF TO cl_abap_datadescr.
+            DATA temp37 TYPE abap_parmbind.
+              DATA temp38 TYPE abap_parmbind.
+      DATA lv_class TYPE string.
+    lv_name = to_upper( name ).
     IF obj IS BOUND.
       lo_descr ?= cl_abap_typedescr=>describe_by_object_ref( obj ).
     ELSE.
@@ -562,13 +647,13 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
     ENDIF.
 
     " the method itself, or an interface method of that name
-    DATA(lv_method) = ``.
-    LOOP AT lo_descr->methods INTO DATA(ls_method).
+    lv_method = ``.
+    LOOP AT lo_descr->methods INTO ls_method.
       IF ls_method-name = lv_name.
         lv_method = ls_method-name.
         EXIT.
       ENDIF.
-      DATA(lv_tilde) = find( val = ls_method-name
+      lv_tilde = find( val = ls_method-name
                              sub = `~` ).
       IF lv_tilde >= 0 AND substring( val = ls_method-name
                                       off = lv_tilde + 1 ) = lv_name.
@@ -582,16 +667,18 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
     ENDIF.
 
     LOOP AT lo_descr->methods INTO ls_method WHERE name = lv_method.
-      LOOP AT ls_method-parameters INTO DATA(ls_parameter).
+      LOOP AT ls_method-parameters INTO ls_parameter.
         CASE ls_parameter-parm_kind.
           WHEN cl_abap_objectdescr=>returning.
             " the returning value in a field of its own type
-            DATA(lo_type) = lo_descr->get_method_parameter_type( p_method_name    = lv_method
+            lo_type = lo_descr->get_method_parameter_type( p_method_name    = lv_method
                                                                  p_parameter_name = ls_parameter-name ).
             CREATE DATA result TYPE HANDLE lo_type.
-            INSERT VALUE #( name  = ls_parameter-name
-                            kind  = cl_abap_objectdescr=>receiving
-                            value = result ) INTO TABLE lt_param.
+            CLEAR temp37.
+            temp37-name = ls_parameter-name.
+            temp37-kind = cl_abap_objectdescr=>receiving.
+            temp37-value = result.
+            INSERT temp37 INTO TABLE lt_param.
           WHEN cl_abap_objectdescr=>importing.
             " the one argument goes to the first importing parameter, in its type
             IF arg IS SUPPLIED AND lr_arg IS NOT BOUND.
@@ -600,9 +687,11 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
               CREATE DATA lr_arg TYPE HANDLE lo_type.
               ASSIGN lr_arg->* TO <arg>.
               <arg> = arg.
-              INSERT VALUE #( name  = ls_parameter-name
-                              kind  = cl_abap_objectdescr=>exporting
-                              value = lr_arg ) INTO TABLE lt_param.
+              CLEAR temp38.
+              temp38-name = ls_parameter-name.
+              temp38-kind = cl_abap_objectdescr=>exporting.
+              temp38-value = lr_arg.
+              INSERT temp38 INTO TABLE lt_param.
             ENDIF.
         ENDCASE.
       ENDLOOP.
@@ -612,7 +701,7 @@ CLASS zabaputil_cl_util_util_ai IMPLEMENTATION.
       CALL METHOD obj->(lv_method)
         PARAMETER-TABLE lt_param.
     ELSE.
-      DATA(lv_class) = to_upper( class_name ).
+      lv_class = to_upper( class_name ).
       CALL METHOD (lv_class)=>(lv_method)
         PARAMETER-TABLE lt_param.
     ENDIF.

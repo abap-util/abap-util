@@ -129,7 +129,7 @@ CLASS zabaputil_cl_util_util_log DEFINITION
         message_v3 TYPE c LENGTH 50,
         message_v4 TYPE c LENGTH 50,
       END OF ty_s_bapiret,
-      ty_t_bapiret TYPE STANDARD TABLE OF ty_s_bapiret WITH EMPTY KEY.
+      ty_t_bapiret TYPE STANDARD TABLE OF ty_s_bapiret WITH DEFAULT KEY.
 
     "! The messages in the shape of BAPIRET2 (the fields of the same name) -
     "! MOVE-CORRESPONDING to a BAPIRET2 table.
@@ -153,7 +153,8 @@ CLASS zabaputil_cl_util_util_log IMPLEMENTATION.
 
   METHOD add.
 
-    DATA(lt_msg) = zabaputil_cl_util_util_context=>msg_get_t( val ).
+    DATA lt_msg TYPE zabaputil_cl_util_util_context=>ty_t_msg.
+    lt_msg = zabaputil_cl_util_util_context=>msg_get_t( val ).
     INSERT LINES OF lt_msg INTO TABLE mt_log.
     result = me.
 
@@ -161,28 +162,44 @@ CLASS zabaputil_cl_util_util_log IMPLEMENTATION.
 
   METHOD info.
 
-    INSERT VALUE #( type = `I` text = val ) INTO TABLE mt_log.
+    DATA temp28 TYPE zabaputil_cl_util_util_context=>ty_s_msg.
+    CLEAR temp28.
+    temp28-type = `I`.
+    temp28-text = val.
+    INSERT temp28 INTO TABLE mt_log.
     result = me.
 
   ENDMETHOD.
 
   METHOD error.
 
-    INSERT VALUE #( type = `E` text = val ) INTO TABLE mt_log.
+    DATA temp29 TYPE zabaputil_cl_util_util_context=>ty_s_msg.
+    CLEAR temp29.
+    temp29-type = `E`.
+    temp29-text = val.
+    INSERT temp29 INTO TABLE mt_log.
     result = me.
 
   ENDMETHOD.
 
   METHOD warning.
 
-    INSERT VALUE #( type = `W` text = val ) INTO TABLE mt_log.
+    DATA temp30 TYPE zabaputil_cl_util_util_context=>ty_s_msg.
+    CLEAR temp30.
+    temp30-type = `W`.
+    temp30-text = val.
+    INSERT temp30 INTO TABLE mt_log.
     result = me.
 
   ENDMETHOD.
 
   METHOD success.
 
-    INSERT VALUE #( type = `S` text = val ) INTO TABLE mt_log.
+    DATA temp31 TYPE zabaputil_cl_util_util_context=>ty_s_msg.
+    CLEAR temp31.
+    temp31-type = `S`.
+    temp31-text = val.
+    INSERT temp31 INTO TABLE mt_log.
     result = me.
 
   ENDMETHOD.
@@ -198,30 +215,55 @@ CLASS zabaputil_cl_util_util_log IMPLEMENTATION.
 
     " A (abort) and X (exit) are errors as well - a log that holds only
     " an abort message reported "no error"
-    result = xsdbool( line_exists( mt_log[ type = `E` ] )
-                   OR line_exists( mt_log[ type = `A` ] )
-                   OR line_exists( mt_log[ type = `X` ] ) ).
+    DATA temp32 LIKE sy-subrc.
+    DATA temp3 LIKE sy-subrc.
+    DATA temp1 LIKE sy-subrc.
+    DATA temp2 TYPE xsdboolean.
+    READ TABLE mt_log WITH KEY type = `E` TRANSPORTING NO FIELDS.
+    temp32 = sy-subrc.
+    READ TABLE mt_log WITH KEY type = `A` TRANSPORTING NO FIELDS.
+    temp3 = sy-subrc.
+    READ TABLE mt_log WITH KEY type = `X` TRANSPORTING NO FIELDS.
+    temp1 = sy-subrc.
+    temp2 = boolc( temp32 = 0 OR temp3 = 0 OR temp1 = 0 ).
+    result = temp2.
 
   ENDMETHOD.
 
   METHOD has_warning.
 
-    result = xsdbool( has_error( ) OR line_exists( mt_log[ type = `W` ] ) ).
+    DATA temp33 LIKE sy-subrc.
+    DATA temp3 TYPE xsdboolean.
+    READ TABLE mt_log WITH KEY type = `W` TRANSPORTING NO FIELDS.
+    temp33 = sy-subrc.
+    temp3 = boolc( has_error( ) IS NOT INITIAL OR temp33 = 0 ).
+    result = temp3.
 
   ENDMETHOD.
 
   METHOD has_message.
 
-    DATA(lv_id) = to_upper( condense( CONV string( id ) ) ).
-    DATA(lv_no) = condense( CONV string( no ) ).
-    LOOP AT mt_log INTO DATA(ls_msg).
+    DATA temp34 TYPE string.
+    DATA lv_id TYPE string.
+    DATA temp35 TYPE string.
+    DATA lv_no TYPE string.
+    DATA ls_msg LIKE LINE OF mt_log.
+      DATA temp36 TYPE i.
+      DATA temp4 TYPE i.
+    temp34 = id.
+    lv_id = to_upper( condense( temp34 ) ).
+    temp35 = no.
+    lv_no = condense( temp35 ).
+    LOOP AT mt_log INTO ls_msg.
       IF to_upper( ls_msg-id ) <> lv_id.
         CONTINUE.
       ENDIF.
+      temp36 = ls_msg-no.
+      temp4 = lv_no.
       IF ls_msg-no = lv_no
           OR ( ls_msg-no CO `0123456789` AND lv_no CO `0123456789`
                AND ls_msg-no IS NOT INITIAL AND lv_no IS NOT INITIAL
-               AND CONV i( ls_msg-no ) = CONV i( lv_no ) ).
+               AND temp36 = temp4 ).
         result = abap_true.
         RETURN.
       ENDIF.
@@ -240,14 +282,19 @@ CLASS zabaputil_cl_util_util_log IMPLEMENTATION.
 
   METHOD to_bapiret.
 
-    LOOP AT mt_log INTO DATA(ls_msg).
-      INSERT VALUE #( type       = ls_msg-type
-                      id         = ls_msg-id
-                      message    = ls_msg-text
-                      message_v1 = ls_msg-v1
-                      message_v2 = ls_msg-v2
-                      message_v3 = ls_msg-v3
-                      message_v4 = ls_msg-v4 ) INTO TABLE result ASSIGNING FIELD-SYMBOL(<ls_ret>).
+    DATA ls_msg LIKE LINE OF mt_log.
+      DATA temp37 TYPE zabaputil_cl_util_util_log=>ty_s_bapiret.
+      FIELD-SYMBOLS <ls_ret> TYPE zabaputil_cl_util_util_log=>ty_s_bapiret.
+    LOOP AT mt_log INTO ls_msg.
+      CLEAR temp37.
+      temp37-type = ls_msg-type.
+      temp37-id = ls_msg-id.
+      temp37-message = ls_msg-text.
+      temp37-message_v1 = ls_msg-v1.
+      temp37-message_v2 = ls_msg-v2.
+      temp37-message_v3 = ls_msg-v3.
+      temp37-message_v4 = ls_msg-v4.
+      INSERT temp37 INTO TABLE result ASSIGNING <ls_ret>.
       IF ls_msg-no CO `0123456789` AND ls_msg-no IS NOT INITIAL.
         <ls_ret>-number = ls_msg-no.
       ENDIF.
@@ -263,7 +310,8 @@ CLASS zabaputil_cl_util_util_log IMPLEMENTATION.
 
   METHOD bal_read.
 
-    DATA(lt_msg) = zabaputil_cl_util_util_context=>bal_read(
+    DATA lt_msg TYPE zabaputil_cl_util_util_context=>ty_t_msg.
+    lt_msg = zabaputil_cl_util_util_context=>bal_read(
          object    = object
          subobject = subobject
          id        = id ).
@@ -306,7 +354,8 @@ CLASS zabaputil_cl_util_util_log IMPLEMENTATION.
 
   METHOD to_string.
 
-    LOOP AT mt_log INTO DATA(ls_msg).
+    DATA ls_msg LIKE LINE OF mt_log.
+    LOOP AT mt_log INTO ls_msg.
       IF result IS NOT INITIAL.
         result = |{ result }\n|.
       ENDIF.
