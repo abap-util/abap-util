@@ -18,7 +18,7 @@ abap-util is consumed as a renamed copy, not as an installed dependency: a proje
 | Area | Class | What it is for | Methods |
 |---|---|---|---|
 | util | [`zabaputil_cl_util_util_ai`](#zabaputil_cl_util_util_ai) | A language model behind one call | 6 |
-| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 471 |
+| util | [`zabaputil_cl_util_util_context`](#zabaputil_cl_util_util_context) | The façade: every wrapper that needs no state, as a static method, sorted by name prefix | 472 |
 | util | [`zabaputil_cl_util_util_db`](#zabaputil_cl_util_util_db) | Key / value persistence in table `zabaputil_t_91`: any data, stored as XML under a user and up to three handles | 5 |
 | util | [`zabaputil_cl_util_util_http`](#zabaputil_cl_util_util_http) | HTTP in both directions: the request and response of an inbound handler, and an outbound client - `if_http_*` on-premise, `if_web_http_*` on ABAP Cloud | 16 |
 | util | [`zabaputil_cl_util_util_log`](#zabaputil_cl_util_util_log) | A message collector: takes messages of any kind and hands them back as table, text, CSV or XLSX | 18 |
@@ -327,6 +327,7 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `rtti_get_table_desrc` | Short description of a DDIC table; the table name on ABAP Cloud | `tabname` clike<br>`[langu]` clike | `result` string |
 | `rtti_get_t_dfies_by_table_name` | DDIC field list (DFIES) of a table given by name | `table_name` string | `result` ty_t_dfies |
 | `rtti_get_s_dfies_by_rollname` | The DDIC field description of a data element - length, type, conversion exit, texts | `val` clike | `result` ty_s_dfies |
+| `bus_search_help_default` | Resolves the default of a search help parameter (DDSHFPROP-DEFAULTVAL) as the SAP F4 does | `iv_default` clike | `result` string |
 | `bus_search_help_read` | Reads the values a search help offers for a field, as the F4 help would list them | `[iv_max_rows]` i = 0<br>`ms_shlp` ty_shlp_descr<br>`mv_fname` string<br>`mv_table` string<br>`mr_data` REF TO data<br>`mt_result_desc` ty_t_dfies_2<br>`mv_shlpfield` string<br>`mt_data` REF TO data<br>`ms_data_row` REF TO data | `ms_shlp` ty_shlp_descr<br>`mv_fname` string<br>`mv_table` string<br>`mr_data` REF TO data<br>`mt_result_desc` ty_t_dfies_2<br>`mv_shlpfield` string<br>`mt_data` REF TO data<br>`ms_data_row` REF TO data |
 | `ddic_get_table_info` | What the dictionary and the repository say about a table | `tabname` clike | `result` ty_s_ddic_table_info |
 | `ddic_find_tables` | The names of the active transparent tables a select-option on the name finds (DD02L, TABCLASS TRANSP), sorted by name | `t_name` ty_t_range<br>`[max_rows]` i = 0 | `result` string_table |
