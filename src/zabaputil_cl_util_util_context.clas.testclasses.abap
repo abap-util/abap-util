@@ -7461,6 +7461,7 @@ CLASS ltcl_bapi_ops DEFINITION FINAL
     METHODS msg_add_exception       FOR TESTING.
     METHODS msg_add_bapiret2        FOR TESTING.
     METHODS msg_add_bapiret2_empty  FOR TESTING.
+    METHODS msg_add_ty_t_bapiret    FOR TESTING.
     METHODS msg_add_table_prott     FOR TESTING.
     METHODS msg_add_table_mesg      FOR TESTING.
     METHODS alpha_in                FOR TESTING.
@@ -7598,6 +7599,29 @@ CLASS ltcl_bapi_ops IMPLEMENTATION.
                                         act = lt_ret[ 1 ]-id ).
     cl_abap_unit_assert=>assert_equals( exp = `123`
                                         act = lt_ret[ 1 ]-number ).
+
+  ENDMETHOD.
+
+  METHOD msg_add_ty_t_bapiret.
+
+    " the public message table takes a message and reports the error
+    DATA lt_ret TYPE zabaputil_cl_util_util_context=>ty_t_bapiret.
+
+    zabaputil_cl_util_util_context=>bapi_msg_add_bapiret2(
+      EXPORTING is_return  = VALUE zabaputil_cl_util_util_context=>ty_s_bapiret( type       = `E`
+                                                                                 id         = `V1`
+                                                                                 number     = `123`
+                                                                                 message    = `stop`
+                                                                                 message_v1 = `A` )
+      CHANGING  ct_bapiret = lt_ret ).
+
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = lines( lt_ret ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `123`
+                                        act = lt_ret[ 1 ]-number ).
+    cl_abap_unit_assert=>assert_equals( exp = `A`
+                                        act = lt_ret[ 1 ]-message_v1 ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_util_context=>bapi_check_is_error( lt_ret ) ).
 
   ENDMETHOD.
 

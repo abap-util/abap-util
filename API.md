@@ -680,6 +680,8 @@ The façade: every wrapper that needs no state, as a static method, sorted by na
 | `ty_s_wf_alternative` | `key` string<br>`text` string |
 | `ty_t_wf_alternative` | STANDARD TABLE OF ty_s_wf_alternative WITH EMPTY KEY |
 | `ty_s_wf_detail` | `workitem_id` string<br>`description` string<br>`t_container` ty_t_name_value<br>`t_object` ty_t_wf_object<br>`is_decision` abap_bool<br>`decision_title` string<br>`t_alternative` ty_t_wf_alternative |
+| `ty_s_bapiret` | `type` c LENGTH 1<br>`id` c LENGTH 20<br>`number` n LENGTH 3<br>`message` c LENGTH 220<br>`log_no` c LENGTH 20<br>`log_msg_no` n LENGTH 6<br>`message_v1` c LENGTH 50<br>`message_v2` c LENGTH 50<br>`message_v3` c LENGTH 50<br>`message_v4` c LENGTH 50<br>`parameter` c LENGTH 32<br>`row` i<br>`field` c LENGTH 30<br>`system` c LENGTH 10 |
+| `ty_t_bapiret` | STANDARD TABLE OF ty_s_bapiret WITH DEFAULT KEY |
 | `ty_s_printer` | `short_name` string<br>`name` string<br>`device_type` string<br>`location` string<br>`message` string |
 | `ty_t_printer` | STANDARD TABLE OF ty_s_printer WITH EMPTY KEY |
 | `ty_s_variant` | `variant` string<br>`text` string |
